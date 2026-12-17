@@ -112,6 +112,16 @@ class AuditQueryServiceSweeperReclaimTest {
   }
 
   @Test
+  void hit_blankExpiresAt_expiresAtNull() {
+    stubAnchor(Optional.of(reclaimRow("{\"expiresAt\":\"\"}")));
+
+    Optional<SweeperReclaim> result =
+        new AuditQueryService(repository, auditService).sweeperReclaimOf(SLOT_ID);
+
+    assertThat(result).contains(new SweeperReclaim(RECLAIMED_AT, null));
+  }
+
+  @Test
   void miss_emptyWithAnchorVerified() {
     stubAnchor(Optional.empty());
 
