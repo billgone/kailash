@@ -1,0 +1,17 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+agent:
+  snapshot:
+    dir: /data/agent-snapshots
+  instances:
+    - name: pg-1
+      category: postgresql
+      version: "18"
+
+      endpoint: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+      capacity: 100
+      admin-username: ${PG_ADMIN_USER}
+      admin-password: ${PG_ADMIN_PASSWORD}

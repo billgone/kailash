@@ -1,0 +1,77 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.agentcore.contract;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AgentMessagesTest {
+
+  @Test
+  void registerRequest_carriesFullInstanceInventory() {
+    AgentMessages.RegisterRequest.AgentInstanceSpec spec =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec(
+            "pg-main",
+            "postgresql",
+            "16.4",
+            "pg.internal:5432",
+            null,
+            50,
+            "site-a",
+            2.0,
+            List.of("16.*", "17.*"));
+    assertThat(spec.name()).isEqualTo("pg-main");
+    assertThat(spec.category()).isEqualTo("postgresql");
+    assertThat(spec.version()).isEqualTo("16.4");
+    assertThat(spec.endpoint()).isEqualTo("pg.internal:5432");
+    assertThat(spec.managementUrl()).isNull();
+    assertThat(spec.capacity()).isEqualTo(50);
+    assertThat(spec.site()).isEqualTo("site-a");
+    assertThat(spec.weight()).isEqualTo(2.0);
+    assertThat(spec.supportedVersions()).containsExactly("16.*", "17.*");
+
+    AgentMessages.RegisterRequest request = new AgentMessages.RegisterRequest(List.of(spec));
+    assertThat(request.instances()).containsExactly(spec);
+  }
+
+  @Test
+  void heartbeatRequest_carriesHealthAndWatermarkGauges() {
+    AgentMessages.HeartbeatRequest.AgentInstanceHealth health =
+        new AgentMessages.HeartbeatRequest.AgentInstanceHealth(
+            "pg-main",
+            "postgresql",
+            Boolean.TRUE,
+            Set.of("ctx-1"),
+            Map.of("connections", 12L, "connections_limit", 100L),
+            "SELECT 1 ok");
+    assertThat(health.name()).isEqualTo("pg-main");
+    assertThat(health.category()).isEqualTo("postgresql");
+    assertThat(health.healthy()).isTrue();
+    assertThat(health.discoveredContexts()).containsExactly("ctx-1");
+    assertThat(health.gauges())
+        .containsEntry("connections", 12L)
+        .containsEntry("connections_limit", 100L);
+    assertThat(health.detail()).isEqualTo("SELECT 1 ok");
+
+    AgentMessages.HeartbeatRequest request = new AgentMessages.HeartbeatRequest(List.of(health));
+    assertThat(request.instances()).containsExactly(health);
+  }
+
+  @Test
+  void heartbeatHealth_gaugesNullableWithoutWatermarkCollection() {
+
+    AgentMessages.HeartbeatRequest.AgentInstanceHealth health =
+        new AgentMessages.HeartbeatRequest.AgentInstanceHealth(
+            "es-main", "elasticsearch", Boolean.FALSE, null, null, null);
+    assertThat(health.gauges()).isNull();
+    assertThat(health.discoveredContexts()).isNull();
+    assertThat(health.detail()).isNull();
+    assertThat(health.healthy()).isFalse();
+  }
+}

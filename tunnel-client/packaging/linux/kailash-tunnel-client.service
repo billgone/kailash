@@ -1,0 +1,17 @@
+[Unit]
+Description=Kailash Tunnel Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/lib/kailash-tunnel-client/kailash-tunnel-client run
+Restart=always
+RestartSec=5
+DynamicUser=yes
+RuntimeDirectory=kailash-tunnel-client
+LogsDirectory=kailash-tunnel-client
+LogsDirectoryMode=0700
+LoadCredential=kailash-tunnel-client.env
+
+[Install]
+WantedBy=multi-user.target

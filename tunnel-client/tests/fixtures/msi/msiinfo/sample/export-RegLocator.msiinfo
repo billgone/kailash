@@ -1,0 +1,4 @@
+Signature_	Root	Key	Name	Type
+s72	i2	s255	S255	I2
+RegLocator	Signature_
+sig00	1	Software\nFPM\MSI\{E3B64705-A5C1-4659-B592-EA820AE2D86B}\x64	InstallFolder	2

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+set -e
+
+STATE_DIR=/var/lib/kailash-tunnel-client
+UPGRADE_FLAG=$STATE_DIR/upgrade
+WAS_ACTIVE=$STATE_DIR/upgrade-was-active
+UNIT=kailash-tunnel-client
+
+case "$1" in
+    upgrade)
+        mkdir -p "$STATE_DIR"
+        : > "$UPGRADE_FLAG"
+        if [ -d /run/systemd/system ]; then
+            if systemctl is-active --quiet "$UNIT"; then
+                : > "$WAS_ACTIVE"
+                systemctl stop "$UNIT"
+            fi
+        fi
+        ;;
+    remove)
+        if [ -d /run/systemd/system ]; then
+            systemctl stop "$UNIT"
+            systemctl disable "$UNIT"
+        fi
+        ;;
+esac

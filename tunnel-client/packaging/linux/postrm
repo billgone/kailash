@@ -1,0 +1,25 @@
+#!/bin/sh
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+set -e
+
+STATE_DIR=/var/lib/kailash-tunnel-client
+CRED_FILE=/etc/credstore/kailash-tunnel-client.env
+LOG_DIR=/var/log/kailash-tunnel-client
+PRIVATE_LOG_DIR=/var/log/private/kailash-tunnel-client
+
+case "$1" in
+    remove|purge)
+        rm -rf "$STATE_DIR"
+        ;;
+esac
+
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+fi
+
+if [ "$1" = purge ]; then
+    rm -f "$CRED_FILE"
+    rm -rf "$LOG_DIR" "$PRIVATE_LOG_DIR"
+fi

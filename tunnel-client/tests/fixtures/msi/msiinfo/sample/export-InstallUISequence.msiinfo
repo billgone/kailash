@@ -1,0 +1,18 @@
+Action	Condition	Sequence
+s72	L255	I2
+InstallUISequence	Action
+CostInitialize		800
+FileCost		900
+CostFinalize		1000
+ExitDialog		-1
+UserExit		-2
+FatalError		-3
+ExecuteAction		1300
+WelcomeDlg		1297
+ProgressDlg		1298
+NfpmRestoreInstallFolder	NOT INSTALLFOLDER AND NFPM_SAVED_INSTALLFOLDER	799
+ValidateProductID		700
+LaunchConditions		100
+FindRelatedProducts		25
+AppSearch		400
+MigrateFeatureStates		1200

@@ -1,0 +1,96 @@
+{
+  "stack_type": "embedded",
+  "compose_profiles": [],
+  "init_service": "kailash-init",
+  "has_agent": false,
+  "has_embedded_agent": true,
+  "has_relay": false,
+  "has_tunnel": false,
+  "has_chrome": false,
+  "has_ops_bootstrap": false,
+  "default_smoke_category": "postgresql",
+  "expected_agent_id": "agent-embedded",
+  "tool_image_key": "KAILASH_INIT_IMAGE",
+  "expected_instances": {
+    "postgresql": 1
+  },
+  "required_local_keys": [
+    "KAILASH_PUBLIC_HOST",
+    "KAILASH_ROOT_PASSWORD",
+    "KAILASH_META_ENCRYPTION_KEY",
+    "PG_ADMIN_PASSWORD"
+  ],
+  "port_keys": [
+    "KAILASH_API_PORT",
+    "PG_PORT"
+  ],
+  "data_dirs": [
+    "data/kailash",
+    "data/pg",
+    "data/agent-snapshots"
+  ],
+  "log_dirs": [
+    "logs/kailash",
+    "logs/scripts"
+  ],
+  "state_paths": [
+    "data/kailash",
+    ".env.local",
+    "logs/kailash",
+    "logs/scripts"
+  ],
+  "infra_services": [
+    "pg-1",
+    "kailash"
+  ],
+  "ownership_fixes": [
+    {
+      "path": "data/kailash",
+      "uid": 1000,
+      "gid": 1000,
+      "image_key": "KAILASH_APP_IMAGE"
+    },
+    {
+      "path": "data/agent-snapshots",
+      "uid": 1000,
+      "gid": 1000,
+      "image_key": "KAILASH_APP_IMAGE"
+    }
+  ],
+  "image_pins": [
+    {
+      "key": "embedded-app",
+      "env_key": "KAILASH_EMBEDDED_TAG",
+      "label": "embedded 组合镜像（本地构建）",
+      "local": true
+    },
+    {
+      "key": "app",
+      "env_key": "KAILASH_APP_IMAGE",
+      "label": "kailash-app（组合镜像基础）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "init",
+      "env_key": "KAILASH_INIT_IMAGE",
+      "label": "kailash-init（本地 --no-relay 构建）",
+      "lockstep_group": "kailash",
+      "local": true
+    },
+    {
+      "key": "agent",
+      "env_key": "KAILASH_AGENT_IMAGE",
+      "label": "kailash-agent（PG driver 提取源）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "postgres",
+      "env_key": "POSTGRES_IMAGE",
+      "label": "postgres（pg-1）",
+      "major_prefix": "18"
+    }
+  ],
+  "build_services": [
+    "kailash"
+  ]
+}

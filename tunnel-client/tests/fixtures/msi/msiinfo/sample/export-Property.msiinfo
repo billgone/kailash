@@ -1,0 +1,13 @@
+Property	Value
+s72	l0
+Property	Property
+Manufacturer	wxcount
+ProductCode	{7DB71CCE-F302-56CA-A1F2-8FA580DF75B5}
+ProductLanguage	1033
+ProductName	kailash-tunnel-client
+ProductVersion	0.0.0
+UpgradeCode	{E3B64705-A5C1-4659-B592-EA820AE2D86B}
+SecureCustomProperties	INSTALLFOLDER;NFPM_EQUAL_PRODUCTS;NFPM_SAVED_INSTALLFOLDER;WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED
+ARPCOMMENTS	Kailash test-resource tunnel client (CLI, background task and tray)
+DefaultUIFont	DlgFont
+ErrorDialog	ErrorDlg

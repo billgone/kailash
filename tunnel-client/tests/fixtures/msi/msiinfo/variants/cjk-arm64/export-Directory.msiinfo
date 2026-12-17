@@ -1,0 +1,5 @@
+Directory	Directory_Parent	DefaultDir
+s72	S72	l255
+Directory	Directory
+INSTALLFOLDER	TARGETDIR	KAILAS~1|Kailash 隧道客户端
+TARGETDIR		SourceDir

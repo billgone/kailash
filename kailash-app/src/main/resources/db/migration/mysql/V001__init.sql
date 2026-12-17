@@ -1,0 +1,36 @@
+CREATE TABLE ka_slot (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  slot_id        VARCHAR(64)   NOT NULL,
+  category       VARCHAR(64)   NOT NULL,
+  caller_app     VARCHAR(64)   NOT NULL,
+  caller_run     VARCHAR(64)   NOT NULL,
+  resource_name  VARCHAR(255)  NOT NULL,
+  endpoint       VARCHAR(1024) NULL,
+  credentials_username VARCHAR(255) NULL,
+  credentials_password VARCHAR(255) NULL,
+  credentials_token    VARCHAR(1024) NULL,
+  status         VARCHAR(16)   NOT NULL,
+  state_changed_at DATETIME(6) NOT NULL,
+  prev_status      VARCHAR(16) NULL,
+  owner          BIGINT        NULL,
+  created_at     DATETIME(6)   NOT NULL,
+  expires_at     DATETIME(6)   NOT NULL,
+  spec           TEXT          NULL,
+  management_url VARCHAR(1024) NULL,
+  channel_prefix VARCHAR(64)   NULL,
+  instance_name  VARCHAR(64)   NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_ka_slot_slot_id UNIQUE (slot_id),
+  INDEX idx_ka_slot_category (category),
+  INDEX idx_ka_slot_expires_at (expires_at)
+);
+CREATE TABLE ka_snapshot (
+  id           BIGINT      NOT NULL AUTO_INCREMENT,
+  snapshot_id  VARCHAR(64) NOT NULL,
+  slot_id      VARCHAR(64) NOT NULL,
+  snapshot_ref TEXT        NULL,
+  created_at   DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_ka_snapshot_snapshot_id UNIQUE (snapshot_id),
+  INDEX idx_ka_snapshot_slot_id (slot_id)
+);

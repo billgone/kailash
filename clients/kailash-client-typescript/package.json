@@ -1,0 +1,28 @@
+{
+  "name": "kailash-client-ts",
+  "version": "0.10.5",
+  "description": "Kailash test-resource service TypeScript client (generated apis+models+runtime plus KailashClient facade)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qiangyt/kailash.git",
+    "directory": "clients/kailash-client-typescript"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0",
+    "vitest": "^4.1.7"
+  }
+}

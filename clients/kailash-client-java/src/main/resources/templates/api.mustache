@@ -1,0 +1,107 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: MIT
+ */
+package {{package}};
+
+{{#imports}}import {{import}};
+{{/imports}}
+import com.wxcount.common.rest.ApiClient;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import tools.jackson.core.type.TypeReference;
+{{#operations}}{{#operation}}{{#isArray}}import java.util.List;
+{{/isArray}}{{/operation}}{{/operations}}
+
+{{#operations}}{{#operation}}{{#allParams}}{{#isArray}}import java.util.List;
+{{/isArray}}{{/allParams}}{{/operation}}{{/operations}}
+
+@SuppressWarnings("PMD.ExcessiveParameterList")
+public class {{classname}}{{#operations}}{{#operation}}{{#-first}}{{#vendorExtensions.x-kailash-sdk-interface}} implements {{vendorExtensions.x-kailash-sdk-interface}}{{/vendorExtensions.x-kailash-sdk-interface}}{{/-first}}{{/operation}}{{/operations}} {
+
+  private final ApiClient apiClient;
+
+  public {{classname}}(ApiClient apiClient) {
+    this.apiClient = apiClient;
+  }
+
+{{#operations}}
+{{#operation}}
+{{#queryParams}}{{#-first}}
+
+  @SuppressWarnings({"PMD.NPathComplexity", "PMD.ConsecutiveAppendsShouldReuse"})
+{{/-first}}{{/queryParams}}{{#vendorExtensions.x-kailash-sdk-interface}}  @Override
+{{/vendorExtensions.x-kailash-sdk-interface}}{{#isArray}}
+
+  @SuppressWarnings("PMD.UseDiamondOperator")
+{{/isArray}}
+  public {{#vendorExtensions.x-kailash-stream-response}}java.io.InputStream{{/vendorExtensions.x-kailash-stream-response}}{{^vendorExtensions.x-kailash-stream-response}}{{#returnTypeIsPrimitive}}long{{/returnTypeIsPrimitive}}{{^returnTypeIsPrimitive}}{{#returnType}}{{{returnType}}}{{/returnType}}{{^returnType}}void{{/returnType}}{{/returnTypeIsPrimitive}}{{/vendorExtensions.x-kailash-stream-response}} {{operationId}}({{#allParams}}{{{dataType}}} {{paramName}}{{^-last}}, {{/-last}}{{/allParams}}) {
+    String path = "{{{path}}}"{{#pathParams}}.replace("{" + "{{baseName}}" + "}", String.valueOf({{paramName}})){{/pathParams}};
+{{#queryParams}}
+{{#-first}}
+
+    StringBuilder queryBuilder = new StringBuilder(256);{{/-first}}{{/queryParams}}
+{{#queryParams}}
+{{#isArray}}
+    if ({{paramName}} != null) {
+
+      for (String item : {{paramName}}) {
+        queryBuilder
+            .append(queryBuilder.length() == 0 ? "?{{baseName}}=" : "&{{baseName}}=")
+            .append(
+                URLEncoder.encode(String.valueOf(item), StandardCharsets.UTF_8)
+                    .replace("+", "%20"));
+      }
+    }
+{{/isArray}}
+{{^isArray}}
+{{#isInteger}}
+    queryBuilder
+        .append(queryBuilder.length() == 0 ? "?{{baseName}}=" : "&{{baseName}}=")
+        .append(URLEncoder.encode(String.valueOf({{paramName}}), StandardCharsets.UTF_8).replace("+", "%20"));
+{{/isInteger}}
+{{^isInteger}}
+    if ({{paramName}} != null) {
+      queryBuilder
+          .append(queryBuilder.length() == 0 ? "?{{baseName}}=" : "&{{baseName}}=")
+          .append(URLEncoder.encode(String.valueOf({{paramName}}), StandardCharsets.UTF_8).replace("+", "%20"));
+    }
+{{/isInteger}}
+{{/isArray}}
+{{/queryParams}}
+{{#queryParams}}
+{{#-first}}
+    if (queryBuilder.length() > 0) {
+      path = path + queryBuilder;
+    }
+{{/-first}}
+{{/queryParams}}
+{{#vendorExtensions.x-kailash-stream-response}}
+
+    return apiClient.exchange().getStream(path);
+{{/vendorExtensions.x-kailash-stream-response}}
+{{^vendorExtensions.x-kailash-stream-response}}
+{{#vendorExtensions.x-kailash-body-allowed}}
+    {{#returnType}}return {{/returnType}}apiClient.exchange().{{vendorExtensions.x-kailash-http-verb}}(path{{#bodyParam}}, {{paramName}}{{/bodyParam}}{{^bodyParam}}, null{{/bodyParam}}, {{#returnType}}{{#isArray}}new TypeReference<{{{returnType}}}>() {}{{/isArray}}{{^isArray}}{{{returnType}}}.class{{/isArray}}{{/returnType}}{{^returnType}}Void.class{{/returnType}});
+{{/vendorExtensions.x-kailash-body-allowed}}
+{{^vendorExtensions.x-kailash-body-allowed}}
+{{#returnTypeIsPrimitive}}
+{{#returnType}}
+
+    Long boxed = apiClient.exchange().{{vendorExtensions.x-kailash-http-verb}}(path, Long.class);
+    return boxed == null ? 0L : boxed;
+{{/returnType}}
+{{^returnType}}
+    apiClient.exchange().{{vendorExtensions.x-kailash-http-verb}}(path, Void.class);
+{{/returnType}}
+{{/returnTypeIsPrimitive}}
+{{^returnTypeIsPrimitive}}
+    {{#returnType}}return {{/returnType}}apiClient.exchange().{{vendorExtensions.x-kailash-http-verb}}(path, {{#returnType}}{{#isArray}}new TypeReference<{{{returnType}}}>() {}{{/isArray}}{{^isArray}}{{{returnType}}}.class{{/isArray}}{{/returnType}}{{^returnType}}Void.class{{/returnType}});
+{{/returnTypeIsPrimitive}}
+{{/vendorExtensions.x-kailash-body-allowed}}
+{{/vendorExtensions.x-kailash-stream-response}}
+  }
+
+{{/operation}}
+{{/operations}}
+}

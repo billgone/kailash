@@ -1,0 +1,805 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.engine.slot.facade;
+
+import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BusinessException;
+import com.wxcount.common.exception.ConflictException;
+import com.wxcount.common.exception.ForbiddenException;
+import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.ServiceUnavailableException;
+import com.wxcount.common.exception.SystemException;
+import com.wxcount.kailash.cdprelay.remote.dto.RelayAuthorization;
+import com.wxcount.kailash.cdprelay.seam.RelayAuthorizer.SlotView;
+import com.wxcount.kailash.engine.auth.service.Authz;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
+import com.wxcount.kailash.engine.placement.service.ProviderSnapshotGuard;
+import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
+import com.wxcount.kailash.engine.slot.SlotWaitProperties;
+import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
+import com.wxcount.kailash.engine.slot.repository.SlotEntity;
+import com.wxcount.kailash.engine.slot.repository.SnapshotEntity;
+import com.wxcount.kailash.engine.slot.service.SlotProvisioningException;
+import com.wxcount.kailash.engine.slot.service.SlotService;
+import com.wxcount.kailash.sdk.api.SlotApi;
+import com.wxcount.kailash.sdk.audit.TriggerSource;
+import com.wxcount.kailash.sdk.auth.AuthContext;
+import com.wxcount.kailash.sdk.auth.UserRole;
+import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.driver.SlotDriver;
+import com.wxcount.kailash.sdk.dto.AcquireRequest;
+import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
+import com.wxcount.kailash.sdk.dto.ProvisionRequest;
+import com.wxcount.kailash.sdk.dto.SeedSpec;
+import com.wxcount.kailash.sdk.dto.Slot;
+import com.wxcount.kailash.sdk.dto.SlotStatus;
+import com.wxcount.kailash.sdk.dto.Snapshot;
+import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
+import com.wxcount.kailash.sdk.dto.WhenFull;
+import com.wxcount.kailash.sdk.error.AuthErrorCode;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Supplier;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+@Slf4j
+
+@SuppressWarnings("PMD.CouplingBetweenObjects")
+public class SlotFacade implements SlotApi {
+
+  private final SlotService slotService;
+  private final InstanceService instanceService;
+  private final SlotWaitProperties waitProperties;
+  private final Sleeper sleeper;
+  private final ObjectFactory<SlotFacade> self;
+  private final KailashMetrics metrics;
+  private final SlotTimeoutProperties slotTimeoutProperties;
+  private final ProviderSnapshotGuard providerSnapshotGuard;
+
+  private final ConcurrentMap<String, ReadWriteLock> instanceLocks = new ConcurrentHashMap<>();
+
+  public SlotFacade(
+      SlotService slotService,
+      InstanceService instanceService,
+      SlotWaitProperties waitProperties,
+      Sleeper sleeper,
+      ObjectFactory<SlotFacade> self,
+      KailashMetrics metrics,
+      SlotTimeoutProperties slotTimeoutProperties,
+      ProviderSnapshotGuard providerSnapshotGuard) {
+    this.slotService = slotService;
+    this.instanceService = instanceService;
+    this.waitProperties = waitProperties;
+    this.sleeper = sleeper;
+    this.self = self;
+    this.metrics = metrics;
+    this.slotTimeoutProperties = slotTimeoutProperties;
+    this.providerSnapshotGuard = providerSnapshotGuard;
+  }
+
+  public <T> T withInstanceReadLock(String category, String instanceName, Supplier<T> action) {
+    if (instanceName == null) {
+      return action.get();
+    }
+    ReadWriteLock lock =
+        instanceLocks.computeIfAbsent(
+            category + ":" + instanceName, key -> new ReentrantReadWriteLock());
+    lock.readLock().lock();
+    try {
+      return action.get();
+    } finally {
+      lock.readLock().unlock();
+    }
+  }
+
+  public void withInstanceReadLock(String category, String instanceName, Runnable action) {
+    withInstanceReadLock(
+        category,
+        instanceName,
+        () -> {
+          action.run();
+          return null;
+        });
+  }
+
+  public <T> T withInstanceWriteLock(String category, String instanceName, Supplier<T> action) {
+    if (instanceName == null) {
+      return action.get();
+    }
+    ReadWriteLock lock =
+        instanceLocks.computeIfAbsent(
+            category + ":" + instanceName, key -> new ReentrantReadWriteLock());
+    lock.writeLock().lock();
+    try {
+      return action.get();
+    } finally {
+      lock.writeLock().unlock();
+    }
+  }
+
+  public void withInstanceWriteLock(String category, String instanceName, Runnable action) {
+    withInstanceWriteLock(
+        category,
+        instanceName,
+        () -> {
+          action.run();
+          return null;
+        });
+  }
+
+  @Override
+  public Slot acquire(AcquireRequest request) {
+    return acquireWithWait(request, AuthContext.get().userId());
+  }
+
+  private Slot acquireOnce(AcquireRequest request, String owner, PlacementIdentity identity) {
+    return acquireOnce(request, owner, identity, false);
+  }
+
+  private Slot acquireOnce(
+      AcquireRequest request, String owner, PlacementIdentity identity, boolean idempotencyRetry) {
+    long startMillis = System.currentTimeMillis();
+
+    Slot idempotent = idempotentPrecheckOrNull(request, owner);
+    if (idempotent != null) {
+      return idempotent;
+    }
+    ResolvedSnapshot snapshot =
+        resolveSnapshotRef(request, identity.tenantId());
+    SlotEntity slot;
+    try {
+      slot =
+          self.getObject().acquireClaimInTransaction(request, owner, snapshot.affinity(), identity);
+    } catch (DataIntegrityViolationException e) {
+
+      if (!SlotService.isIdempotencyKeyViolation(e)) {
+        throw e;
+      }
+      return onIdempotencyCollision(request, owner, identity, idempotencyRetry);
+    }
+    try {
+      AcquireResult out;
+      try {
+
+        out =
+            withInstanceReadLock(
+                slot.getCategory(),
+                slot.getInstanceName(),
+                () -> slotService.driverAcquire(slot, snapshot.snapshotRef()));
+      } catch (UnsupportedOperationException e) {
+
+        if (snapshot.snapshotRef() == null) {
+          throw e;
+        }
+        throw templateDistributionUnsupported(request.spec().category(), e);
+      }
+      SeedSpec seed = request.spec().seed();
+      boolean seeded = snapshot.snapshotRef() != null || (seed != null && !seed.isEmpty());
+      return self.getObject()
+          .acquireFinalizeInTransaction(
+              slot.getSlotId(), out, seeded, request.snapshotId(), startMillis, identity);
+    } catch (RuntimeException e) {
+
+      log.warn(
+          "[slot-facade] acquire failed, slotId={}, category={}, aborting (deprovision + delete"
+              + " ALLOCATING row, no residue)",
+          slot.getSlotId(),
+          request.spec().category(),
+          e);
+
+      try {
+        deprovisionWithGuard(slot);
+      } catch (RuntimeException cleanupEx) {
+        log.warn(
+            "[slot-facade] acquire abort deprovision failed (half-built resources may remain,"
+                + " sweeper reconcile will retry): slotId={}",
+            slot.getSlotId(),
+            cleanupEx);
+      }
+      self.getObject().acquireAbortInTransaction(slot, e, startMillis);
+      throw e;
+    }
+  }
+
+  private Slot idempotentPrecheckOrNull(AcquireRequest request, String owner) {
+    String key = request.idempotencyKey();
+    if (key == null || request.spec() == null) {
+      return null;
+    }
+    slotService.validateIdempotencyKey(key);
+    return slotService
+        .findIdempotentSlot(owner, request.spec().category(), key)
+        .map(
+            hit -> {
+              Slot out =
+                  slotService.dispatchIdempotentHit(key, hit, request.spec(), request.snapshotId());
+
+              metrics.incrementIdempotentHit();
+              return out;
+            })
+        .orElse(null);
+  }
+
+  private Slot onIdempotencyCollision(
+      AcquireRequest request, String owner, PlacementIdentity identity, boolean retrying) {
+    metrics.incrementIdempotencyCollision();
+    log.info(
+        "[slot-facade] idempotent acquire collision: key={}, category={}",
+        request.idempotencyKey(),
+        request.spec().category());
+    Slot hit = idempotentPrecheckOrNull(request, owner);
+    if (hit != null) {
+      return hit;
+    }
+    if (retrying) {
+      throw new ConflictException(
+          SlotErrorCode.SLOT_TRANSITIONAL,
+          "idempotencyKey '"
+              + request.idempotencyKey()
+              + "' is under concurrent acquisition, retry later");
+    }
+    return acquireOnce(request, owner, identity, true);
+  }
+
+  static SystemException templateDistributionUnsupported(
+      String category, UnsupportedOperationException cause) {
+    return new SystemException(
+        SlotErrorCode.TEMPLATE_DISTRIBUTION_UNSUPPORTED,
+        "category "
+            + category
+            + " does not support snapshot template distribution: "
+            + cause.getMessage(),
+        cause);
+  }
+
+  private ResolvedSnapshot resolveSnapshotRef(AcquireRequest request, String requesterTenantId) {
+    String snapshotId = request.snapshotId();
+    if (snapshotId == null) {
+      return new ResolvedSnapshot(null, null);
+    }
+    SnapshotEntity snap = slotService.findSnapshotOrThrow(snapshotId);
+    Authz.checkSnapshotOwner(snap, AuthContext.get());
+    if (snap.getSnapshotRef() == null) {
+      throw new ConflictException(
+          SlotErrorCode.SLOT_TRANSITIONAL,
+          "snapshot " + snapshotId + " is still being created (PENDING), retry later");
+    }
+    if (!snap.getCategory().equals(request.spec().category())) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "snapshot category ["
+              + snap.getCategory()
+              + "] does not match spec category ["
+              + request.spec().category()
+              + "]");
+    }
+
+    providerSnapshotGuard.requireUsableByTenant(snap.getAgentId(), requesterTenantId);
+
+    return new ResolvedSnapshot(
+        snap.getSnapshotRef(),
+        new InstanceService.SnapshotAffinity(snap.getSourceInstanceName(), snap.getAgentId()));
+  }
+
+  private record ResolvedSnapshot(String snapshotRef, InstanceService.SnapshotAffinity affinity) {}
+
+  @Transactional
+  public SlotEntity acquireClaimInTransaction(
+      AcquireRequest request,
+      String owner,
+      InstanceService.SnapshotAffinity snapshotAffinity,
+      PlacementIdentity identity) {
+    return slotService.assembleAndPersistAllocating(request, owner, snapshotAffinity, identity);
+  }
+
+  @Transactional
+  public Slot acquireFinalizeInTransaction(
+      String slotId,
+      AcquireResult out,
+      boolean seeded,
+      String snapshotId,
+      long startMillis,
+      PlacementIdentity identity) {
+
+    return slotService.toSlot(
+        slotService.finalizeAcquire(slotId, out, seeded, snapshotId, startMillis, identity));
+  }
+
+  @Transactional
+  public void acquireAbortInTransaction(SlotEntity slot, RuntimeException cause, long startMillis) {
+    slotService.abortAcquire(slot, cause, startMillis);
+  }
+
+  public Slot acquireWithWait(AcquireRequest request, String owner) {
+    long metricsStart = System.currentTimeMillis();
+    try {
+
+      PlacementIdentity identity =
+          new PlacementIdentity(Authz.tenantOf(AuthContext.get()), request.clientId());
+      if (request.whenFull() != WhenFull.WAIT) {
+        return acquireOnce(request, owner, identity);
+      }
+      Instant deadline = Instant.now().plus(waitProperties.getWaitTimeout());
+      ServiceUnavailableException last = null;
+      while (Instant.now().isBefore(deadline)) {
+        try {
+          return acquireOnce(request, owner, identity);
+        } catch (ServiceUnavailableException e) {
+          if (e.getErrorCode() != SlotErrorCode.NO_CAPACITY) {
+            throw e;
+          }
+          last = e;
+
+          log.info(
+              "[slot-facade] WAIT retry, category={}, capacity still full, message={}",
+              request.spec().category(),
+              e.getMessage());
+          try {
+            sleeper.sleep(waitProperties.getWaitPollInterval());
+          } catch (InterruptedException ie) {
+
+            Thread.currentThread().interrupt();
+            log.warn(
+                "[slot-facade] WAIT interrupted, category={}, giving up with last NO_CAPACITY",
+                request.spec().category(),
+                ie);
+            throw e;
+          }
+        }
+      }
+
+      log.warn(
+          "[slot-facade] WAIT timeout after {}, category={}",
+          waitProperties.getWaitTimeout(),
+          request.spec().category());
+      throw new ServiceUnavailableException(
+          SlotErrorCode.NO_CAPACITY,
+          "wait timeout after " + waitProperties.getWaitTimeout() + " (capacity still full)",
+          last);
+    } finally {
+
+      metrics.recordAcquire(System.currentTimeMillis() - metricsStart);
+    }
+  }
+
+  @Override
+  public void provision(String slotId, ProvisionRequest body) {
+    long startMillis = System.currentTimeMillis();
+    SlotEntity slot = self.getObject().provisionClaimInTransaction(slotId, body, AuthContext.get());
+    SeedSpec seed = body == null ? null : body.spec();
+    try {
+      withInstanceReadLock(
+          slot.getCategory(),
+          slot.getInstanceName(),
+          () -> slotService.driverProvision(slot, seed));
+    } catch (RuntimeException e) {
+
+      log.warn(
+          "[slot-facade] provision failed, slotId={}, category={}, deprovisioning then marking"
+              + " FAILED",
+          slotId,
+          slot.getCategory(),
+          e);
+
+      try {
+        deprovisionWithGuard(slot);
+      } catch (RuntimeException cleanupEx) {
+        log.warn(
+            "[slot-facade] provision failure deprovision failed (half-built resources may remain,"
+                + " release retry will converge): slotId={}",
+            slotId,
+            cleanupEx);
+      }
+      self.getObject().provisionFailInTransaction(slot, seed, e, startMillis);
+      throw provisioningFailure(e);
+    }
+    self.getObject().provisionFinalizeInTransaction(slotId, seed, startMillis);
+  }
+
+  @Transactional
+  public SlotEntity provisionClaimInTransaction(
+      String slotId, ProvisionRequest body, AuthContext.CurrentUser requester) {
+    SlotEntity slot = slotService.lockSlotOrThrow(slotId);
+    Authz.checkSlotOwner(slot, requester);
+    slotService.claimProvisioning(slot, body);
+    return slot;
+  }
+
+  @Transactional
+  public void provisionFinalizeInTransaction(String slotId, SeedSpec seed, long startMillis) {
+    slotService.finalizeProvision(slotId, seed, startMillis);
+  }
+
+  @Transactional
+  public void provisionFailInTransaction(
+      SlotEntity slot, SeedSpec seed, RuntimeException cause, long startMillis) {
+    slotService.failProvision(slot, seed, cause, startMillis);
+  }
+
+  @Override
+  public void release(String slotId) {
+
+    releaseOrchestrated(slotId, TriggerSource.API);
+  }
+
+  public void releaseInternal(String slotId, TriggerSource triggerSource) {
+    releaseOrchestrated(slotId, triggerSource);
+  }
+
+  private void releaseOrchestrated(String slotId, TriggerSource triggerSource) {
+    long startMillis = System.currentTimeMillis();
+    SlotEntity slot = claimReleaseWithRetry(slotId);
+    try {
+      deprovisionWithGuard(slot, () -> slotService.closeRelayBridge(slotId, triggerSource));
+    } catch (RuntimeException e) {
+
+      self.getObject().releaseRevertInTransaction(slotId, e, triggerSource, startMillis);
+      throw e;
+    }
+    self.getObject().releaseFinalizeInTransaction(slotId, triggerSource, startMillis);
+  }
+
+  private SlotEntity claimReleaseWithRetry(String slotId) {
+    ConflictException last = null;
+    for (int attempt = 1; attempt <= slotTimeoutProperties.getClaimRetryAttempts(); attempt++) {
+      try {
+        return self.getObject().releaseClaimInTransaction(slotId);
+      } catch (ConflictException e) {
+        if (e.getErrorCode() != SlotErrorCode.SLOT_TRANSITIONAL) {
+          throw e;
+        }
+        last = e;
+        if (attempt < slotTimeoutProperties.getClaimRetryAttempts()) {
+          log.info(
+              "[slot-facade] release claim hit transitional slot, retrying: slotId={}, attempt={}/{}",
+              slotId,
+              attempt,
+              slotTimeoutProperties.getClaimRetryAttempts());
+          try {
+            sleeper.sleep(slotTimeoutProperties.getClaimRetryBackoff());
+          } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw last;
+          }
+        }
+      }
+    }
+    throw last;
+  }
+
+  @Transactional
+  public SlotEntity releaseClaimInTransaction(String slotId) {
+    SlotEntity slot = slotService.lockSlotOrThrow(slotId);
+    Authz.checkSlotOwner(slot, AuthContext.get());
+    slotService.claimRelease(slot);
+    return slot;
+  }
+
+  void deprovisionWithGuard(SlotEntity slot) {
+    deprovisionWithGuard(slot, () -> {});
+  }
+
+  private void deprovisionWithGuard(SlotEntity slot, Runnable beforeDeprovision) {
+    self.getObject().deprovisionGuardInTransaction(slot);
+    withInstanceReadLock(
+        slot.getCategory(),
+        slot.getInstanceName(),
+        () -> {
+          beforeDeprovision.run();
+          slotService.driverDeprovision(slot);
+        });
+  }
+
+  @Transactional
+  public void deprovisionGuardInTransaction(SlotEntity slot) {
+    slotService.guardDeprovision(slot);
+  }
+
+  @Transactional
+  public void releaseRevertInTransaction(
+      String slotId, RuntimeException cause, TriggerSource triggerSource, long startMillis) {
+    slotService.revertRelease(slotId, cause, triggerSource, startMillis);
+  }
+
+  @Transactional
+  public void releaseFinalizeInTransaction(
+      String slotId, TriggerSource triggerSource, long startMillis) {
+    slotService.finalizeRelease(slotId, triggerSource, startMillis);
+  }
+
+  @Transactional(readOnly = true)
+  public List<SlotEntity> listExpiredSlots() {
+    return slotService.listExpiredSlots();
+  }
+
+  @Transactional(readOnly = true)
+  public List<SlotEntity> listStuckTransitional(Duration threshold) {
+    return slotService.listStuckTransitional(threshold);
+  }
+
+  @Transactional(readOnly = true)
+  public List<SlotEntity> listSlotsForReconcile(String category, String instanceName) {
+    return slotService.listSlotsForReconcile(category, instanceName);
+  }
+
+  @Transactional
+  public boolean markMissingResourceFailed(String slotId) {
+    return slotService.markMissingResourceFailed(slotId);
+  }
+
+  @Transactional(readOnly = true)
+  public List<InstanceDescriptor> listInstancesOf(String category) {
+    return instanceService.list(category);
+  }
+
+  public SlotDriver resolveInstanceDriver(String category, String instanceName) {
+    return slotService.resolveInstanceDriver(category, instanceName);
+  }
+
+  public void reconcileStuckSlot(SlotEntity stuck) {
+    String slotId = stuck.getSlotId();
+    SlotStatus status = stuck.getStatus();
+    switch (status) {
+      case ALLOCATING -> {
+        if (!self.getObject().reconcileClaimInTransaction(slotId, status)) {
+          return;
+        }
+
+        deprovisionWithGuard(stuck);
+        self.getObject().reconcileAllocatingInTransaction(slotId);
+        log.info(
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=deprovision+delete",
+            slotId,
+            status);
+      }
+      case RELEASING -> {
+        if (!self.getObject().reconcileClaimInTransaction(slotId, status)) {
+          return;
+        }
+
+        deprovisionWithGuard(stuck);
+        self.getObject()
+            .releaseFinalizeInTransaction(
+                slotId, TriggerSource.SWEEPER, System.currentTimeMillis());
+        log.info(
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=deprovision+delete",
+            slotId,
+            status);
+      }
+      case PROVISIONING -> {
+        if (!self.getObject().reconcileClaimInTransaction(slotId, status)) {
+          return;
+        }
+        self.getObject().reconcileProvisioningInTransaction(slotId);
+        log.info(
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=mark-failed",
+            slotId,
+            status);
+      }
+      case SNAPSHOTTING -> {
+        if (!self.getObject().reconcileClaimInTransaction(slotId, status)) {
+          return;
+        }
+        int deletedPending = self.getObject().reconcileSnapshottingInTransaction(slotId);
+        log.info(
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={},"
+                + " action=restore-prev(delete-pending-snapshot={})",
+            slotId,
+            status,
+            deletedPending);
+      }
+      case RESTORING -> {
+        if (!self.getObject().reconcileClaimInTransaction(slotId, status)) {
+          return;
+        }
+        self.getObject().reconcileRestoringInTransaction(slotId);
+        log.info(
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=restore-prev",
+            slotId,
+            status);
+      }
+
+      default ->
+          throw new InternalErrorException(
+              SystemErrorCode.ILLEGAL_STATE,
+              "reconcileStuckSlot only accepts transitional states, got: " + status);
+    }
+  }
+
+  @Transactional
+  public boolean reconcileClaimInTransaction(String slotId, SlotStatus status) {
+    boolean claimed = slotService.claimStuckSlot(slotId, status);
+    if (!claimed && log.isDebugEnabled()) {
+      log.debug(
+          "[slot-timeout] stuck slot already claimed or transitioned, skip: slotId={}, status={}",
+          slotId,
+          status);
+    }
+    return claimed;
+  }
+
+  @Transactional
+  public void reconcileAllocatingInTransaction(String slotId) {
+    slotService.reconcileAllocating(slotId);
+  }
+
+  @Transactional
+  public void reconcileProvisioningInTransaction(String slotId) {
+    slotService.reconcileProvisioning(slotId);
+  }
+
+  @Transactional
+  public int reconcileSnapshottingInTransaction(String slotId) {
+    return slotService.reconcileSnapshotting(slotId);
+  }
+
+  @Transactional
+  public void reconcileRestoringInTransaction(String slotId) {
+    slotService.reconcileRestoring(slotId);
+  }
+
+  @Override
+  public Snapshot snapshot(String slotId, SnapshotCreateRequest body) {
+    long startMillis = System.currentTimeMillis();
+
+    boolean autoDeleteOnRelease = body == null || body.effectiveAutoDeleteOnRelease();
+    SlotSnapshotClaim claim =
+        self.getObject().snapshotClaimInTransaction(slotId, autoDeleteOnRelease);
+    SlotEntity slot = claim.slot();
+    String snapId = claim.snapshot().getSnapshotId();
+    SlotService.SnapshotOutcome outcome;
+    try {
+      outcome =
+          withInstanceReadLock(
+              slot.getCategory(), slot.getInstanceName(), () -> slotService.driverSnapshot(slot));
+    } catch (UnsupportedOperationException e) {
+
+      RuntimeException translated = templateDistributionUnsupported(slot.getCategory(), e);
+      self.getObject().snapshotAbortInTransaction(slotId, snapId, translated, startMillis);
+      throw translated;
+    } catch (RuntimeException e) {
+
+      self.getObject().snapshotAbortInTransaction(slotId, snapId, e, startMillis);
+      throw e;
+    }
+    SnapshotEntity snap =
+        self.getObject()
+            .snapshotFinalizeInTransaction(
+                slotId, snapId, outcome.ref(), outcome.sizeBytes(), startMillis);
+    return new Snapshot(
+        snap.getSnapshotId(),
+        snap.getSlotId(),
+        snap.getCreatedAt(),
+        snap.isAutoDeleteOnRelease(),
+
+        snap.getSizeBytes(),
+        snap.getCategory(),
+        snap.getAgentId(),
+        snap.getTenantId());
+  }
+
+  @Transactional
+  public SlotSnapshotClaim snapshotClaimInTransaction(String slotId, boolean autoDeleteOnRelease) {
+    SlotEntity slot = slotService.lockSlotOrThrow(slotId);
+    Authz.checkSlotOwner(slot, AuthContext.get());
+    SnapshotEntity snap = slotService.claimSnapshotting(slot, autoDeleteOnRelease);
+    return new SlotSnapshotClaim(slot, snap);
+  }
+
+  @Transactional
+  public SnapshotEntity snapshotFinalizeInTransaction(
+      String slotId, String snapId, String ref, Long agentSizeBytes, long startMillis) {
+    return slotService.finalizeSnapshot(slotId, snapId, ref, agentSizeBytes, startMillis);
+  }
+
+  @Transactional
+  public void snapshotAbortInTransaction(
+      String slotId, String snapId, RuntimeException cause, long startMillis) {
+    slotService.abortSnapshot(slotId, snapId, cause, startMillis);
+  }
+
+  @Transactional(readOnly = true)
+  public SlotEntity relayCheckConnect(String slotId, AuthContext.CurrentUser principal) {
+    SlotEntity slot =
+        slotService.findSlot(slotId).orElseThrow(() -> slotService.slotNotFound(slotId));
+    if (principal.role() != UserRole.ROOT && !principal.userId().equals(slot.getOwner())) {
+      throw new ForbiddenException(
+          AuthErrorCode.FORBIDDEN, "slot " + slotId + " belongs to another user");
+    }
+    if (slot.getExpiresAt().isBefore(Instant.now())) {
+      throw new BusinessException(
+          SlotErrorCode.SLOT_TTL_EXPIRED,
+          "slot " + slotId + " TTL expired, reclaim pending (retry after reclamation)");
+    }
+    slotService.requireStable(slotId, slot.getStatus());
+    return slot;
+  }
+
+  @Transactional(readOnly = true)
+  public SlotView relaySlotView(String slotId) {
+    return relaySlotView(
+        slotService
+            .findSlot(slotId)
+            .orElseThrow(
+                () ->
+                    new InternalErrorException(
+                        SystemErrorCode.ILLEGAL_STATE,
+                        "slot row vanished between checkConnect and view (returned concurrently?): "
+                            + slotId)));
+  }
+
+  @Transactional(readOnly = true)
+  public SlotView relaySlotView(SlotEntity slot) {
+    String instanceName = slot.getInstanceName();
+    if (instanceName == null) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "slot "
+              + slot.getSlotId()
+              + " has no bound instance (non-CDP or pre-instance-pool slot)");
+    }
+    InstanceEntity instance =
+        instanceService
+            .findInstance(slot.getCategory(), instanceName)
+            .orElseThrow(
+                () ->
+                    new InternalErrorException(
+                        SystemErrorCode.ILLEGAL_STATE,
+                        "bound instance row missing for slot "
+                            + slot.getSlotId()
+                            + " (manually deleted from DB?): "
+                            + instanceName));
+    return new SlotView(
+        slot.getSlotId(),
+        slot.getCategory(),
+        slot.getResourceName(),
+        instanceName,
+        instance.getEndpoint(),
+        slot.getExpiresAt());
+  }
+
+  @Transactional(readOnly = true)
+  public RelayAuthorization relayAuthorize(String slotId, AuthContext.CurrentUser principal) {
+    SlotEntity slot = relayCheckConnect(slotId, principal);
+    SlotView view = relaySlotView(slot);
+    return new RelayAuthorization(
+        view.slotId(),
+        view.category(),
+        view.contextId(),
+        view.instanceName(),
+        view.chromeHttpBase(),
+        view.expiresAt(),
+        principal.userId(),
+        principal.username(),
+        principal.role());
+  }
+
+  @Transactional(readOnly = true)
+  public Set<String> relayAliveSlots(
+      Collection<String> slotIds, AuthContext.CurrentUser principal) {
+    Authz.requireAgentOrRoot(principal, "cdp-relay alive");
+    return slotService.findAliveSlotIds(slotIds);
+  }
+
+  private RuntimeException provisioningFailure(RuntimeException driverFailure) {
+    return new SlotProvisioningException(driverFailure).failure();
+  }
+}

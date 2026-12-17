@@ -1,0 +1,1 @@
+ALTER TABLE ka_slot ADD COLUMN resource_generation BIGINT NOT NULL DEFAULT 0;

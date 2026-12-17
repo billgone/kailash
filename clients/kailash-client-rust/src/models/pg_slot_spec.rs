@@ -1,0 +1,43 @@
+use crate::models;
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Default, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PgSlotSpec {
+        #[serde(rename = "callerApp")]
+    pub caller_app: String,
+        #[serde(rename = "callerRun")]
+    pub caller_run: String,
+    #[serde(rename = "category", skip_serializing_if = "Option::is_none")]
+    pub category: Option<String>,
+        #[serde(rename = "createSchemaPrivilege", skip_serializing_if = "Option::is_none")]
+    pub create_schema_privilege: Option<bool>,
+        #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
+    pub precreate_resource: Option<bool>,
+    #[serde(rename = "requestedCredentials", skip_serializing_if = "Option::is_none")]
+    pub requested_credentials: Option<Box<models::SlotCredentials>>,
+        #[serde(rename = "schemaSuffix")]
+    pub schema_suffix: String,
+    #[serde(rename = "seed", skip_serializing_if = "Option::is_none")]
+    pub seed: Option<Box<models::PgSeedSpec>>,
+        #[serde(rename = "timeoutSeconds")]
+    pub timeout_seconds: i32,
+        #[serde(rename = "version", skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl PgSlotSpec {
+    pub fn new(caller_app: String, caller_run: String, schema_suffix: String, timeout_seconds: i32) -> PgSlotSpec {
+        PgSlotSpec {
+            caller_app,
+            caller_run,
+            category: None,
+            create_schema_privilege: None,
+            precreate_resource: None,
+            requested_credentials: None,
+            schema_suffix,
+            seed: None,
+            timeout_seconds,
+            version: None,
+        }
+    }
+}

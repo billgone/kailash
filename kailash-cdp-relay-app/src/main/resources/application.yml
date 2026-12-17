@@ -1,0 +1,25 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+server:
+  port: 18081
+
+spring:
+  application:
+    name: kailash-cdp-relay
+
+kailash:
+  cdp-relay:
+    remote:
+      control-plane-url: http://kailash:18080
+      control-plane-token: ${KAILASH_CDP_RELAY_CONTROL_PLANE_TOKEN:}
+      control-plane-username: ${KAILASH_CDP_RELAY_CONTROL_PLANE_USERNAME:}
+      control-plane-password: ${KAILASH_CDP_RELAY_CONTROL_PLANE_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -1,0 +1,33 @@
+[project]
+name = "kailash-client"
+version = "0.10.5"
+description = "Kailash test-resource service Python client (full codegen: apis+models+runtime, plus wrapper facade)"
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Yiting Qiang" }]
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "pydantic>=2.7",
+    "python-dateutil>=2.8",
+    "typing-extensions>=4.8",
+    "urllib3>=2.0",
+]
+
+[tool.setuptools.packages.find]
+exclude = ["target*"]
+
+[tool.mypy]
+strict = true
+warn_unused_ignores = true
+exclude = "kailash_client/generated/"
+follow_imports = "silent"

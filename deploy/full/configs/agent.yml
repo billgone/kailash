@@ -1,0 +1,142 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+agent:
+
+  control-plane-url: ${AGENT_CONTROL_PLANE_URL:http://kailash:18080}
+
+  username: ${KAILASH_PUBLIC_AGENT_USERNAME}
+  password: ${KAILASH_PUBLIC_AGENT_PASSWORD}
+
+  snapshot:
+    dir: /data/agent-snapshots
+
+  instances:
+
+    - name: pg-1
+      category: postgresql
+      version: "18"
+      endpoint: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+      capacity: 100
+      site: site-public
+      admin-username: kailash_ops
+      admin-password: ${PG_1_OPS_PASSWORD}
+
+    - name: es-1
+      category: elasticsearch
+      version: "9.4"
+      endpoint: http://${KAILASH_PUBLIC_HOST}:${ES_PORT}
+      capacity: 100
+      site: site-public
+      admin-username: kailash_ops
+      admin-password: ${ES_1_OPS_PASSWORD}
+
+    - name: redis-1
+      category: redis
+      version: "8"
+      endpoint: redis://${KAILASH_PUBLIC_HOST}:${REDIS_1_PORT}
+      capacity: 16
+      site: site-public
+
+      admin-username: kailash_ops
+      admin-password: ${REDIS_1_OPS_PASSWORD}
+
+    - name: redis-b
+      category: redis-pinned
+      version: "8"
+      endpoint: redis://${KAILASH_PUBLIC_HOST}:${REDIS_PINNED_PROXY_PORT}
+      capacity: 16
+      site: site-public
+      admin-username: kailash_ops
+      admin-password: ${REDIS_B_OPS_PASSWORD}
+      attributes:
+        redis_backend_url: redis://redis-b:6379
+        camellia_admin_base_url: http://proxy-a:18081
+        camellia_admin_api_key: ${CAMELLIA_ADMIN_API_KEY}
+        camellia_helper_password: ${CAMELLIA_HELPER_PASSWORD}
+        acl_persist: "true"
+
+    - name: redis-c
+      category: redis-ns
+      version: "8"
+      endpoint: redis://${KAILASH_PUBLIC_HOST}:${REDIS_NS_PROXY_PORT}
+      capacity: 100
+      site: site-public
+      admin-username: kailash_ops
+      admin-password: ${REDIS_C_OPS_PASSWORD}
+      attributes:
+        redis_backend_url: redis://redis-c:6379
+        camellia_admin_base_url: http://proxy-b:18081
+        camellia_admin_api_key: ${CAMELLIA_ADMIN_API_KEY}
+        acl_persist: "true"
+
+    - name: minio-1
+      category: minio
+      endpoint: http://${KAILASH_PUBLIC_HOST}:${MINIO_API_PORT}
+      capacity: 500
+      site: site-public
+      admin-username: kailash_ops
+
+      admin-password: ${MINIO_1_OPS_PASSWORD}
+
+    - name: hatchet-1
+      category: hatchet
+
+      endpoint: ${KAILASH_PUBLIC_HOST}:${HATCHET_GRPC_PORT}
+      management-url: http://${KAILASH_PUBLIC_HOST}:${HATCHET_REST_PORT}
+      capacity: 150
+      site: site-public
+
+      admin-username: ${HATCHET_1_ADMIN_USERNAME}
+      admin-password: ${HATCHET_1_ADMIN_PASSWORD}
+
+      attributes:
+        metaPgJdbcUrl: ${HATCHET_META_PG_JDBC_URL}
+        metaPgUsername: ${HATCHET_META_PG_USERNAME}
+        metaPgPassword: ${HATCHET_META_PG_PASSWORD}
+
+    - name: mysql-8
+      category: mysql
+      version: "8.4"
+      endpoint: jdbc:mysql://${KAILASH_PUBLIC_HOST}:${MYSQL_8_PORT}/
+      capacity: 100
+      site: site-public
+      admin-username: kailash_ops
+
+      admin-password: ${MYSQL_8_OPS_PASSWORD}
+
+    - name: mysql-9
+      category: mysql
+      version: "9.x"
+      endpoint: jdbc:mysql://${KAILASH_PUBLIC_HOST}:${MYSQL_9_PORT}/
+      capacity: 100
+      site: site-public
+      admin-username: kailash_ops
+      admin-password: ${MYSQL_9_OPS_PASSWORD}
+
+    - name: rabbitmq-1
+      category: rabbitmq
+      endpoint: amqp://${KAILASH_PUBLIC_HOST}:${RABBITMQ_AMQP_PORT}
+      management-url: http://${KAILASH_PUBLIC_HOST}:${RABBITMQ_MANAGEMENT_PORT}
+      capacity: 100
+      site: site-public
+
+      admin-username: ${RABBITMQ_1_ADMIN_USERNAME}
+      admin-password: ${RABBITMQ_1_ADMIN_PASSWORD}
+
+    - name: demo-1
+      category: demo
+      endpoint: kailash:18080
+      capacity: 1
+      site: site-public
+
+    - name: chrome-1
+      category: chrome
+      endpoint: http://chrome-1:9222
+      capacity: 40
+      site: site-public
+      attributes:
+
+        proxy-port-allowlist: '{"tenant-default": [1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089, 19080, 19081, 19082, 19083, 19084, 19085, 19086, 19087, 19088, 19089]}'

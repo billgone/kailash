@@ -1,0 +1,73 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.sdk.error;
+
+import com.wxcount.common.error.ErrorCodeRegistry;
+import com.wxcount.common.error.StandardErrorCode;
+
+/**
+ * Data plane agent instruction error codes (prefix AGENT, number range 1xxx).
+ *
+ * <p>The enum static block self-registers into {@link ErrorCodeRegistry}; the English and Chinese
+ * message texts ship in the same artifact as {@code i18n/kailash-messages}.
+ */
+public enum AgentErrorCode implements StandardErrorCode {
+
+  /**
+   * The control plane waited for the agent's execution result longer than the operation's validity
+   * window allows (503 Service Unavailable).
+   */
+  AGENT_OPERATION_TIMEOUT("AGENT", 1001, "kailash.agent.operation_timeout", 503),
+
+  /**
+   * The instruction's current state does not allow reporting a result, e.g. reporting directly
+   * without being claimed first (409 Conflict).
+   */
+  AGENT_OPERATION_CONFLICT("AGENT", 1002, "kailash.agent.operation_conflict", 409),
+
+  /**
+   * The agent is offline (WebSocket not connected); fail-fast — no buffering, no waiting (503
+   * Service Unavailable).
+   */
+  DISCONNECTED("AGENT", 1003, "kailash.agent.disconnected", 503);
+
+  private final String modulePrefix;
+  private final int sequence;
+  private final String messageKey;
+  private final int httpStatus;
+
+  AgentErrorCode(String modulePrefix, int sequence, String messageKey, int httpStatus) {
+    this.modulePrefix = modulePrefix;
+    this.sequence = sequence;
+    this.messageKey = messageKey;
+    this.httpStatus = httpStatus;
+  }
+
+  @Override
+  public String modulePrefix() {
+    return modulePrefix;
+  }
+
+  @Override
+  public int sequence() {
+    return sequence;
+  }
+
+  @Override
+  public String messageKey() {
+    return messageKey;
+  }
+
+  @Override
+  public int httpStatus() {
+    return httpStatus;
+  }
+
+  static {
+    for (AgentErrorCode code : values()) {
+      ErrorCodeRegistry.register(code);
+    }
+  }
+}

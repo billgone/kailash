@@ -1,0 +1,8 @@
+/var/log/kailash-tunnel-client/client.log {
+    daily
+    maxsize 5M
+    rotate 3
+    copytruncate
+    missingok
+    notifempty
+}

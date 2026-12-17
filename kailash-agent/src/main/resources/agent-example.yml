@@ -1,0 +1,49 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+agent:
+
+  control-plane-url: http://kailash.example.com:18080
+
+  username: ${KAILASH_AGENT_USERNAME}
+  password: ${KAILASH_AGENT_PASSWORD}
+
+  public-base-url: http://agent-host:18081
+
+  snapshot:
+    dir: /data/agent-snapshots
+
+  heartbeat-interval: 10s
+
+  instances:
+    - name: pg-site-a-1
+      category: postgresql
+      version: "16"
+      endpoint: pg-site-a-1.internal:5432
+      capacity: 50
+      site: site-a
+      weight: 2.0
+      admin-username: ${PG_ADMIN_USERNAME}
+      admin-password: ${PG_ADMIN_PASSWORD}
+
+    - name: redis-site-a-1
+      category: redis
+      endpoint: redis-site-a-1.internal:6379
+      capacity: 16
+      site: site-a
+      weight: 2.0
+
+      admin-username: ${REDIS_ADMIN_USERNAME}
+      admin-password: ${REDIS_ADMIN_PASSWORD}
+
+    - name: minio-site-a-1
+      category: minio
+
+      endpoint: http://minio-site-a-1.internal:9000
+      capacity: 100
+      site: site-a
+      weight: 2.0
+      admin-username: ${MINIO_ADMIN_USERNAME}
+      admin-password: ${MINIO_ADMIN_PASSWORD}

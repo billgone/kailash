@@ -1,0 +1,29 @@
+{
+  "name": "kailash-client-js",
+  "version": "0.10.5",
+  "description": "Kailash test-resource service JavaScript (ESM) client (generated apis+models plus KailashClient wrapper)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qiangyt/kailash.git",
+    "directory": "clients/kailash-client-javascript"
+  },
+  "files": [
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./wrapper": "./src/wrapper.js"
+  },
+  "scripts": {
+    "test": "node --experimental-loader ./test/extensionless-loader.mjs --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "superagent": "^5.3.0"
+  }
+}

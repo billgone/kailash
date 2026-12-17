@@ -1,0 +1,2 @@
+CREATE DATABASE hatchet;
+GRANT ALL PRIVILEGES ON DATABASE hatchet TO kailash;

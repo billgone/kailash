@@ -1,0 +1,24 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+name: kailash-tunnel-client
+
+services:
+  tunnel-client:
+    image: ghcr.io/billgone/kailash-chisel:0.10.5
+    container_name: kailash-tunnel-client
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+
+    environment:
+      AUTH: "${KAILASH_CLIENT_USER:?missing KAILASH_CLIENT_USER（仓根 .env.local）}:${KAILASH_CLIENT_PASSWORD:?missing KAILASH_CLIENT_PASSWORD（仓根 .env.local）}"
+
+    command:
+      - >-
+        CHISEL_DIAL_ALLOW="loopback${KAILASH_EXTRA_DIAL_TARGETS:+,$KAILASH_EXTRA_DIAL_TARGETS}";
+        exec /usr/bin/chisel client
+        ${KAILASH_TUNNEL_SERVER:?missing KAILASH_TUNNEL_SERVER（仓根 .env）}
+        "R:0.0.0.0:${KAILASH_SOCKS_PORT:?missing KAILASH_SOCKS_PORT（仓根 .env.local）}:socks"

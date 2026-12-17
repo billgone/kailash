@@ -1,0 +1,781 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.agentcore.kernel;
+
+import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.ijsonrpc.JsonRpcDispatcher;
+import com.wxcount.ijsonrpc.JsonRpcError;
+import com.wxcount.ijsonrpc.JsonRpcMethodHandler;
+import com.wxcount.ijsonrpc.JsonRpcRequest;
+import com.wxcount.ijsonrpc.JsonRpcResponse;
+import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.cdprelay.remote.RemoteErrors;
+import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
+import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.ResourceConnection;
+import com.wxcount.kailash.sdk.dto.SeedPayload;
+import com.wxcount.kailash.sdk.dto.SeedRequest;
+import com.wxcount.kailash.sdk.dto.ShellRequest;
+import com.wxcount.kailash.sdk.dto.ShellSpec;
+import com.wxcount.kailash.sdk.dto.Slot;
+import com.wxcount.kailash.sdk.dto.SlotCredentials;
+import com.wxcount.kailash.sdk.dto.SlotSpec;
+import com.wxcount.kailash.sdk.dto.SlotStatus;
+import com.wxcount.kailash.sdk.error.KailashErrorCode;
+import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import com.wxcount.kailash.sdk.spi.SpecModule;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@SuppressWarnings("PMD.CouplingBetweenObjects")
+@Slf4j
+public class AgentOperationExecutor {
+
+  static final String METHOD_ACQUIRE = "slot.acquire";
+
+  static final String METHOD_PROVISION = "slot.provision";
+  static final String METHOD_DEPROVISION = "slot.deprovision";
+  static final String METHOD_SNAPSHOT = "slot.snapshot";
+  static final String METHOD_RESTORE = "slot.restore";
+  static final String METHOD_PROBE_HEALTH = "slot.probe_health";
+  static final String METHOD_PROBE_LOGS = "slot.probe_logs";
+  static final String METHOD_PROBE_STATS = "slot.probe_stats";
+  static final String METHOD_RECONCILE = "slot.reconcile";
+
+  static final String METHOD_RECONCILE_OPS = "agent.reconcileOps";
+
+  private static final String OP_ACQUIRE = "ACQUIRE";
+  private static final String OP_PROVISION = "PROVISION";
+  private static final String OP_DEPROVISION = "DEPROVISION";
+  private static final String OP_SNAPSHOT = "SNAPSHOT";
+  private static final String OP_RESTORE = "RESTORE";
+  private static final String OP_PROBE_HEALTH = "PROBE_HEALTH";
+  private static final String OP_PROBE_LOGS = "PROBE_LOGS";
+  private static final String OP_PROBE_STATS = "PROBE_STATS";
+  private static final String OP_RECONCILE = "RECONCILE";
+
+  private static final String STATUS_SUCCEEDED = "SUCCEEDED";
+  private static final String STATUS_FAILED = "FAILED";
+
+  private static final String RESTORE_STEP_SHELL = "shell";
+
+  private static final String RESTORE_STEP_SEED = "seed";
+
+  private static final int RPC_APP_ERROR_CODE = -32_000;
+
+  private final LocalAgentInstanceCatalog catalog;
+  private final AgentKernel kernel;
+  private final AgentSpecModules specModules;
+  private final SnapshotStore snapshotStore;
+  private final ObjectMapper mapper;
+  private final AgentStripeExecutor stripes;
+
+  private final Map<String, UnconfirmedEntry> unconfirmed = new ConcurrentHashMap<>();
+
+  private final Set<String> received = ConcurrentHashMap.newKeySet();
+
+  private final Set<String> inflightReported = ConcurrentHashMap.newKeySet();
+
+  @SuppressWarnings("PMD.AvoidUsingVolatile")
+  private volatile Consumer<List<AgentMessages.OpReport>> resultsSink;
+
+  public AgentOperationExecutor(
+      LocalAgentInstanceCatalog catalog,
+      AgentKernel kernel,
+      AgentSpecModules specModules,
+      SnapshotStore snapshotStore,
+      ObjectMapper mapper,
+      AgentStripeExecutor stripes) {
+    this.catalog = catalog;
+    this.kernel = kernel;
+    this.specModules = specModules;
+    this.snapshotStore = snapshotStore;
+    this.mapper = mapper;
+    this.stripes = stripes;
+  }
+
+  public void registerSlotHandlers(JsonRpcDispatcher dispatcher) {
+    dispatcher.register(METHOD_ACQUIRE, handlerOf(OP_ACQUIRE));
+    dispatcher.register(METHOD_PROVISION, handlerOf(OP_PROVISION));
+    dispatcher.register(METHOD_DEPROVISION, handlerOf(OP_DEPROVISION));
+    dispatcher.register(METHOD_SNAPSHOT, handlerOf(OP_SNAPSHOT));
+    dispatcher.register(METHOD_RESTORE, handlerOf(OP_RESTORE));
+    dispatcher.register(METHOD_PROBE_HEALTH, directHandlerOf(OP_PROBE_HEALTH));
+    dispatcher.register(METHOD_PROBE_LOGS, directHandlerOf(OP_PROBE_LOGS));
+    dispatcher.register(METHOD_PROBE_STATS, directHandlerOf(OP_PROBE_STATS));
+
+    dispatcher.register(METHOD_RECONCILE, directHandlerOf(OP_RECONCILE));
+  }
+
+  public void registerReconcileHandler(JsonRpcDispatcher dispatcher) {
+    dispatcher.register(METHOD_RECONCILE_OPS, this::handleReconcileOps);
+  }
+
+  private List<AgentMessages.OpReport> handleReconcileOps(JsonRpcRequest request) {
+    if (!(request.params() instanceof List<?> ids)) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "agent.reconcileOps params must be an array of operation ids, got: "
+              + (request.params() == null ? "null" : request.params().getClass().getSimpleName()));
+    }
+    List<AgentMessages.OpReport> reports = new ArrayList<>(ids.size());
+    for (Object id : ids) {
+      if (!(id instanceof String operationId) || operationId.isBlank()) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT,
+            "agent.reconcileOps params entries must be non-blank strings, method="
+                + request.method());
+      }
+      reports.add(reconcileReportOf(operationId));
+    }
+    log.info(
+        "[kailash-agent] reconcile answered, asked={}, reports={}", ids.size(), reports.size());
+    return reports;
+  }
+
+  private AgentMessages.OpReport reconcileReportOf(String operationId) {
+    ReconcileReport report = reconcileReport(operationId);
+    return switch (report.state()) {
+      case COMPLETED -> {
+        AgentMessages.ResultRequest outcome = report.outcome();
+        yield new AgentMessages.OpReport(
+            operationId, "completed", outcome.status(), reconciledResultOf(outcome));
+      }
+      case INFLIGHT -> {
+        inflightReported.add(operationId);
+        yield new AgentMessages.OpReport(operationId, "inflight", null, null);
+      }
+      case NOT_RECEIVED -> new AgentMessages.OpReport(operationId, "notReceived", null, null);
+    };
+  }
+
+  public List<AgentMessages.OpReport> drainCompletedReports() {
+    List<AgentMessages.OpReport> reports = new ArrayList<>(unconfirmed.size());
+    unconfirmed.forEach(
+        (operationId, entry) ->
+            reports.add(
+                new AgentMessages.OpReport(
+                    operationId,
+                    "completed",
+                    entry.result().status(),
+                    reconciledResultOf(entry.result()))));
+    return reports;
+  }
+
+  public void resultsSink(Consumer<List<AgentMessages.OpReport>> sink) {
+    this.resultsSink = sink;
+  }
+
+  private String reconciledResultOf(AgentMessages.ResultRequest outcome) {
+    if (STATUS_SUCCEEDED.equals(outcome.status()) || outcome.result() == null) {
+      return outcome.result();
+    }
+    ObjectNode wrapped = mapper.createObjectNode();
+    wrapped.set("error", mapper.readTree(outcome.result()));
+    return mapper.writeValueAsString(wrapped);
+  }
+
+  private JsonRpcMethodHandler handlerOf(String op) {
+    return request -> dispatchToStripe(op, request);
+  }
+
+  private JsonRpcMethodHandler directHandlerOf(String op) {
+    return request -> dispatchDirectly(op, request);
+  }
+
+  private Object malformedInstructionResponse(JsonRpcRequest request, Exception e) {
+    RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
+    log.warn(
+        "[kailash-agent] reject malformed instruction, method={}, id={}, httpStatus={}, message={}",
+        request.method(),
+        request.id(),
+        error.httpStatus(),
+        error.message(),
+        e);
+    return toRpcResponse(
+        request.id(),
+        new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error)));
+  }
+
+  private AgentMessages.ResultRequest executeSafely(AgentMessages.OperationView operation) {
+    try {
+      return executeAndReport(operation);
+    } catch (Exception e) {
+      log.error(
+          "[kailash-agent] operation {} escaped execution guard, converting to FAILED",
+          operation.id(),
+          e);
+      RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
+      return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
+    }
+  }
+
+  Object dispatchToStripe(String op, JsonRpcRequest request) {
+    AgentMessages.OperationView operation;
+    try {
+      operation = toOperation(op, request);
+    } catch (Exception e) {
+      return malformedInstructionResponse(request, e);
+    }
+    log.info(
+        "[kailash-agent] received operation id={}, op={}, slotId={}, instance={}",
+        operation.id(),
+        operation.op(),
+        operation.slotId(),
+        operation.instanceName());
+    received.add(operation.id());
+    try {
+      return stripes.execute(
+          operation.slotId(),
+          () -> {
+            AgentMessages.ResultRequest outcome = executeSafely(operation);
+            received.remove(operation.id());
+            unconfirmed.put(operation.id(), new UnconfirmedEntry(outcome));
+            reportCompletionIfAsked(operation.id(), outcome);
+            return toRpcResponse(request.id(), outcome);
+          });
+    } catch (RuntimeException e) {
+
+      received.remove(operation.id());
+      RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
+      log.warn(
+          "[kailash-agent] operation {} could not take the slot lock, httpStatus={}, message={}",
+          operation.id(),
+          error.httpStatus(),
+          error.message(),
+          e);
+      return toRpcResponse(
+          request.id(),
+          new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error)));
+    }
+  }
+
+  Object dispatchDirectly(String op, JsonRpcRequest request) {
+    AgentMessages.OperationView operation;
+    try {
+      operation = toOperation(op, request);
+    } catch (Exception e) {
+      return malformedInstructionResponse(request, e);
+    }
+    log.info(
+        "[kailash-agent] received probe operation id={}, op={}, slotId={}, instance={}",
+        operation.id(),
+        operation.op(),
+        operation.slotId(),
+        operation.instanceName());
+    received.add(operation.id());
+    AgentMessages.ResultRequest outcome = executeSafely(operation);
+    received.remove(operation.id());
+    unconfirmed.put(operation.id(), new UnconfirmedEntry(outcome));
+    reportCompletionIfAsked(operation.id(), outcome);
+    return toRpcResponse(request.id(), outcome);
+  }
+
+  private void reportCompletionIfAsked(String operationId, AgentMessages.ResultRequest outcome) {
+    if (!inflightReported.remove(operationId)) {
+      return;
+    }
+    Consumer<List<AgentMessages.OpReport>> sink = resultsSink;
+    if (sink == null) {
+      return;
+    }
+    try {
+      sink.accept(
+          List.of(
+              new AgentMessages.OpReport(
+                  operationId, "completed", outcome.status(), reconciledResultOf(outcome))));
+      log.info(
+          "[kailash-agent] operation {} result reported via agent.results (was inflight at"
+              + " reconcile)",
+          operationId);
+    } catch (Exception e) {
+      log.warn(
+          "[kailash-agent] agent.results send failed for operation {}, will re-report on next"
+              + " reconnect",
+          operationId,
+          e);
+    }
+  }
+
+  private Object toRpcResponse(long requestId, AgentMessages.ResultRequest outcome) {
+    try {
+      if (STATUS_SUCCEEDED.equals(outcome.status())) {
+        return outcome.result() == null ? null : mapper.readTree(outcome.result());
+      }
+      JsonNode errorData = mapper.readTree(outcome.result());
+      String messageKey = errorData.path("messageKey").asString(null);
+      return JsonRpcResponse.failure(
+          requestId,
+          new JsonRpcError(
+              RPC_APP_ERROR_CODE,
+              messageKey == null ? "agent operation failed" : messageKey,
+              errorData));
+    } catch (Exception e) {
+      log.error(
+          "[kailash-agent] operation result encoding failed, answering internal error, status={}",
+          outcome.status(),
+          e);
+      return JsonRpcResponse.failure(
+          requestId, JsonRpcError.internalError("agent result encoding failed"));
+    }
+  }
+
+  public void handleAck(String operationId) {
+    UnconfirmedEntry removed = unconfirmed.remove(operationId);
+    if (removed != null && log.isDebugEnabled()) {
+      log.debug(
+          "[kailash-agent] operation {} acked by control plane, status={}",
+          operationId,
+          removed.result().status());
+    }
+  }
+
+  public boolean busy() {
+    return stripes.inflight() > 0;
+  }
+
+  public ReconcileReport reconcileReport(String operationId) {
+    UnconfirmedEntry entry = unconfirmed.get(operationId);
+    if (entry != null) {
+      return new ReconcileReport(ReconcileState.COMPLETED, entry.result());
+    }
+    return received.contains(operationId)
+        ? new ReconcileReport(ReconcileState.INFLIGHT, null)
+        : new ReconcileReport(ReconcileState.NOT_RECEIVED, null);
+  }
+
+  public record ReconcileReport(ReconcileState state, AgentMessages.ResultRequest outcome) {}
+
+  private record UnconfirmedEntry(AgentMessages.ResultRequest result) {}
+
+  public enum ReconcileState {
+    COMPLETED,
+    INFLIGHT,
+    NOT_RECEIVED
+  }
+
+  private AgentMessages.OperationView toOperation(String op, JsonRpcRequest request) {
+    if (!(request.params() instanceof Map<?, ?> params)) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "instruction params must be a JSON object, method=" + request.method());
+    }
+    String operationId = requiredText(params.get("operationId"), "operationId", request);
+    String slotId = requiredText(params.get("slotId"), "slotId", request);
+    String instanceName = requiredText(params.get("instanceName"), "instanceName", request);
+    Object payloadRaw = params.get("payload");
+    String payload;
+    if (payloadRaw instanceof String s) {
+      payload = s;
+    } else if (payloadRaw != null) {
+      payload = mapper.writeValueAsString(payloadRaw);
+    } else {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "instruction params is missing required field [payload], method=" + request.method());
+    }
+    return new AgentMessages.OperationView(operationId, slotId, op, instanceName, payload);
+  }
+
+  private static String requiredText(Object raw, String field, JsonRpcRequest request) {
+    if (raw instanceof String s && !s.isBlank()) {
+      return s;
+    }
+    throw new BadRequestException(
+        KailashErrorCode.INVALID_ARGUMENT,
+        "instruction params is missing required string field ["
+            + field
+            + "], method="
+            + request.method());
+  }
+
+  private AgentMessages.ResultRequest executeAndReport(AgentMessages.OperationView operation) {
+    try {
+      String result = execute(operation);
+      log.info("[kailash-agent] operation {} succeeded", operation.id());
+      return new AgentMessages.ResultRequest(STATUS_SUCCEEDED, result);
+    } catch (Exception e) {
+      RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
+      log.warn(
+          "[kailash-agent] operation {} failed, httpStatus={}, messageKey={}, message={}",
+          operation.id(),
+          error.httpStatus(),
+          error.messageKey(),
+          error.message(),
+          e);
+      return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
+    }
+  }
+
+  private String execute(AgentMessages.OperationView operation) {
+    JsonNode payload = mapper.readTree(operation.payload());
+    String category = textOrThrow(payload, "category", operation);
+    InstanceHandle instance = catalog.require(category, operation.instanceName());
+    return switch (operation.op()) {
+      case OP_ACQUIRE -> acquire(operation, payload, category, instance);
+      case OP_PROVISION -> provision(operation, payload, category, instance);
+      case OP_DEPROVISION -> {
+        kernel.deprovision(shellRequest(operation, payload, category, instance));
+        yield null;
+      }
+      case OP_SNAPSHOT -> snapshot(operation, payload, category, instance);
+      case OP_RESTORE -> {
+        restore(operation, payload, category, instance);
+        yield null;
+      }
+      case OP_PROBE_HEALTH ->
+          mapper.writeValueAsString(
+              kernel.probeHealth(slotOf(operation, payload, category, instance)));
+      case OP_PROBE_LOGS ->
+          mapper.writeValueAsString(
+              kernel.probeLogs(
+                  shellRequest(operation, payload, category, instance),
+                  intOrThrow(payload, "page", operation),
+                  intOrThrow(payload, "size", operation),
+                  textOrNull(payload.get("query"))));
+      case OP_PROBE_STATS ->
+          mapper.writeValueAsString(
+              kernel.probeStats(slotOf(operation, payload, category, instance)));
+      case OP_RECONCILE -> {
+
+        JsonNode slotsNode = payload.get("slots");
+        if (slotsNode == null || !slotsNode.isArray()) {
+          throw new BadRequestException(
+              KailashErrorCode.INVALID_ARGUMENT,
+              "RECONCILE payload is missing slots array, instance=" + operation.instanceName());
+        }
+        List<Slot> reconcileSlots = List.of(mapper.treeToValue(slotsNode, Slot[].class));
+        yield mapper.writeValueAsString(kernel.reconcile(instance, reconcileSlots));
+      }
+      default ->
+          throw new BadRequestException(
+              KailashErrorCode.INVALID_ARGUMENT,
+              "unknown operation ["
+                  + operation.op()
+                  + "] for slot "
+                  + operation.slotId()
+                  + " (control plane and agent version mismatch?)");
+    };
+  }
+
+  private String acquire(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    JsonNode specNode = payload.get("spec");
+    if (specNode == null) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "ACQUIRE payload is missing spec, slotId=" + operation.slotId());
+    }
+    SlotSpec spec = mapper.treeToValue(specNode, SlotSpec.class);
+    String snapshotRef = textOrNull(payload.get("snapshotRef"));
+    ShellRequest request = shellRequestOf(operation, spec, payload, instance);
+    log.info(
+        "[kailash-agent] kernel acquire slotId={}, category={}, instance={}, snapshotRef={},"
+            + " identity=admin",
+        operation.slotId(),
+        category,
+        instance.name(),
+        snapshotRef == null ? "-" : snapshotRef);
+    AcquireResult out;
+    if (snapshotRef != null) {
+      out = kernel.acquireWithSnapshot(request, seedPayloadOf(payload), snapshotRef);
+    } else {
+      out = kernel.acquire(request);
+
+      SeedPayload content = specModuleOf(category).toSeedPayload(spec);
+      if (content != null) {
+        log.info(
+            "[kailash-agent] kernel provision slotId={}, category={}, resource={}, identity=slot",
+            operation.slotId(),
+            category,
+            out.resourceName());
+        kernel.provision(inlineSeedRequest(operation, out, instance, request.tenantId()), content);
+      }
+    }
+    return mapper.writeValueAsString(out);
+  }
+
+  private String provision(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    SeedPayload content = seedPayloadOf(payload);
+    if (content == null) {
+      log.info(
+          "[kailash-agent] provision no-op slotId={} (empty content), identity=slot",
+          operation.slotId());
+      return null;
+    }
+    SeedRequest request =
+        new SeedRequest(
+            operation.slotId(),
+            textOrThrow(payload, "resourceName", operation),
+            slotCredentialsOf(payload),
+            connectionOf(operation, payload),
+            instance,
+            textOrNull(payload.get("tenantId")));
+    log.info(
+        "[kailash-agent] kernel provision slotId={}, category={}, resource={}, identity=slot",
+        operation.slotId(),
+        category,
+        request.resourceName());
+    kernel.provision(request, content);
+    return null;
+  }
+
+  private String snapshot(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    String ref = kernel.snapshot(shellRequest(operation, payload, category, instance));
+    ObjectNode result = mapper.createObjectNode();
+    result.put("snapshotRef", ref);
+    try {
+      result.put("sizeBytes", snapshotStore.size(ref));
+    } catch (SnapshotStoreException e) {
+      log.info(
+          "[kailash-agent] snapshot size unavailable on local store, snapshotRef={},"
+              + " sizeBytes omitted (control plane records NULL)",
+          ref,
+          e);
+    }
+    return mapper.writeValueAsString(result);
+  }
+
+  private void restore(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    String snapshotRef = textOrThrow(payload, "snapshotRef", operation);
+    String step = textOrThrow(payload, "step", operation);
+    log.info(
+        "[kailash-agent] kernel restore slotId={}, category={}, ref={}, step={}, identity={}",
+        operation.slotId(),
+        category,
+        snapshotRef,
+        step,
+        RESTORE_STEP_SHELL.equals(step) ? "admin" : "slot");
+    if (RESTORE_STEP_SHELL.equals(step)) {
+      kernel.restoreSameNamespace(
+          shellRequest(operation, payload, category, instance), snapshotRef);
+      return;
+    }
+    if (RESTORE_STEP_SEED.equals(step)) {
+      ShellRequest shellRequest = shellRequest(operation, payload, category, instance);
+      kernel.restoreSameNamespace(
+          new SeedRequest(
+              operation.slotId(),
+              shellRequest.resourceName(),
+              slotCredentialsOf(payload),
+              connectionOf(operation, payload),
+              instance,
+              shellRequest.tenantId()),
+          snapshotRef);
+      return;
+    }
+    throw new BadRequestException(
+        KailashErrorCode.INVALID_ARGUMENT,
+        "operation RESTORE for slot "
+            + operation.slotId()
+            + " carries unknown step ["
+            + step
+            + "] (expected \"shell\" or \"seed\" - control plane and agent version mismatch?)");
+  }
+
+  private Slot slotOf(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    InstanceDescriptor descriptor =
+        new InstanceDescriptor(
+            instance.name(),
+            category,
+            instance.version(),
+            instance.endpoint(),
+            instance.managementUrl(),
+            true,
+            0L,
+            0,
+            null,
+            null,
+            null);
+    return new Slot(
+        operation.slotId(),
+        category,
+        textOrNull(payload.get("resourceName")),
+        connectionOrNull(payload),
+        null,
+        slotCredentialsOf(payload),
+        SlotStatus.valueOf(textOrThrow(payload, "status", operation)),
+        null,
+        null,
+        null,
+        null,
+        descriptor);
+  }
+
+  private ShellRequest shellRequest(
+      AgentMessages.OperationView operation,
+      JsonNode payload,
+      String category,
+      InstanceHandle instance) {
+    return shellRequestOf(operation, specOrNull(payload), payload, instance, category);
+  }
+
+  private ShellRequest shellRequestOf(
+      AgentMessages.OperationView operation,
+      SlotSpec spec,
+      JsonNode payload,
+      InstanceHandle instance) {
+    return shellRequestOf(operation, spec, payload, instance, spec.category());
+  }
+
+  private ShellRequest shellRequestOf(
+      AgentMessages.OperationView operation,
+      SlotSpec spec,
+      JsonNode payload,
+      InstanceHandle instance,
+      String category) {
+    ShellSpec shellSpec =
+        spec == null
+            ? new ShellSpec(null, null, null, null, null, null)
+            : specModuleOf(category).toShellSpec(spec);
+    return new ShellRequest(
+        operation.slotId(),
+        textOrThrow(payload, "resourceName", operation),
+        textOrNull(payload.get("slotUsername")),
+        shellSpec,
+        instance,
+        null,
+        textOrNull(payload.get("tenantId")));
+  }
+
+  private SlotSpec specOrNull(JsonNode payload) {
+    JsonNode specNode = payload.get("spec");
+    return specNode == null ? null : mapper.treeToValue(specNode, SlotSpec.class);
+  }
+
+  private SeedPayload seedPayloadOf(JsonNode payload) {
+    JsonNode seedNode = payload.get("seed");
+    return seedNode == null ? null : mapper.treeToValue(seedNode, SeedPayload.class);
+  }
+
+  private static SeedRequest inlineSeedRequest(
+      AgentMessages.OperationView operation,
+      AcquireResult out,
+      InstanceHandle instance,
+      String tenantId) {
+    return new SeedRequest(
+        operation.slotId(),
+        out.resourceName(),
+        out.credentials(),
+        out.connection(),
+        instance,
+        tenantId);
+  }
+
+  private ResourceConnection connectionOrNull(JsonNode payload) {
+    JsonNode node = payload.get("connection");
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    return mapper.treeToValue(node, ResourceConnection.class);
+  }
+
+  private ResourceConnection connectionOf(AgentMessages.OperationView operation, JsonNode payload) {
+    JsonNode node = payload.get("connection");
+    if (node == null || node.isNull()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "operation "
+              + operation.op()
+              + " for slot "
+              + operation.slotId()
+              + " cannot be executed: the instruction payload carries no connection"
+              + " - the control plane must include the persisted slot connection for"
+              + " seed-side operations (older control plane version?)");
+    }
+    return mapper.treeToValue(node, ResourceConnection.class);
+  }
+
+  private SpecModule specModuleOf(String category) {
+    return specModules
+        .byCategory(category)
+        .orElseThrow(
+            () ->
+                new InternalErrorException(
+                    SystemErrorCode.ILLEGAL_STATE,
+                    "no SpecModule registered for category: "
+                        + category
+                        + " (plugin sdk jar missing from agent classpath?)"));
+  }
+
+  private static SlotCredentials slotCredentialsOf(JsonNode payload) {
+    String username = textOrNull(payload.get("slotUsername"));
+    String password = textOrNull(payload.get("slotPassword"));
+    String token = textOrNull(payload.get("slotToken"));
+    if (password != null) {
+      return new SlotCredentials(username, password, null);
+    }
+    if (token != null) {
+      return new SlotCredentials(null, null, token);
+    }
+    return null;
+  }
+
+  private static String textOrThrow(
+      JsonNode payload, String field, AgentMessages.OperationView operation) {
+    JsonNode node = payload.get(field);
+    if (node == null || !node.isString() || node.asString().isBlank()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "operation payload for slot "
+              + operation.slotId()
+              + " is missing required string field ["
+              + field
+              + "]");
+    }
+    return node.asString();
+  }
+
+  private static int intOrThrow(
+      JsonNode payload, String field, AgentMessages.OperationView operation) {
+    JsonNode node = payload.get(field);
+    if (node == null || !node.canConvertToInt()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "operation payload for slot "
+              + operation.slotId()
+              + " is missing required integer field ["
+              + field
+              + "]");
+    }
+    return node.asInt();
+  }
+
+  private static String textOrNull(JsonNode node) {
+    return node == null || !node.isString() ? null : node.asString();
+  }
+}

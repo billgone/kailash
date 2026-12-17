@@ -1,0 +1,42 @@
+name: kailash-tunnel-client-ui
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Yiting Qiang <qiangyt@wxcount.com>
+description: Kailash test-resource tunnel client tray (GTK 4 graphical interface)
+
+depends:
+  - kailash-tunnel-client (= ${VERSION})
+  - libgtk-4-1 (>= 4.14)
+
+contents:
+
+  - src: ../../../LICENSE
+    dst: /usr/share/doc/kailash-tunnel-client-ui/copyright
+
+  - src: ../../dist/build/linux-${ARCH}/kailash-tunnel-client-ui
+    dst: /usr/lib/kailash-tunnel-client/kailash-tunnel-client-ui
+    expand: true
+
+  - src: ./kailash-tunnel-client.desktop
+    dst: /usr/share/applications/kailash-tunnel-client.desktop
+
+  - src: ./kailash-tunnel-client-ui.autostart
+    dst: /etc/xdg/autostart/kailash-tunnel-client-ui.desktop
+
+  - src: ../../dist/build/icons/hicolor/16x16/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/16x16/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/24x24/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/24x24/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/32x32/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/32x32/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/48x48/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/48x48/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/64x64/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/64x64/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/128x128/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/128x128/apps/kailash-tunnel-client.png
+  - src: ../../dist/build/icons/hicolor/256x256/apps/kailash-tunnel-client.png
+    dst: /usr/share/icons/hicolor/256x256/apps/kailash-tunnel-client.png

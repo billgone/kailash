@@ -1,0 +1,232 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      surface:
+        description: "Release surface"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - npm
+          - maven
+          - pypi
+          - cargo
+      dry_run:
+        description: "Build/verify only; do not publish"
+        required: true
+        default: true
+        type: boolean
+      release_tag:
+        description: "Pages release tag, for example v0.10.1 (required for surface=all/maven)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-release-inputs:
+    name: Validate release inputs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release tag for Maven surfaces
+
+        env:
+          SURFACE: ${{ inputs.surface }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          case "$SURFACE" in
+            all|maven)
+              [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+                echo "release_tag must match vX.Y.Z (got: '$RELEASE_TAG')" >&2
+                exit 1
+              }
+              ;;
+            npm|pypi|cargo)
+              ;;
+          esac
+
+  npm:
+    name: npm (stage publish)
+    if: ${{ inputs.surface == 'all' || inputs.surface == 'npm' }}
+    needs: validate-release-inputs
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+
+      - name: Use npm 11+ for staged publishing
+        run: |
+          set -euo pipefail
+          npm install -g npm@11
+          npm --version
+
+      - name: Build TypeScript client dist
+
+        run: |
+          set -euo pipefail
+          cd clients/kailash-client-typescript
+          pnpm install
+          pnpm run build
+          ls dist/index.js dist/index.d.ts
+
+      - name: Stage npm packages
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          npmrc="$RUNNER_TEMP/npmrc"
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$npmrc"
+          chmod 600 "$npmrc"
+          export NPM_CONFIG_USERCONFIG="$npmrc"
+
+          for pkg in clients/kailash-client-typescript clients/kailash-client-javascript; do
+            echo "::group::$pkg"
+            if [ "$DRY_RUN" = "true" ]; then
+              (cd "$pkg" && npm stage publish --dry-run)
+            else
+              (cd "$pkg" && npm stage publish)
+            fi
+            echo "::endgroup::"
+          done
+
+          if [ "$DRY_RUN" != "true" ]; then
+            echo "Staged only. A maintainer must approve each staged version on npmjs.com."
+          fi
+
+  maven:
+    name: Maven Central from Pages
+    if: ${{ inputs.surface == 'all' || inputs.surface == 'maven' }}
+    needs: validate-release-inputs
+    runs-on: ubuntu-latest
+    environment: maven-central
+    steps:
+
+      - name: Validate dispatch ref
+        run: test "$GITHUB_REF" = "refs/heads/master"
+      - name: Validate tools pin
+        env:
+          MAVEN_TOOLS_SHA: ${{ vars.MAVEN_TOOLS_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$MAVEN_TOOLS_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Checkout pinned tools
+        uses: actions/checkout@v4
+        with:
+          repository: qiangyt/maven
+          ref: ${{ vars.MAVEN_TOOLS_SHA }}
+          path: tools-repo
+      - name: Validate tag and derive SHA
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}^{}" | awk '{print $1; exit}')"
+          if [ -z "$RELEASE_SHA" ]; then
+            RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}" | awk '{print $1; exit}')"
+          fi
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
+      - name: Rebuild Central bundle from Pages
+
+        env:
+          CENTRAL_TOKEN_USER: ${{ secrets.CENTRAL_TOKEN_USER }}
+          CENTRAL_TOKEN_VALUE: ${{ secrets.CENTRAL_TOKEN_VALUE }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish rebuild-central \
+            --base-url https://qiangyt.github.io/maven \
+            --product kailash \
+            --source-repo qiangyt/kailash \
+            --release-tag "$RELEASE_TAG" \
+            --release-sha "$RELEASE_SHA" \
+            --public-key tools-repo/tools/keys/wxcount-release.asc \
+            --output central-bundle.zip
+          if [ "$DRY_RUN" = "false" ]; then
+            PYTHONPATH=tools-repo python3 -m tools.maven_publish upload-central \
+              --bundle central-bundle.zip
+          fi
+
+  pypi:
+    name: PyPI
+    if: ${{ inputs.surface == 'all' || inputs.surface == 'pypi' }}
+    needs: validate-release-inputs
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        run: python -m pip install uv
+
+      - name: Build wheel and sdist
+        run: |
+          set -euo pipefail
+          cd clients/kailash-client-python
+          rm -rf dist
+          uv build
+
+      - name: Publish to PyPI
+        if: ${{ inputs.dry_run == false }}
+        env:
+          UV_PUBLISH_USERNAME: __token__
+          UV_PUBLISH_PASSWORD: ${{ secrets.PYPI_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd clients/kailash-client-python
+          uv publish --publish-url https://upload.pypi.org/legacy/ dist/*
+
+  cargo:
+    name: crates.io
+    if: ${{ inputs.surface == 'all' || inputs.surface == 'cargo' }}
+    needs: validate-release-inputs
+    runs-on: ubuntu-latest
+    steps:
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag }}
+
+      - name: Publish crate
+        if: ${{ inputs.dry_run == false }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          cd clients/kailash-client-rust
+          cargo publish --token "$CARGO_REGISTRY_TOKEN"
+
+      - name: Dry run
+        if: ${{ inputs.dry_run == true }}
+        run: |
+          set -euo pipefail
+          cd clients/kailash-client-rust
+          cargo publish --dry-run

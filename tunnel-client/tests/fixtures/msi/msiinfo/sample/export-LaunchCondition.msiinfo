@@ -1,0 +1,5 @@
+Condition	Description
+s255	l255
+LaunchCondition	Condition
+Installed OR NOT NFPM_EQUAL_PRODUCTS	Another release with the same Windows Installer version is already installed; enable msi.upgrade.allow_same_version to replace it.
+NOT WIX_DOWNGRADE_DETECTED	A newer version of this product is already installed.

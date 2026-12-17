@@ -1,0 +1,152 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.engine.slot.service;
+
+import com.wxcount.kailash.engine.config.SpecModuleRegistry;
+import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
+import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
+import com.wxcount.kailash.engine.slot.repository.SlotEntity;
+import com.wxcount.kailash.plugin.redis.RedisConnection;
+import com.wxcount.kailash.plugin.redis.RedisSpecModule;
+import com.wxcount.kailash.sdk.dto.ShellRequest;
+import com.wxcount.kailash.sdk.dto.Slot;
+import com.wxcount.kailash.sdk.dto.SlotStatus;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class SlotRequestAssemblerTest {
+
+  private final SpecModuleRegistry specModules =
+      new SpecModuleRegistry(List.of(new RedisSpecModule()));
+  private final InstanceRepository instanceRepository = mock(InstanceRepository.class);
+  private final SlotRequestAssembler assembler =
+      new SlotRequestAssembler(specModules, instanceRepository);
+
+  private static SlotEntity entityWithoutConnection(String slotId) {
+    SlotEntity entity = new SlotEntity();
+    entity.setSlotId(slotId);
+    entity.setCategory("redis");
+    entity.setResourceName("idx-" + slotId);
+    entity.setStatus(SlotStatus.ALLOCATING);
+    entity.setCreatedAt(Instant.parse("2026-09-20T00:00:00Z"));
+    entity.setExpiresAt(Instant.parse("2026-09-20T01:00:00Z"));
+    return entity;
+  }
+
+  @Test
+  @DisplayName("toSlot (acquire finalize exit): null-connection row fails fast with ISE")
+  void toSlot_nullConnection_failsFast() {
+    SlotEntity entity = entityWithoutConnection("kg-nocx-finalize");
+
+    assertThatThrownBy(() -> assembler.toSlot(entity))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("kg-nocx-finalize")
+        .hasMessageContaining("has no persisted connection");
+  }
+
+  @Test
+  @DisplayName(
+      "toSlot exit: bound-instance descriptor keeps lastProbedAt/lastProbeDetail/gauges null")
+  void toSlot_instanceDescriptor_probeFieldsStayNull() {
+    SlotEntity entity = entityWithoutConnection("kg-slot-exit");
+    entity.setStatus(SlotStatus.PROVISIONED);
+    entity.setConnection(new RedisConnection("redis", "127.0.0.1", 6379, 3, "kg_ab12cd34"));
+    entity.setInstanceName("redis-1");
+    InstanceEntity instance = new InstanceEntity();
+    instance.setName("redis-1");
+    instance.setCategory("redis");
+    instance.setHealthy(true);
+    instance.setCapacity(10);
+    instance.setLastProbeAt(Instant.parse("2026-11-29T00:00:00Z"));
+    instance.setLastProbeDetail("agent report: healthy=true");
+    instance.setGauges(Map.of("connections", 42L));
+    when(instanceRepository.findByCategoryAndName("redis", "redis-1"))
+        .thenReturn(Optional.of(instance));
+
+    Slot slot = assembler.toSlot(entity);
+
+    assertThat(slot.instance()).isNotNull();
+    assertThat(slot.instance().lastProbedAt()).isNull();
+    assertThat(slot.instance().lastProbeDetail()).isNull();
+    assertThat(slot.instance().gauges()).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "toSlotForProbe (probe exit): null-connection row still assembles (transitional read allowed)")
+  void toSlotForProbe_nullConnection_stillAssembles() {
+    SlotEntity entity = entityWithoutConnection("kg-nocx-probe");
+
+    Slot slot = assembler.toSlotForProbe(entity);
+
+    assertThat(slot.slotId()).isEqualTo("kg-nocx-probe");
+    assertThat(slot.connection()).isNull();
+    assertThat(slot.urls()).isEmpty();
+    assertThat(slot.status()).isEqualTo(SlotStatus.ALLOCATING);
+    assertThat(slot.instance()).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "toSlotForProbe: connection passes through and urls stay empty (probe SPI reads none of them)")
+  void toSlotForProbe_connectionPassthrough_urlsEmpty() {
+    SlotEntity entity = entityWithoutConnection("kg-probe-cx");
+    entity.setStatus(SlotStatus.PROVISIONED);
+    entity.setConnection(new RedisConnection("redis", "127.0.0.1", 6379, 3, "kg_ab12cd34"));
+
+    Slot slot = assembler.toSlotForProbe(entity);
+
+    assertThat(slot.connection())
+        .isEqualTo(new RedisConnection("redis", "127.0.0.1", 6379, 3, "kg_ab12cd34"));
+    assertThat(slot.urls()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: instanceName 缺失的行 → 路由最小句柄照常装配（agent 侧补齐全量句柄；引擎不查实例目录）")
+  void shellRequestOf_instancelessRowStillAssembles() {
+    SlotEntity entity = entityWithoutConnection("kg-orphan");
+    entity.setCategory("redis");
+    entity.setInstanceName("ghost-inst");
+    entity.setSpec(new com.wxcount.kailash.plugin.redis.RedisSlotSpec(null));
+
+    ShellRequest req = assembler.shellRequestOf(entity);
+    assertThat(req.slotId()).isEqualTo(entity.getSlotId());
+    assertThat(req.instance().name()).isEqualTo("ghost-inst");
+    assertThat(req.instance().category()).isEqualTo("redis");
+    assertThat(req.tenantId()).isNull();
+  }
+
+  @Test
+  @DisplayName("shellRequestOf / seedRequestOf: 透传 slot 行 tenantId（租户槽非空、平台槽 null）")
+  void shellAndSeedRequest_carryTenantIdFromSlotEntity() {
+    SlotEntity entity = entityWithoutConnection("kg-tenant-a");
+    entity.setCategory("redis");
+    entity.setInstanceName("redis-1");
+    entity.setTenantId("tenant-a");
+    entity.setSpec(new com.wxcount.kailash.plugin.redis.RedisSlotSpec(null));
+    entity.setConnection(new RedisConnection("redis", "127.0.0.1", 6379, 0, "kg_11223344"));
+
+    ShellRequest shellReq = assembler.shellRequestOf(entity);
+    com.wxcount.kailash.sdk.dto.SeedRequest seedReq = assembler.seedRequestOf(entity);
+    com.wxcount.kailash.sdk.dto.SeedRequest inlineSeedReq =
+        assembler.seedRequestOf(
+            entity,
+            new com.wxcount.kailash.sdk.driver.AcquireResult(null, "res-1", entity.getConnection()),
+            shellReq.instance());
+
+    assertThat(shellReq.tenantId()).isEqualTo("tenant-a");
+    assertThat(seedReq.tenantId()).isEqualTo("tenant-a");
+    assertThat(inlineSeedReq.tenantId()).isEqualTo("tenant-a");
+  }
+}

@@ -1,0 +1,184 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: MIT
+#
+
+site_name: Kailash Docs
+site_description: Ephemeral test infrastructure, on demand.
+site_url: https://qiangyt.github.io/kailash/
+repo_url: https://github.com/qiangyt/kailash
+docs_dir: docs-site
+site_dir: docs-site-dist
+
+exclude_docs: |
+  README.md
+  overrides/
+  requirements.txt
+
+theme:
+  name: material
+  custom_dir: docs-site/overrides
+  logo: assets/images/kailash-logo-color.svg
+  favicon: assets/images/favicon.svg
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.top
+    - content.tabs.link
+    - content.code.copy
+    - content.code.annotate
+    - search.highlight
+
+plugins:
+  - search:
+      lang:
+        - en
+        - zh
+      separator: '[\s\-,:!=\[\]()"/]+|(?!\b)(?=[A-Z][a-z])|\.(?!\d)|&[lg]t;'
+  - blog:
+  - tags:
+  - social:
+  - meta:
+  - i18n:
+      docs_structure: suffix
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+        - locale: zh
+          name: 简体中文
+          nav_translations:
+            Home: 首页
+            Blog: 博客
+            Tags: 标签
+            Getting Started: 快速上手
+            Quickstart: 快速开始
+            Deploy Your Own: 部署自己的实例
+            Your First Slot: 第一个 slot
+            Concepts: 概念
+            Slots & Lifecycle: slot 与生命周期
+            Instances & Placement: 实例池与放置
+            Specs & Credentials: spec 与凭证
+            Snapshots: 快照
+            Auth & Ownership: 认证与归属
+            Redis Isolation Tiers: Redis 隔离三档
+            Categories: 资源类型
+            Redis (Pinned): Redis（Pinned）
+            Redis (Namespace): Redis（前缀隔离）
+            Clients: 客户端
+            Overview: 概览
+            Maven Repository: Maven 仓库
+            Guides: 指南
+            JUnit Integration Tests: JUnit 集成测试
+            pytest Fixtures: pytest fixture
+            Credential Groups: 凭证组
+            Seeds & Snapshots: Seed 与快照
+            Web UI: Web 界面
+            Chrome Tunnel: Chrome 隧道
+            MCP Server: MCP 服务端
+            Administration: 运维管理
+            Compose Stack Reference: Compose 栈参考
+            Instances & Enablement: 实例与开关
+            Meta & Snapshot Stores: 元数据与快照存储
+            Plugin Development: 插件开发
+            Anatomy: 插件结构
+            SPI Contract: SPI 契约
+            Packaging & Loading: 打包与加载
+            Testing Your Plugin: 测试你的插件
+            API Reference: API 参考
+            FAQ: 常见问题
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.details
+  - pymdownx.snippets
+
+extra:
+  version:
+    provider: mike
+  giscus:
+    repo: ""
+    repo_id: ""
+    category: ""
+    category_id: ""
+
+hooks:
+  - docs-hooks/i18n_before_blog.py
+
+nav:
+  - Home: index.md
+  - Getting Started:
+      - Quickstart: getting-started/quickstart.md
+      - Deploy Your Own: getting-started/deploy-your-own.md
+      - Your First Slot: getting-started/first-slot.md
+  - Concepts:
+      - Slots & Lifecycle: concepts/slots-lifecycle.md
+      - Instances & Placement: concepts/instances-placement.md
+      - Specs & Credentials: concepts/specs-credentials.md
+      - Snapshots: concepts/snapshots.md
+      - Auth & Ownership: concepts/auth-ownership.md
+      - Redis Isolation Tiers: concepts/redis-isolation-tiers.md
+  - Categories:
+      - PostgreSQL: categories/postgresql.md
+      - Elasticsearch: categories/elasticsearch.md
+      - Redis: categories/redis.md
+      - Redis (Pinned): categories/redis-pinned.md
+      - Redis (Namespace): categories/redis-ns.md
+      - Hatchet: categories/hatchet.md
+      - MinIO: categories/minio.md
+      - MySQL: categories/mysql.md
+      - RabbitMQ: categories/rabbitmq.md
+      - Chrome: categories/chrome.md
+      - Demo: categories/demo.md
+  - Clients:
+      - Overview: clients/index.md
+      - Maven Repository: clients/maven-repository.md
+      - Java: clients/java.md
+      - Python: clients/python.md
+      - TypeScript: clients/typescript.md
+      - JavaScript: clients/javascript.md
+      - Go: clients/go.md
+      - Rust: clients/rust.md
+      - REST API: clients/rest-api.md
+  - Guides:
+      - JUnit Integration Tests: guides/junit-it.md
+      - pytest Fixtures: guides/pytest-fixtures.md
+      - Credential Groups: guides/credential-groups.md
+      - Seeds & Snapshots: guides/seeds-and-snapshots.md
+      - Web UI: guides/web-ui.md
+      - Chrome Tunnel: guides/chrome-tunnel.md
+      - MCP Server: guides/mcp-server.md
+  - Administration:
+      - Compose Stack Reference: administration/compose-stack.md
+      - Instances & Enablement: administration/instances-and-enablement.md
+      - Meta & Snapshot Stores: administration/meta-and-snapshot-stores.md
+  - Plugin Development:
+      - Anatomy: plugin-development/anatomy.md
+      - SPI Contract: plugin-development/spi-contract.md
+      - Packaging & Loading: plugin-development/packaging-loading.md
+      - Testing Your Plugin: plugin-development/testing.md
+  - API Reference: api-reference.md
+  - FAQ: faq.md
+  - License: license.md
+  - Blog: blog/index.md
+  - Tags: tags.md

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kailash Tunnel Client
+Comment=Configure and monitor the Kailash reverse tunnel
+Comment[zh_CN]=Kailash 测试资源隧道客户端
+Exec=/usr/lib/kailash-tunnel-client/kailash-tunnel-client-ui --no-tray
+Icon=kailash-tunnel-client
+Terminal=false
+Categories=Network;Utility;
+StartupWMClass=kailash-tunnel-client-ui

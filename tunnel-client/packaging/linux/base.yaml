@@ -1,0 +1,39 @@
+name: kailash-tunnel-client
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: net
+priority: optional
+maintainer: Yiting Qiang <qiangyt@wxcount.com>
+description: Kailash test-resource tunnel client (CLI and system service, no graphical dependencies)
+
+contents:
+
+  - src: ../../dist/build/linux-${ARCH}/kailash-tunnel-client
+    dst: /usr/lib/kailash-tunnel-client/kailash-tunnel-client
+    expand: true
+
+  - src: ../../dist/build/linux-${ARCH}/chisel
+    dst: /usr/lib/kailash-tunnel-client/chisel
+    expand: true
+
+  - src: /usr/lib/kailash-tunnel-client/kailash-tunnel-client
+    dst: /usr/bin/kailash-tunnel-client
+    type: symlink
+
+  - src: ./kailash-tunnel-client.service
+    dst: /usr/lib/systemd/system/kailash-tunnel-client.service
+
+  - src: ./logrotate
+    dst: /etc/logrotate.d/kailash-tunnel-client
+
+  - src: ../../../LICENSE
+    dst: /usr/share/doc/kailash-tunnel-client/copyright
+
+  - src: ../../packaging/third-party/chisel/LICENSE.txt
+    dst: /usr/share/doc/kailash-tunnel-client/chisel-LICENSE.txt
+
+scripts:
+  postinstall: ./postinst
+  preremove: ./prerm
+  postremove: ./postrm

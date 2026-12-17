@@ -1,0 +1,118 @@
+/**
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+
+body {
+
+  --color-bg-1: #ffffff;
+  --color-bg-2: #fafafa;
+  --color-bg-3: #ebebec;
+  --color-bg-4: #ebebec;
+  --color-bg-5: #ebebec;
+  --color-fill-1: #ebebec;
+  --color-fill-2: #dfdfe0;
+  --color-fill-3: #cacaca;
+  --color-fill-4: #b8b8be;
+  --color-border-1: #dfdfe0;
+  --color-border-2: #c9c9ca;
+  --color-border-3: #b4b4ba;
+  --color-border-4: #9e9ea6;
+  --color-text-1: #242529;
+  --color-text-2: #58585a;
+  --color-text-3: #7e8086;
+  --color-text-4: #a8a8ad;
+
+  --primary-1: 234, 245, 255;
+  --primary-2: 214, 235, 255;
+  --primary-3: 184, 220, 255;
+  --primary-4: 142, 200, 255;
+  --primary-5: 75, 165, 255;
+  --primary-6: 31, 143, 255;
+  --primary-7: 15, 126, 240;
+  --arcoblue-6: 31, 143, 255;
+  --color-primary-light-1: rgb(234, 245, 255);
+  --color-primary-light-2: rgb(214, 235, 255);
+  --color-primary-light-3: rgb(184, 220, 255);
+  --color-primary-light-4: rgb(142, 200, 255);
+
+  --success-6: 102, 159, 89;
+  --warning-6: 164, 136, 25;
+  --danger-6: 211, 97, 81;
+  --color-success-light-1: rgb(240, 246, 238);
+  --color-warning-light-1: rgb(250, 246, 232);
+  --color-danger-light-1: rgb(252, 240, 238);
+  --border-radius-small: 2px;
+  --border-radius-medium: 4px;
+
+  --kailash-line: #1f8fff;
+  --kailash-accent: #1f8fff;
+  --kailash-snow: #ffffff;
+  --kailash-cloud: #d7e4f3;
+  --kailash-topbar: #dcdcdd;
+}
+
+body[arco-theme="dark"] {
+
+  --color-bg-1: #2f343e;
+  --color-bg-2: #282c33;
+  --color-bg-3: #2f343e;
+  --color-bg-4: #363c46;
+  --color-bg-5: #454a56;
+  --color-fill-1: #2e343e;
+  --color-fill-2: #363c46;
+  --color-fill-3: #454a56;
+  --color-fill-4: #525866;
+  --color-border-1: #363c46;
+  --color-border-2: #464b57;
+  --color-border-3: #525866;
+  --color-border-4: #5f6572;
+  --color-text-1: #dce0e5;
+  --color-text-2: #a9afbc;
+  --color-text-3: #878a98;
+  --color-text-4: #6e727f;
+
+  --primary-1: 45, 58, 75;
+  --primary-2: 49, 66, 87;
+  --primary-3: 54, 76, 102;
+  --primary-4: 61, 88, 119;
+  --primary-5: 97, 158, 222;
+  --primary-6: 116, 173, 232;
+  --primary-7: 135, 186, 235;
+  --arcoblue-6: 116, 173, 232;
+  --color-primary-light-1: rgb(45, 58, 75);
+  --color-primary-light-2: rgb(49, 66, 87);
+  --color-primary-light-3: rgb(54, 76, 102);
+  --color-primary-light-4: rgb(61, 88, 119);
+
+  --success-6: 161, 193, 129;
+  --warning-6: 222, 193, 132;
+  --danger-6: 208, 114, 119;
+  --color-success-light-1: rgb(46, 54, 40);
+  --color-warning-light-1: rgb(56, 50, 36);
+  --color-danger-light-1: rgb(60, 43, 45);
+
+  --kailash-line: #3aa3ff;
+  --kailash-accent: #3aa3ff;
+  --kailash-snow: #ffffff;
+  --kailash-cloud: #e3eefb;
+  --kailash-topbar: #3b414d;
+}
+
+.arco-btn.arco-btn-primary,
+.arco-pagination-item.arco-pagination-item-active {
+  background-color: var(--kailash-accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+body[arco-theme="dark"] .arco-btn.arco-btn-primary,
+body[arco-theme="dark"] .arco-pagination-item.arco-pagination-item-active {
+  color: #0d2233;
+}
+
+.arco-btn.arco-btn-primary:hover,
+.arco-btn.arco-btn-primary:active,
+.arco-pagination-item.arco-pagination-item-active:hover {
+  background-color: var(--kailash-accent);
+  filter: brightness(0.93);
+}

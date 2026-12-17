@@ -1,0 +1,2830 @@
+components:
+  schemas:
+    AcquireRequest:
+      properties:
+        clientId:
+          maxLength: 128
+          minLength: 0
+          pattern: "[\\x20-\\x7E]*"
+          type: "string"
+        idempotencyKey:
+          maxLength: 128
+          minLength: 1
+          pattern: "[\\x20-\\x7E]*"
+          type: "string"
+        snapshotId:
+          type: "string"
+        spec:
+          "$ref": "#/components/schemas/SlotSpec"
+        whenFull:
+          enum:
+            - "FAIL_FAST"
+            - "WAIT"
+          type: "string"
+      required:
+        - "spec"
+      type: "object"
+    AuditEventPage:
+      properties:
+        items:
+          items:
+            "$ref": "#/components/schemas/AuditEventView"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    AuditEventView:
+      properties:
+        agentId:
+          type: "string"
+        callerApp:
+          type: "string"
+        callerRun:
+          type: "string"
+        category:
+          type: "string"
+        detail:
+          "$ref": "#/components/schemas/JsonNode"
+        durationMs:
+          format: "int64"
+          type: "integer"
+        eventType:
+          type: "string"
+        executionPool:
+          type: "string"
+        failureReason:
+          type: "string"
+        id:
+          format: "int64"
+          type: "integer"
+        occurredAt:
+          format: "date-time"
+          type: "string"
+        operator:
+          type: "string"
+        outcome:
+          type: "string"
+        ownerUserId:
+          type: "string"
+        resourceName:
+          type: "string"
+        slotId:
+          type: "string"
+        slotLifetimeMs:
+          format: "int64"
+          type: "integer"
+        snapshotId:
+          type: "string"
+        tenantId:
+          type: "string"
+        triggerSource:
+          type: "string"
+      type: "object"
+    AuditStatsBucket:
+      properties:
+        acquireCount:
+          format: "int64"
+          type: "integer"
+        acquireFailureCount:
+          format: "int64"
+          type: "integer"
+        avgLifetimeMs:
+          format: "int64"
+          type: "integer"
+        bucketStart:
+          format: "date-time"
+          type: "string"
+        maxLifetimeMs:
+          format: "int64"
+          type: "integer"
+        releaseCount:
+          format: "int64"
+          type: "integer"
+        totalLifetimeMs:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    AuditStatsGroup:
+      properties:
+        acquireCount:
+          format: "int64"
+          type: "integer"
+        acquireFailureCount:
+          format: "int64"
+          type: "integer"
+        avgLifetimeMs:
+          format: "int64"
+          type: "integer"
+        buckets:
+          items:
+            "$ref": "#/components/schemas/AuditStatsBucket"
+          type: "array"
+        key:
+          type: "string"
+        maxLifetimeMs:
+          format: "int64"
+          type: "integer"
+        releaseCount:
+          format: "int64"
+          type: "integer"
+        totalLifetimeMs:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    AuditStatsResult:
+      properties:
+        from:
+          format: "date-time"
+          type: "string"
+        granularity:
+          enum:
+            - "HOUR"
+            - "DAY"
+          type: "string"
+        groupBy:
+          type: "string"
+        groups:
+          items:
+            "$ref": "#/components/schemas/AuditStatsGroup"
+          type: "array"
+        to:
+          format: "date-time"
+          type: "string"
+      type: "object"
+    BindingDecl:
+      description: "Binding declarations with queue destinations (last pass of the fixed provision declaration order)."
+      properties:
+        arguments:
+          additionalProperties:
+            type: "object"
+          type: "object"
+        destination:
+          minLength: 1
+          type: "string"
+        routingKey:
+          type: "string"
+        source:
+          minLength: 1
+          type: "string"
+      required:
+        - "destination"
+        - "source"
+    CategoryDataVolume:
+      properties:
+        category:
+          type: "string"
+        docCountLastSum:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    CategoryDetail:
+      properties:
+        category:
+          type: "string"
+        description:
+          type: "string"
+        enabled:
+          type: "boolean"
+        gaugeFields:
+          items:
+            "$ref": "#/components/schemas/GaugeFieldDoc"
+          type: "array"
+        healthyCount:
+          format: "int32"
+          type: "integer"
+        instanceCount:
+          format: "int32"
+          type: "integer"
+        sdkVersion:
+          type: "string"
+        seedFields:
+          items:
+            "$ref": "#/components/schemas/SpecFieldDoc"
+          type: "array"
+        specFields:
+          items:
+            "$ref": "#/components/schemas/SpecFieldDoc"
+          type: "array"
+        specType:
+          type: "string"
+        supportedVersions:
+          items:
+            type: "string"
+          type: "array"
+        totalCapacity:
+          format: "int32"
+          type: "integer"
+        totalUsed:
+          format: "int64"
+          type: "integer"
+        usage:
+          type: "string"
+      type: "object"
+    CategoryInfo:
+      properties:
+        category:
+          type: "string"
+        enabled:
+          type: "boolean"
+        healthyCount:
+          format: "int32"
+          type: "integer"
+        instanceCount:
+          format: "int32"
+          type: "integer"
+        sdkVersion:
+          type: "string"
+        specType:
+          type: "string"
+        supportedVersions:
+          items:
+            type: "string"
+          type: "array"
+        totalCapacity:
+          format: "int32"
+          type: "integer"
+        totalUsed:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    ChangeOwnPasswordRequest:
+      properties:
+        newPassword:
+          maxLength: 2147483647
+          minLength: 8
+          type: "string"
+        oldPassword:
+          minLength: 1
+          type: "string"
+      required:
+        - "newPassword"
+        - "oldPassword"
+      type: "object"
+    ChangePasswordRequest:
+      properties:
+        newPassword:
+          maxLength: 2147483647
+          minLength: 8
+          type: "string"
+      required:
+        - "newPassword"
+      type: "object"
+    ChromeConnection:
+      properties:
+        category:
+          default: "chrome"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        path:
+          description: "The slot's CDP relay endpoint path (/api/slots/<slotId>/cdp) - carried in full by both the http and ws URL keys."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    ChromeSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "chrome"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        proxyPort:
+          description: "Optional SOCKS5 proxy port for this browser context (per-context egress via the kailash tunnel); null means no proxy is configured, and direct connectivity depends on the Chrome host network."
+          format: "int32"
+          maximum: 65535
+          minimum: 1
+          type: "integer"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    CreateTenantRequest:
+      properties:
+        providerFallback:
+          type: "boolean"
+        providerSlotQuota:
+          format: "int32"
+          type: "integer"
+        sitePriority:
+          items:
+            type: "string"
+          type: "array"
+        tenantId:
+          maxLength: 64
+          minLength: 0
+          type: "string"
+      required:
+        - "providerFallback"
+        - "tenantId"
+      type: "object"
+    CreateUserRequest:
+      properties:
+        agentPool:
+          maxLength: 16
+          minLength: 0
+          type: "string"
+        nickName:
+          minLength: 1
+          type: "string"
+        password:
+          maxLength: 2147483647
+          minLength: 8
+          type: "string"
+        role:
+          minLength: 1
+          type: "string"
+        tenantId:
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        username:
+          maxLength: 64
+          minLength: 0
+          pattern: "[A-Za-z0-9_.@-]+"
+          type: "string"
+      required:
+        - "nickName"
+        - "password"
+        - "role"
+        - "username"
+      type: "object"
+    DemoConnection:
+      properties:
+        category:
+          default: "demo"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    DemoSeedSpec:
+      properties:
+        category:
+          default: "demo"
+          type: "string"
+        entries:
+          description: "Demo string entries delivered at provision."
+          items:
+            description: "Demo string entries delivered at provision."
+            type: "string"
+          type: "array"
+    DemoSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "demo"
+          type: "string"
+        label:
+          description: "Free-form pass-through label carried in the spec; the driver does not act on it (demonstrates a category-specific pass-through field)."
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/DemoSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    Entry:
+      description: "Objects put into this slot's bucket at provision (bucket implied)."
+      properties:
+        content:
+          format: "byte"
+          type: "string"
+        contentType:
+          type: "string"
+        objectKey:
+          type: "string"
+    EsConnection:
+      properties:
+        category:
+          default: "elasticsearch"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    EsSeedSpec:
+      properties:
+        category:
+          default: "elasticsearch"
+          type: "string"
+        seedDocs:
+          description: "Documents (arbitrary field maps) indexed into the index at provision."
+          items:
+            additionalProperties:
+              description: "Documents (arbitrary field maps) indexed into the index at provision."
+              type: "object"
+            description: "Documents (arbitrary field maps) indexed into the index at provision."
+            type: "object"
+          type: "array"
+    EsSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "elasticsearch"
+          type: "string"
+        indexConfig:
+          "$ref": "#/components/schemas/JsonNode"
+        indexSuffix:
+          description: "Index name suffix (full name = kg-<8hex>-<suffix>). Null = namespace-only slot: no index created, resourceName returns the bare prefix. Naming and materialization are orthogonal (see precreateResource)."
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/EsSeedSpec"
+        templates:
+          description: "Declarative index templates installed by kailash (admin) on behalf of the slot. Each name is a suffix (final name = kg-<group-hex>-<name>); each body's index_patterns must start with the slot group prefix. The group hex is derived randomly at acquire time, so a body may contain the literal placeholder {GROUP_PREFIX} anywhere - the driver replaces it with the real group prefix before validation and installs the replaced body (a body without the placeholder must start its index_patterns literally with kg-<group-hex>-). Null/empty = no templates."
+          items:
+            "$ref": "#/components/schemas/EsTemplateDeclaration"
+          type: "array"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    EsTemplateDeclaration:
+      description: "Declarative index template installed by kailash with admin credentials on behalf of the slot. name is a suffix (final name = kg-<group-hex>-<name>); body is the index template JSON - every entry of its index_patterns must start with the slot group prefix kg-<group-hex>- (validated before install). The group hex is derived randomly at acquire time, so body may contain the literal placeholder {GROUP_PREFIX} anywhere - the driver replaces it with the real group prefix before validation and installs the replaced body (a body without the placeholder must start its index_patterns literally with kg-<group-hex>-)."
+      properties:
+        body:
+          type: "string"
+        name:
+          type: "string"
+    ExchangeDecl:
+      description: "Exchange declarations (first pass of the fixed provision declaration order)."
+      properties:
+        arguments:
+          additionalProperties:
+            type: "object"
+          type: "object"
+        durable:
+          type: "boolean"
+        name:
+          minLength: 1
+          type: "string"
+        type:
+          minLength: 1
+          type: "string"
+      required:
+        - "name"
+        - "type"
+    GaugeFieldDoc:
+      properties:
+        description:
+          type: "string"
+        name:
+          type: "string"
+      type: "object"
+    HatchetConnection:
+      properties:
+        category:
+          default: "hatchet"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        managementUrl:
+          description: "The instance's management address (complete URL, passed through verbatim; nullable)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    HatchetSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "hatchet"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    HealthProbe:
+      properties:
+        healthDetail:
+          type: "string"
+        probedAt:
+          format: "date-time"
+          type: "string"
+        slotId:
+          type: "string"
+        status:
+          enum:
+            - "ALLOCATING"
+            - "ALLOCATED"
+            - "PROVISIONING"
+            - "PROVISIONED"
+            - "FAILED"
+            - "RELEASING"
+            - "SNAPSHOTTING"
+            - "RESTORING"
+          type: "string"
+      type: "object"
+    InstanceDescriptor:
+      properties:
+        activeSlots:
+          format: "int64"
+          type: "integer"
+        agentId:
+          type: "string"
+        capacity:
+          format: "int32"
+          type: "integer"
+        category:
+          type: "string"
+        endpoint:
+          type: "string"
+        gauges:
+          additionalProperties:
+            format: "int64"
+            type: "integer"
+          type: "object"
+        healthy:
+          type: "boolean"
+        lastProbeDetail:
+          type: "string"
+        lastProbedAt:
+          format: "date-time"
+          type: "string"
+        managementUrl:
+          type: "string"
+        name:
+          type: "string"
+        site:
+          type: "string"
+        tenantId:
+          type: "string"
+        version:
+          type: "string"
+      type: "object"
+    JsonNode:
+      properties:
+        array:
+          type: "boolean"
+        bigDecimal:
+          type: "boolean"
+        bigInteger:
+          type: "boolean"
+        binary:
+          type: "boolean"
+        boolean:
+          type: "boolean"
+        container:
+          type: "boolean"
+        double:
+          type: "boolean"
+        embeddedValue:
+          type: "boolean"
+        empty:
+          type: "boolean"
+        float:
+          type: "boolean"
+        floatingPointNumber:
+          type: "boolean"
+        int:
+          type: "boolean"
+        integralNumber:
+          type: "boolean"
+        long:
+          type: "boolean"
+        missingNode:
+          type: "boolean"
+        nodeType:
+          enum:
+            - "ARRAY"
+            - "BINARY"
+            - "BOOLEAN"
+            - "MISSING"
+            - "NULL"
+            - "NUMBER"
+            - "OBJECT"
+            - "POJO"
+            - "STRING"
+          type: "string"
+        "null":
+          type: "boolean"
+        number:
+          type: "boolean"
+        object:
+          type: "boolean"
+        pojo:
+          type: "boolean"
+        short:
+          type: "boolean"
+        string:
+          type: "boolean"
+        textual:
+          deprecated: true
+          type: "boolean"
+        valueNode:
+          type: "boolean"
+      type: "object"
+    LatestHour:
+      properties:
+        categories:
+          items:
+            "$ref": "#/components/schemas/CategoryDataVolume"
+          type: "array"
+        hourBucket:
+          format: "date-time"
+          type: "string"
+      type: "object"
+    LoginRequest:
+      properties:
+        password:
+          minLength: 1
+          type: "string"
+        username:
+          maxLength: 64
+          minLength: 0
+          pattern: "[A-Za-z0-9_.@-]+"
+          type: "string"
+      required:
+        - "password"
+        - "username"
+      type: "object"
+    LoginResult:
+      properties:
+        expiresAt:
+          format: "date-time"
+          type: "string"
+        token:
+          type: "string"
+      type: "object"
+    LogsProbe:
+      properties:
+        entries:
+          items:
+            additionalProperties: {}
+            type: "object"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        slotId:
+          type: "string"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    MinioConnection:
+      properties:
+        category:
+          default: "minio"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    MinioSeedSpec:
+      properties:
+        category:
+          default: "minio"
+          type: "string"
+        entries:
+          description: "Objects put into this slot's bucket at provision (bucket implied)."
+          items:
+            "$ref": "#/components/schemas/Entry"
+          type: "array"
+    MinioSlotSpec:
+      properties:
+        bucket:
+          description: "Required bucket name suffix relative to the group prefix (full bucket = kg-<grouphex>-<bucket>); validated at construction."
+          type: "string"
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "minio"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/MinioSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    MysqlConnection:
+      properties:
+        category:
+          default: "mysql"
+          type: "string"
+        database:
+          description: "Database name the slot connects to (the slot's resource name)."
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    MysqlSeedSpec:
+      properties:
+        category:
+          default: "mysql"
+          type: "string"
+        seedSql:
+          description: "SQL statements executed sequentially and independently (no transaction rollback) inside the database at provision."
+          items:
+            description: "SQL statements executed sequentially and independently (no transaction rollback) inside the database at provision."
+            type: "string"
+          type: "array"
+    MysqlSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "mysql"
+          type: "string"
+        createSchemaPrivilege:
+          description: "Tri-state: true grants wildcard ALL privileges on kg-<hex>%.* so the slot user can self-create and use databases; default not granted (least privilege)."
+          type: "boolean"
+        databaseName:
+          description: "Optional database name suffix (null/empty = driver derives a purely random kg-<8hex> name); validated by the driver's identifier validator when provided."
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/MysqlSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    PageMetadata:
+      properties:
+        number:
+          format: "int64"
+          type: "integer"
+        size:
+          format: "int64"
+          type: "integer"
+        totalElements:
+          format: "int64"
+          type: "integer"
+        totalPages:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    PagedModelSlotView:
+      properties:
+        content:
+          items:
+            "$ref": "#/components/schemas/SlotView"
+          type: "array"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      type: "object"
+    PagedModelSnapshot:
+      properties:
+        content:
+          items:
+            "$ref": "#/components/schemas/Snapshot"
+          type: "array"
+        page:
+          "$ref": "#/components/schemas/PageMetadata"
+      type: "object"
+    PgConnection:
+      properties:
+        category:
+          default: "postgresql"
+          type: "string"
+        database:
+          description: "Database name the slot connects to (from the instance URL's path)."
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        parameters:
+          additionalProperties:
+            description: "Query parameters carried by the instance URL itself (e.g. sslmode), emitted before the slot's options parameter on every URL key."
+            type: "string"
+          description: "Query parameters carried by the instance URL itself (e.g. sslmode), emitted before the slot's options parameter on every URL key."
+          type: "object"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+        searchPath:
+          description: "The slot's search_path (<resourceName>,public); when null no options parameter is emitted."
+          type: "string"
+    PgSeedSpec:
+      properties:
+        category:
+          default: "postgresql"
+          type: "string"
+        seedSql:
+          description: "SQL statements executed sequentially and independently (no transaction rollback) inside the schema at provision."
+          items:
+            description: "SQL statements executed sequentially and independently (no transaction rollback) inside the schema at provision."
+            type: "string"
+          type: "array"
+    PgSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "postgresql"
+          type: "string"
+        createSchemaPrivilege:
+          description: "Tri-state: true grants database-level CREATE (GRANT CREATE ON DATABASE) so the slot role can create its own schemas; default not granted (least privilege)."
+          type: "boolean"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        schemaSuffix:
+          description: "Required schema name suffix; the driver derives the full schema name kg_<8hex>_<suffix> (underscore variant - PG unquoted identifiers exclude hyphens)."
+          minLength: 1
+          type: "string"
+        seed:
+          "$ref": "#/components/schemas/PgSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "schemaSuffix"
+        - "timeoutSeconds"
+    ProvisionRequest:
+      properties:
+        spec:
+          "$ref": "#/components/schemas/SeedSpec"
+      type: "object"
+    QueueDecl:
+      description: "Queue declarations (second pass of the fixed provision declaration order)."
+      properties:
+        arguments:
+          additionalProperties:
+            type: "object"
+          type: "object"
+        autoDelete:
+          type: "boolean"
+        durable:
+          type: "boolean"
+        exclusive:
+          type: "boolean"
+        name:
+          minLength: 1
+          type: "string"
+      required:
+        - "name"
+    RabbitmqConnection:
+      properties:
+        category:
+          default: "rabbitmq"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        managementUrl:
+          description: "The instance's management-plugin address (complete URL, passed through verbatim; nullable)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+        vhost:
+          description: "The slot's vhost (the slot's resource name; \"/\" = the default vhost)."
+          type: "string"
+    RabbitmqSeedSpec:
+      properties:
+        bindings:
+          description: "Binding declarations with queue destinations (last pass of the fixed provision declaration order)."
+          items:
+            "$ref": "#/components/schemas/BindingDecl"
+          type: "array"
+        category:
+          default: "rabbitmq"
+          type: "string"
+        exchanges:
+          description: "Exchange declarations (first pass of the fixed provision declaration order)."
+          items:
+            "$ref": "#/components/schemas/ExchangeDecl"
+          type: "array"
+        queues:
+          description: "Queue declarations (second pass of the fixed provision declaration order)."
+          items:
+            "$ref": "#/components/schemas/QueueDecl"
+          type: "array"
+    RabbitmqSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "rabbitmq"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/RabbitmqSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+        vhostName:
+          description: "Optional vhost name suffix (null/empty = driver derives a purely random kg-<8hex> name); validated by the driver's identifier validator when provided."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    RedisConnection:
+      properties:
+        category:
+          default: "redis"
+          type: "string"
+        channelPrefix:
+          description: "The pub/sub channel prefix the driver writes back (kg_<8hex> — 8 random hex chars with hyphens replaced by underscores; nullable = none)."
+          type: "string"
+        db:
+          description: "The slot's db index (the resource name as a number)."
+          format: "int32"
+          type: "integer"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    RedisNsConnection:
+      properties:
+        category:
+          default: "redis-ns"
+          type: "string"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    RedisNsSeedSpec:
+      properties:
+        category:
+          default: "redis-ns"
+          type: "string"
+        entries:
+          description: "Logical key/value entries loaded through the proxy (physical prefix applied by the converter)."
+          items:
+            "$ref": "#/components/schemas/SeedEntry"
+          type: "array"
+    RedisNsSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "redis-ns"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/RedisNsSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    RedisPinnedConnection:
+      properties:
+        category:
+          default: "redis-pinned"
+          type: "string"
+        db:
+          description: "The pinned db index (the resource name) - view-only routing information; the proxy pins the db server-side and rejects SELECT, so the redis URL key carries no /db segment."
+          format: "int32"
+          type: "integer"
+        host:
+          description: "Host of the resource endpoint (null for categories without a network resource)."
+          type: "string"
+        port:
+          description: "Port of the resource endpoint (null for categories without a network resource)."
+          format: "int32"
+          type: "integer"
+        scheme:
+          description: "URL scheme for the resource protocol (postgresql / mysql / amqp / redis / http; null for schemes-less categories such as hatchet gRPC)."
+          type: "string"
+    RedisPinnedSeedSpec:
+      properties:
+        category:
+          default: "redis-pinned"
+          type: "string"
+        entries:
+          description: "Key/value entries loaded through the proxy at provision."
+          items:
+            "$ref": "#/components/schemas/SeedEntry"
+          type: "array"
+    RedisPinnedSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "redis-pinned"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/RedisPinnedSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    RedisSeedSpec:
+      properties:
+        category:
+          default: "redis"
+          type: "string"
+        entries:
+          description: "Key/value entries loaded into the db at provision."
+          items:
+            "$ref": "#/components/schemas/SeedEntry"
+          type: "array"
+    RedisSlotSpec:
+      properties:
+        callerApp:
+          description: "Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        callerRun:
+          description: "Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension."
+          maxLength: 64
+          minLength: 0
+          type: "string"
+        category:
+          default: "redis"
+          type: "string"
+        precreateResource:
+          description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
+          type: "boolean"
+        requestedCredentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        seed:
+          "$ref": "#/components/schemas/RedisSeedSpec"
+        timeoutSeconds:
+          description: "Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires."
+          format: "int32"
+          type: "integer"
+        version:
+          description: "Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances."
+          type: "string"
+      required:
+        - "callerApp"
+        - "callerRun"
+        - "timeoutSeconds"
+    ResourceConnection:
+      discriminator:
+        mapping:
+          chrome: "#/components/schemas/ChromeConnection"
+          demo: "#/components/schemas/DemoConnection"
+          elasticsearch: "#/components/schemas/EsConnection"
+          hatchet: "#/components/schemas/HatchetConnection"
+          minio: "#/components/schemas/MinioConnection"
+          mysql: "#/components/schemas/MysqlConnection"
+          postgresql: "#/components/schemas/PgConnection"
+          rabbitmq: "#/components/schemas/RabbitmqConnection"
+          redis: "#/components/schemas/RedisConnection"
+          redis-ns: "#/components/schemas/RedisNsConnection"
+          redis-pinned: "#/components/schemas/RedisPinnedConnection"
+        propertyName: "category"
+      oneOf:
+        - "$ref": "#/components/schemas/ChromeConnection"
+        - "$ref": "#/components/schemas/DemoConnection"
+        - "$ref": "#/components/schemas/EsConnection"
+        - "$ref": "#/components/schemas/HatchetConnection"
+        - "$ref": "#/components/schemas/MinioConnection"
+        - "$ref": "#/components/schemas/MysqlConnection"
+        - "$ref": "#/components/schemas/PgConnection"
+        - "$ref": "#/components/schemas/RabbitmqConnection"
+        - "$ref": "#/components/schemas/RedisConnection"
+        - "$ref": "#/components/schemas/RedisNsConnection"
+        - "$ref": "#/components/schemas/RedisPinnedConnection"
+    SeedEntry:
+      description: "Key/value entries loaded into the db at provision."
+      properties:
+        key:
+          type: "string"
+        ttlSeconds:
+          format: "int64"
+          type: "integer"
+        value:
+          format: "byte"
+          type: "string"
+    SeedSpec:
+      discriminator:
+        mapping:
+          demo: "#/components/schemas/DemoSeedSpec"
+          elasticsearch: "#/components/schemas/EsSeedSpec"
+          minio: "#/components/schemas/MinioSeedSpec"
+          mysql: "#/components/schemas/MysqlSeedSpec"
+          postgresql: "#/components/schemas/PgSeedSpec"
+          rabbitmq: "#/components/schemas/RabbitmqSeedSpec"
+          redis: "#/components/schemas/RedisSeedSpec"
+          redis-ns: "#/components/schemas/RedisNsSeedSpec"
+          redis-pinned: "#/components/schemas/RedisPinnedSeedSpec"
+        propertyName: "category"
+      oneOf:
+        - "$ref": "#/components/schemas/DemoSeedSpec"
+        - "$ref": "#/components/schemas/EsSeedSpec"
+        - "$ref": "#/components/schemas/MinioSeedSpec"
+        - "$ref": "#/components/schemas/MysqlSeedSpec"
+        - "$ref": "#/components/schemas/PgSeedSpec"
+        - "$ref": "#/components/schemas/RabbitmqSeedSpec"
+        - "$ref": "#/components/schemas/RedisSeedSpec"
+        - "$ref": "#/components/schemas/RedisNsSeedSpec"
+        - "$ref": "#/components/schemas/RedisPinnedSeedSpec"
+    Slot:
+      properties:
+        category:
+          type: "string"
+        connection:
+          "$ref": "#/components/schemas/ResourceConnection"
+        credentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        expiresAt:
+          format: "date-time"
+          type: "string"
+        instance:
+          "$ref": "#/components/schemas/InstanceDescriptor"
+        provider:
+          type: "boolean"
+        resourceName:
+          type: "string"
+        site:
+          type: "string"
+        slotId:
+          type: "string"
+        status:
+          enum:
+            - "ALLOCATING"
+            - "ALLOCATED"
+            - "PROVISIONING"
+            - "PROVISIONED"
+            - "FAILED"
+            - "RELEASING"
+            - "SNAPSHOTTING"
+            - "RESTORING"
+          type: "string"
+        tenantId:
+          type: "string"
+        urls:
+          additionalProperties:
+            type: "string"
+          type: "object"
+      type: "object"
+    SlotCredentials:
+      properties:
+        password:
+          type: "string"
+        token:
+          type: "string"
+        username:
+          type: "string"
+      type: "object"
+    SlotSpec:
+      discriminator:
+        mapping:
+          chrome: "#/components/schemas/ChromeSlotSpec"
+          demo: "#/components/schemas/DemoSlotSpec"
+          elasticsearch: "#/components/schemas/EsSlotSpec"
+          hatchet: "#/components/schemas/HatchetSlotSpec"
+          minio: "#/components/schemas/MinioSlotSpec"
+          mysql: "#/components/schemas/MysqlSlotSpec"
+          postgresql: "#/components/schemas/PgSlotSpec"
+          rabbitmq: "#/components/schemas/RabbitmqSlotSpec"
+          redis: "#/components/schemas/RedisSlotSpec"
+          redis-ns: "#/components/schemas/RedisNsSlotSpec"
+          redis-pinned: "#/components/schemas/RedisPinnedSlotSpec"
+        propertyName: "category"
+      oneOf:
+        - "$ref": "#/components/schemas/ChromeSlotSpec"
+        - "$ref": "#/components/schemas/DemoSlotSpec"
+        - "$ref": "#/components/schemas/EsSlotSpec"
+        - "$ref": "#/components/schemas/HatchetSlotSpec"
+        - "$ref": "#/components/schemas/MinioSlotSpec"
+        - "$ref": "#/components/schemas/MysqlSlotSpec"
+        - "$ref": "#/components/schemas/PgSlotSpec"
+        - "$ref": "#/components/schemas/RabbitmqSlotSpec"
+        - "$ref": "#/components/schemas/RedisSlotSpec"
+        - "$ref": "#/components/schemas/RedisNsSlotSpec"
+        - "$ref": "#/components/schemas/RedisPinnedSlotSpec"
+    SlotStatsHourly:
+      properties:
+        agentId:
+          type: "string"
+        category:
+          type: "string"
+        docCountLastSum:
+          format: "int64"
+          type: "integer"
+        docCountMax:
+          format: "int64"
+          type: "integer"
+        hourBucket:
+          format: "date-time"
+          type: "string"
+        owner:
+          type: "string"
+        sampleCount:
+          format: "int64"
+          type: "integer"
+        slotCount:
+          format: "int64"
+          type: "integer"
+        tenantId:
+          type: "string"
+      type: "object"
+    SlotStatsHourlyPage:
+      properties:
+        items:
+          items:
+            "$ref": "#/components/schemas/SlotStatsHourly"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    SlotStatsSample:
+      properties:
+        agentId:
+          type: "string"
+        category:
+          type: "string"
+        docCount:
+          format: "int64"
+          type: "integer"
+        extra:
+          "$ref": "#/components/schemas/JsonNode"
+        owner:
+          type: "string"
+        sampledAt:
+          format: "date-time"
+          type: "string"
+        sizeBytes:
+          type: "string"
+        slotId:
+          type: "string"
+        tenantId:
+          type: "string"
+      type: "object"
+    SlotStatsSamplePage:
+      properties:
+        items:
+          items:
+            "$ref": "#/components/schemas/SlotStatsSample"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    SlotView:
+      properties:
+        callerApp:
+          type: "string"
+        callerRun:
+          type: "string"
+        category:
+          type: "string"
+        connection:
+          "$ref": "#/components/schemas/ResourceConnection"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        credentials:
+          "$ref": "#/components/schemas/SlotCredentials"
+        expiresAt:
+          format: "date-time"
+          type: "string"
+        ownerNickName:
+          type: "string"
+        ownerUsername:
+          type: "string"
+        provider:
+          type: "boolean"
+        resourceName:
+          type: "string"
+        site:
+          type: "string"
+        slotId:
+          type: "string"
+        status:
+          enum:
+            - "ALLOCATING"
+            - "ALLOCATED"
+            - "PROVISIONING"
+            - "PROVISIONED"
+            - "FAILED"
+            - "RELEASING"
+            - "SNAPSHOTTING"
+            - "RESTORING"
+          type: "string"
+        tenantId:
+          type: "string"
+        urls:
+          additionalProperties:
+            type: "string"
+          type: "object"
+      type: "object"
+    Snapshot:
+      properties:
+        agentId:
+          type: "string"
+        autoDeleteOnRelease:
+          type: "boolean"
+        category:
+          type: "string"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        sizeBytes:
+          format: "int64"
+          type: "integer"
+        slotId:
+          type: "string"
+        snapshotId:
+          type: "string"
+        tenantId:
+          type: "string"
+      type: "object"
+    SnapshotCreateRequest:
+      properties:
+        autoDeleteOnRelease:
+          type: "boolean"
+      type: "object"
+    SpecFieldDoc:
+      properties:
+        description:
+          type: "string"
+        jsonType:
+          type: "string"
+        name:
+          type: "string"
+        required:
+          type: "boolean"
+      type: "object"
+    StatsProbe:
+      properties:
+        docCount:
+          format: "int64"
+          type: "integer"
+        extra:
+          additionalProperties: {}
+          type: "object"
+        sizeBytes:
+          type: "string"
+        slotId:
+          type: "string"
+      type: "object"
+    TenantResponse:
+      properties:
+        createdAt:
+          format: "date-time"
+          type: "string"
+        providerFallback:
+          type: "boolean"
+        providerSlotQuota:
+          format: "int32"
+          type: "integer"
+        sitePriority:
+          items:
+            type: "string"
+          type: "array"
+        tenantId:
+          type: "string"
+        updatedAt:
+          format: "date-time"
+          type: "string"
+      type: "object"
+    UpdateOwnProfileRequest:
+      properties:
+        nickName:
+          type: "string"
+        username:
+          maxLength: 64
+          minLength: 0
+          pattern: "[A-Za-z0-9_.@-]+"
+          type: "string"
+      type: "object"
+    UpdateTenantRequest:
+      properties:
+        providerFallback:
+          type: "boolean"
+        providerSlotQuota:
+          format: "int32"
+          type: "integer"
+        sitePriority:
+          items:
+            type: "string"
+          type: "array"
+      required:
+        - "providerFallback"
+      type: "object"
+    UsageSummaryPage:
+      properties:
+        items:
+          items:
+            "$ref": "#/components/schemas/UsageSummaryView"
+          type: "array"
+        page:
+          format: "int32"
+          type: "integer"
+        size:
+          format: "int32"
+          type: "integer"
+        total:
+          format: "int64"
+          type: "integer"
+      type: "object"
+    UsageSummaryView:
+      properties:
+        acquireCount:
+          format: "int64"
+          type: "integer"
+        acquireFailureCount:
+          format: "int64"
+          type: "integer"
+        avgLifetimeMs:
+          format: "int64"
+          type: "integer"
+        latestHour:
+          "$ref": "#/components/schemas/LatestHour"
+        maxLifetimeMs:
+          format: "int64"
+          type: "integer"
+        ownerUserId:
+          type: "string"
+        releaseCount:
+          format: "int64"
+          type: "integer"
+        snapshotBytesTotal:
+          format: "int64"
+          type: "integer"
+        snapshotCount:
+          format: "int64"
+          type: "integer"
+        totalLifetimeMs:
+          format: "int64"
+          type: "integer"
+        username:
+          type: "string"
+      type: "object"
+    UserResponse:
+      properties:
+        agentPool:
+          type: "string"
+        createdAt:
+          format: "date-time"
+          type: "string"
+        id:
+          type: "string"
+        nickName:
+          type: "string"
+        role:
+          type: "string"
+        tenantId:
+          type: "string"
+        username:
+          type: "string"
+      type: "object"
+info:
+  contact:
+    email: "qiangyt@wxcount.com"
+    name: "Kailash maintainers"
+    url: "https://github.com/qiangyt/kailash"
+  description: "Kailash is an ephemeral test-resource control plane: acquire and release short-lived, isolated slots (PostgreSQL schemas, Elasticsearch indices, Redis databases, Hatchet tenants, MinIO buckets, MySQL databases, RabbitMQ vhosts, headless Chrome browsers, in-memory demo resources) through a REST API and serve them to parallel test runs. Every /api/* endpoint requires authentication. Two authentication modes exist (server-side kailash.auth.mode): local (default) manages accounts itself — authenticate with HTTP Basic, or with a Bearer token obtained via POST /api/auth/login; external delegates authentication to wxcount-iam — every request must carry a Bearer JWT issued by wxcount-iam (verified against the configured JWKS endpoint), HTTP Basic and the login endpoint are unavailable, and the local user-management write endpoints (POST /api/users, DELETE /api/users/{id}, PATCH /api/users/{id}/password, PATCH /api/users/me, PATCH /api/users/me/password) respond 501 AUTH-1011 because user management belongs to wxcount-iam; GET /api/users and GET /api/users/me still work and read the wxcount-iam user directory, including the role calculated by the server. Interactive documentation lives in the bundled management UI at the server root."
+  license:
+    name: "Business Source License 1.1"
+    url: "https://spdx.org/licenses/BUSL-1.1.html"
+  title: "Kailash API"
+  version: "0.10.5"
+openapi: "3.1.0"
+paths:
+  "/api/audit/events":
+    delete:
+      operationId: "auditPurge"
+      parameters:
+        - in: "query"
+          name: "before"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                format: "int64"
+                type: "integer"
+          description: "OK"
+      tags:
+        - "audit-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "delete"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AuditApi"
+    get:
+      operationId: "auditEvents"
+      parameters:
+        - in: "query"
+          name: "slotId"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerApp"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerRun"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "category"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "operator"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "eventType"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "outcome"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "triggerSource"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 50
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "sort"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/AuditEventPage"
+          description: "OK"
+      tags:
+        - "audit-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AuditApi"
+  "/api/audit/events/export":
+    get:
+      operationId: "auditEventsExport"
+      parameters:
+        - in: "query"
+          name: "slotId"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerApp"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerRun"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "category"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "operator"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "eventType"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "outcome"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "triggerSource"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+      responses:
+        200:
+          content:
+            application/x-ndjson:
+              schema:
+                format: "byte"
+                type: "string"
+          description: "NDJSON audit event export (one event per line, occurredAt asc)"
+      tags:
+        - "audit-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AuditApi"
+      x-kailash-stream-response: true
+  "/api/audit/stats":
+    get:
+      operationId: "auditStats"
+      parameters:
+        - in: "query"
+          name: "groupBy"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "granularity"
+          required: false
+          schema:
+            enum:
+              - "HOUR"
+              - "DAY"
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/AuditStatsResult"
+          description: "OK"
+      tags:
+        - "audit-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AuditApi"
+  "/api/auth/login":
+    post:
+      operationId: "login"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/LoginResult"
+          description: "OK"
+      tags:
+        - "auth-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+  "/api/auth/logout":
+    post:
+      operationId: "logout"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "auth-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+  "/api/categories":
+    get:
+      operationId: "listCategories"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/CategoryInfo"
+                type: "array"
+          description: "OK"
+      tags:
+        - "category-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.CategoriesApi"
+  "/api/categories/{category}":
+    get:
+      operationId: "getCategoryDetail"
+      parameters:
+        - in: "path"
+          name: "category"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/CategoryDetail"
+          description: "OK"
+      tags:
+        - "category-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.CategoriesApi"
+  "/api/categories/{category}/disable":
+    post:
+      operationId: "disable"
+      parameters:
+        - in: "path"
+          name: "category"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "category-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.CategoriesApi"
+  "/api/categories/{category}/enable":
+    post:
+      operationId: "enable"
+      parameters:
+        - in: "path"
+          name: "category"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "category-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.CategoriesApi"
+  "/api/categories/{category}/instances":
+    get:
+      operationId: "listInstances"
+      parameters:
+        - in: "path"
+          name: "category"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/InstanceDescriptor"
+                type: "array"
+          description: "OK"
+      tags:
+        - "instance-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.InstancesApi"
+  "/api/slot-stats/hourly":
+    get:
+      operationId: "listHourly"
+      parameters:
+        - in: "query"
+          name: "category"
+          required: false
+          schema:
+            items:
+              type: "string"
+            type: "array"
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 20
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "sort"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "owner"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/SlotStatsHourlyPage"
+          description: "OK"
+      tags:
+        - "slot-stats-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotStatsApi"
+  "/api/slot-stats/samples":
+    get:
+      operationId: "listSamples"
+      parameters:
+        - in: "query"
+          name: "slotId"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "category"
+          required: false
+          schema:
+            items:
+              type: "string"
+            type: "array"
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 20
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "sort"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "owner"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/SlotStatsSamplePage"
+          description: "OK"
+      tags:
+        - "slot-stats-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotStatsApi"
+  "/api/slots":
+    get:
+      operationId: "listSlots"
+      parameters:
+        - in: "query"
+          name: "category"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "status"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "ownerUsername"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerApp"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "callerRun"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "q"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 20
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "sort"
+          required: false
+          schema:
+            default: "createdAt,desc"
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/PagedModelSlotView"
+          description: "OK"
+      tags:
+        - "slot-list-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+    post:
+      operationId: "acquire"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/AcquireRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/Slot"
+          description: "OK"
+      tags:
+        - "slot-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotApi"
+  "/api/slots/{slotId}":
+    delete:
+      operationId: "release"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "slot-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "delete"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotApi"
+  "/api/slots/{slotId}/cdp/json/list":
+    get:
+      operationId: "list"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+        - in: "header"
+          name: "Host"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/JsonNode"
+          description: "OK"
+      tags:
+        - "cdp-discovery-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+  "/api/slots/{slotId}/cdp/json/version":
+    get:
+      operationId: "version"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+        - in: "header"
+          name: "Host"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/JsonNode"
+          description: "OK"
+      tags:
+        - "cdp-discovery-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+  "/api/slots/{slotId}/health":
+    get:
+      operationId: "health"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/HealthProbe"
+          description: "OK"
+      tags:
+        - "probe-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.ProbeApi"
+  "/api/slots/{slotId}/history":
+    get:
+      operationId: "auditSlotHistory"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/AuditEventView"
+                type: "array"
+          description: "OK"
+      tags:
+        - "audit-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AuditApi"
+  "/api/slots/{slotId}/logs":
+    get:
+      operationId: "logs"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 50
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "query"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/LogsProbe"
+          description: "OK"
+      tags:
+        - "probe-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.ProbeApi"
+  "/api/slots/{slotId}/provision":
+    post:
+      operationId: "provision"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ProvisionRequest"
+        required: true
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "slot-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotApi"
+  "/api/slots/{slotId}/snapshot":
+    post:
+      operationId: "snapshot"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/SnapshotCreateRequest"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/Snapshot"
+          description: "OK"
+      tags:
+        - "slot-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SlotApi"
+  "/api/slots/{slotId}/stats":
+    get:
+      operationId: "stats"
+      parameters:
+        - in: "path"
+          name: "slotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/StatsProbe"
+          description: "OK"
+      tags:
+        - "probe-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.ProbeApi"
+  "/api/snapshots":
+    get:
+      operationId: "listSnapshots"
+      parameters:
+        - in: "query"
+          name: "slotId"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "q"
+          required: false
+          schema:
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 20
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "sort"
+          required: false
+          schema:
+            default: "createdAt,desc"
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/PagedModelSnapshot"
+          description: "OK"
+      tags:
+        - "slot-list-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+  "/api/snapshots/{snapshotId}":
+    delete:
+      operationId: "deleteSnapshot"
+      parameters:
+        - in: "path"
+          name: "snapshotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "snapshot-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "delete"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SnapshotApi"
+  "/api/snapshots/{snapshotId}/restore":
+    post:
+      operationId: "restore"
+      parameters:
+        - in: "path"
+          name: "snapshotId"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "snapshot-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.SnapshotApi"
+  "/api/tenants":
+    get:
+      operationId: "listTenants"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/TenantResponse"
+                type: "array"
+          description: "OK"
+      tags:
+        - "tenant-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+    post:
+      operationId: "createTenant"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateTenantRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/TenantResponse"
+          description: "OK"
+      tags:
+        - "tenant-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+  "/api/tenants/{tenantId}":
+    put:
+      operationId: "updateTenant"
+      parameters:
+        - in: "path"
+          name: "tenantId"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateTenantRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/TenantResponse"
+          description: "OK"
+      tags:
+        - "tenant-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "put"
+  "/api/usage/summary":
+    get:
+      operationId: "usageSummary"
+      parameters:
+        - in: "query"
+          name: "from"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "to"
+          required: false
+          schema:
+            format: "date-time"
+            type: "string"
+        - in: "query"
+          name: "page"
+          required: false
+          schema:
+            default: 0
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "size"
+          required: false
+          schema:
+            default: 20
+            format: "int32"
+            type: "integer"
+        - in: "query"
+          name: "owner"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/UsageSummaryPage"
+          description: "OK"
+      tags:
+        - "usage-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.UsageApi"
+  "/api/users":
+    get:
+      operationId: "listUsers"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/UserResponse"
+                type: "array"
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+    post:
+      operationId: "createUser"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateUserRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/UserResponse"
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+  "/api/users/me":
+    get:
+      operationId: "getCurrentUser"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/UserResponse"
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+    patch:
+      operationId: "updateOwnProfile"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateOwnProfileRequest"
+        required: true
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/UserResponse"
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "patch"
+  "/api/users/me/password":
+    patch:
+      operationId: "changeOwnPassword"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChangeOwnPasswordRequest"
+        required: true
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "patch"
+  "/api/users/{id}":
+    delete:
+      operationId: "deleteUser"
+      parameters:
+        - in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "delete"
+  "/api/users/{id}/password":
+    patch:
+      operationId: "changePassword"
+      parameters:
+        - in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ChangePasswordRequest"
+        required: true
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "user-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "patch"
+servers:
+  - description: "Generated server url"
+    url: "http://localhost:18080"

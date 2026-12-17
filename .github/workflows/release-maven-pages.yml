@@ -1,0 +1,197 @@
+name: Release Maven Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag, for example v0.10.1"
+        required: true
+        type: string
+      mode:
+        description: "Build only, publish, or verify an existing release"
+        required: true
+        default: dry-run
+        type: choice
+        options:
+          - dry-run
+          - publish
+          - verify-existing
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kailash-maven-pages
+  cancel-in-progress: false
+
+jobs:
+  verify-existing:
+    if: ${{ inputs.mode == 'verify-existing' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate dispatch ref
+        run: test "$GITHUB_REF" = "refs/heads/master"
+      - name: Validate tools pin
+        env:
+          MAVEN_TOOLS_SHA: ${{ vars.MAVEN_TOOLS_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$MAVEN_TOOLS_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Checkout pinned tools
+        uses: actions/checkout@v4
+        with:
+          repository: qiangyt/maven
+          ref: ${{ vars.MAVEN_TOOLS_SHA }}
+          path: tools-repo
+      - name: Derive release SHA from tag
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # 本 job 不 checkout 源仓：SHA 服务端从远端 tag 推导，人工不填。annotated tag
+          # 取 ^{} 剥壳行（tag 对象指向的提交），lightweight tag 没有 ^{} 行、回落取普通
+          # 行；推不出 40 位 SHA（tag 不存在/格式不对）即 fail-fast。
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}^{}" | awk '{print $1; exit}')"
+          if [ -z "$RELEASE_SHA" ]; then
+            RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}" | awk '{print $1; exit}')"
+          fi
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
+      - name: Verify Pages release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish verify-pages \
+            --base-url https://qiangyt.github.io/maven \
+            --product kailash \
+            --release-tag "$RELEASE_TAG" \
+            --release-sha "$RELEASE_SHA" \
+            --public-key tools-repo/tools/keys/wxcount-release.asc
+
+  build:
+    if: ${{ inputs.mode != 'verify-existing' }}
+    runs-on: ubuntu-latest
+    environment: maven-pages
+    steps:
+      - name: Validate dispatch ref
+        run: test "$GITHUB_REF" = "refs/heads/master"
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+
+          ref: ${{ inputs.release_tag }}
+          fetch-depth: 0
+      - name: Validate tag and revision
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          # SHA 服务端从 tag 推导，人工不填。五道锁全部保留（值来源从输入变为推导）：
+          # ① tag 名格式 ② 推导 SHA 是 40 位十六进制 ③ HEAD = 推导 SHA（checkout 到
+          # tag 后 HEAD 即 tag 提交）④ tag^{commit} = 推导 SHA ⑤ maven.config
+          # revision = tag 去掉 v
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          RELEASE_SHA="$(git rev-parse "${RELEASE_TAG}^{commit}")"
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(git rev-parse "${RELEASE_TAG}^{commit}")" = "$RELEASE_SHA"
+          test "$(sed -n 's/^-Drevision=//p' .mvn/maven.config)" = "${RELEASE_TAG#v}"
+          # 写入 GITHUB_ENV，后续 Prepare Pages staging / Publish 步骤直接用 $RELEASE_SHA
+          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
+      - name: Validate tools pin
+        env:
+          MAVEN_TOOLS_SHA: ${{ vars.MAVEN_TOOLS_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$MAVEN_TOOLS_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Checkout pinned tools
+        uses: actions/checkout@v4
+        with:
+          repository: qiangyt/maven
+          ref: ${{ vars.MAVEN_TOOLS_SHA }}
+          path: tools-repo
+      - name: Write public-only Maven settings
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish write-public-settings \
+            --output "$RUNNER_TEMP/public-settings.xml"
+      - name: Check public upstream dependencies
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish check-upstreams \
+            --pom-root . \
+            --pages-base-url https://qiangyt.github.io/maven
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: "25"
+          distribution: liberica
+          cache: maven
+      - name: Set up Node.js (pnpm for client modules' exec)
+
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+      - name: Import GPG signing key
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$HOME/.gnupg"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+      - name: Build bundle without Central upload
+        env:
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          mvn -B -s "$RUNNER_TEMP/public-settings.xml" \
+            -Dmaven.repo.local="$RUNNER_TEMP/m2" \
+            -Prelease deploy -DskipTests -Dkailash.ui.skip=true -DskipUpload=true
+      - name: Prepare Pages staging
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish prepare-pages \
+            --bundle target/central-publishing/central-bundle.zip \
+            --pom pom.xml \
+            --product kailash \
+            --source-repo qiangyt/kailash \
+            --release-tag "$RELEASE_TAG" \
+            --release-sha "$RELEASE_SHA" \
+            --version "${RELEASE_TAG#v}" \
+            --central-plugin-version 0.12.0 \
+            --public-key tools-repo/tools/keys/wxcount-release.asc \
+            --output staging
+      - name: Upload dry-run artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kailash-maven-staging
+          path: staging/
+      - name: Checkout Maven repository
+        if: ${{ inputs.mode == 'publish' }}
+        uses: actions/checkout@v4
+        with:
+          repository: qiangyt/maven
+          ref: master
+          path: target-repo
+          ssh-key: ${{ secrets.MAVEN_REPO_DEPLOY_KEY }}
+      - name: Publish to Pages
+        if: ${{ inputs.mode == 'publish' }}
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish publish-pages \
+            --repo target-repo \
+            --staging staging/repo \
+            --manifest staging/release-manifest.json \
+            --product kailash \
+            --release-tag "$RELEASE_TAG"

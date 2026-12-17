@@ -1,0 +1,120 @@
+---
+tags: [client]
+---
+
+# JavaScript
+
+Choose this ESM client for JavaScript scripts or apps that don't need
+TypeScript types. It uses superagent for requests and openapi-generator for
+APIs and models, with `KailashClient` handling setup and authentication.
+Direct Node execution needs a little more setup than a bundler; check the
+loading instructions after installing.
+
+## Installation
+
+```bash
+npm install kailash-client-js
+```
+
+The client version tracks the kailash release version — use the release that
+matches your server. See the client README for where the current release is
+published.
+
+**Consuming from Node vs a bundler**: the generated api layer uses
+extensionless ESM imports (designed for bundler resolution). From a bundler
+(webpack/vite/…) the main entry works out of the box; from plain Node use the
+deep wrapper import `kailash-client-js/wrapper` (shown below) and
+register a resolve hook (Node module customization hooks) that maps the
+extensionless imports to the corresponding `.js` files. A minimal hook is in
+`clients/kailash-client-javascript/test/extensionless-loader.mjs` in this
+repository. To register it before your script, create `register-loader.mjs`
+with:
+
+```js
+import { register } from "node:module";
+register("./extensionless-loader.mjs", import.meta.url);
+```
+
+Then run `node --import ./register-loader.mjs your-script.mjs`.
+
+## Minimal example
+
+The example acquires Redis, prints its URL, and releases in `finally`. It uses
+the local full stack's `48080` port; standard uses `12080`, embedded `14080`.
+The generated APIs use callbacks. For `await`, wrap calls in Promises as shown:
+
+```js
+import { KailashClient } from "kailash-client-js/wrapper";
+
+const client = new KailashClient("http://localhost:48080", ["<user>", "<password>"]);
+
+const slot = await new Promise((resolve, reject) => {
+  client.slots.acquire(
+    {
+      spec: { category: "redis", callerApp: "my-app", callerRun: "run-1", timeoutSeconds: 600 },
+      idempotencyKey: "run-1:redis-main",
+    },
+    (err, data) => (err ? reject(err) : resolve(data)),
+  );
+});
+try {
+  console.log(slot.slotId, slot.urls.redis);
+} finally {
+  await new Promise((resolve, reject) => {
+    client.slots.release(slot.slotId, (err) => (err ? reject(err) : resolve()));
+  });
+}
+```
+
+The `spec` object is a polymorphic payload keyed by `category` — every
+category has its own shape, documented under
+[Categories](../categories/redis.md).
+
+The acquire request also takes the optional `idempotencyKey`: while the slot
+bound to your key is alive, resending the same key with an unchanged spec
+returns the existing slot instead of creating a second one. One key per
+logical acquisition; semantics and recipes:
+[Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
+
+## The `KailashClient` facade
+
+The facade builds a generated `ApiClient`, sets its `basePath`, and exposes
+every generated api as a property: `client.slots`, `client.snapshots`,
+`client.categories`, `client.instances`, `client.users`, `client.auth`,
+`client.slotList`, `client.probe`, `client.audit`, `client.cdp`.
+Omitting `baseUrl` defaults to `http://localhost:18080`. `login` / `logout` are
+wrapped in Promises by the facade.
+
+## Authentication
+
+Except for login, `/api/*` requests require authentication. Use one of the
+following methods:
+
+- `new KailashClient(baseUrl, [username, password])` sends HTTP Basic on
+  every request.
+- `await client.login(username, password)` exchanges the credentials for a
+  Bearer token (12h TTL on the server) and uses it for subsequent requests;
+  `await client.logout()` revokes it and falls back to Basic (or clears the
+  header if no Basic credentials were given).
+
+The full model — ROOT/USER/AGENT roles and slot ownership — is in
+[Auth & Ownership](../concepts/auth-ownership.md).
+
+## Errors and timeouts
+
+Server errors normalize to the `status` / `message` / `messageKey` triple:
+
+```js
+import { KailashApiError } from "kailash-client-js/wrapper";
+
+try {
+  await client.login("<user>", "<wrong-password>");
+} catch (e) {
+  const err = KailashApiError.fromUnknown(e);
+  console.log(err.status, err.message, err.messageKey);
+}
+```
+
+Requests use superagent's 60-second timeout by default. Change
+`apiClient.timeout` on the `ApiClient` you pass to `KailashClient` if needed.
+Your code decides whether to retry; the client doesn't retry automatically.

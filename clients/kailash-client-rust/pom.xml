@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Yiting Qiang
+    SPDX-License-Identifier: MIT
+
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.wxcount</groupId>
+        <artifactId>kailash-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+        </license>
+    </licenses>
+
+    <artifactId>kailash-client-rust</artifactId>
+    <name>kailash-client-rust</name>
+    <packaging>pom</packaging>
+    <description>Kailash Rust client - fully generated (apis + models, reqwest async), wrapper facade hand-written (spec: local patched kailash-api.yaml, same as other client modules)</description>
+
+    <build>
+        <plugins>
+
+            <plugin>
+                <groupId>com.mycila</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <configuration>
+                    <licenseSets combine.self="override">
+                        <licenseSet>
+                            <header>${maven.multiModuleProjectDirectory}/license-header-mit.txt</header>
+                            <includes>
+                                <include>**/*.java</include>
+                                <include>**/*.xml</include>
+                                <include>**/*.py</include>
+                                <include>**/*.yml</include>
+                                <include>**/*.properties</include>
+                                <include>**/*.ts</include>
+                                <include>**/*.vue</include>
+                                <include>**/*.rs</include>
+                                <include>**/*.go</include>
+                                <include>**/*.sh</include>
+                                <include>**/*.js</include>
+                                <include>**/*.css</include>
+                            </includes>
+                            <excludes>
+                                <exclude>**/target/**</exclude>
+                                <exclude>**/venv/**</exclude>
+                                <exclude>**/.venv/**</exclude>
+                                <exclude>**/dist/**</exclude>
+                                <exclude>**/build/**</exclude>
+                                <exclude>**/__pycache__/**</exclude>
+                                <exclude>**/node_modules/**</exclude>
+                                <exclude>**/pnpm-lock.yaml</exclude>
+                                <exclude>**/src/api/generated/**</exclude>
+                                <exclude>kailash_client/generated/**</exclude>
+                                <exclude>tests/**</exclude>
+
+                                <exclude>src/apis/**</exclude>
+                                <exclude>src/models/**</exclude>
+                            </excludes>
+                        </licenseSet>
+                    </licenseSets>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.openapitools</groupId>
+                <artifactId>openapi-generator-maven-plugin</artifactId>
+                <version>${openapi-generator-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>refresh</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/main/resources/kailash-api.yaml</inputSpec>
+                            <generatorName>rust</generatorName>
+
+                            <templateDirectory>${project.basedir}/templates</templateDirectory>
+                            <output>${project.basedir}/target/generated</output>
+                            <generateApis>true</generateApis>
+                            <generateSupportingFiles>true</generateSupportingFiles>
+                            <generateApiTests>false</generateApiTests>
+                            <generateModelTests>false</generateModelTests>
+                            <generateApiDocumentation>false</generateApiDocumentation>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <configOptions>
+                                <packageVersion>0.10.5</packageVersion>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>${exec-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>cargo-clippy</id>
+
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>cargo</executable>
+                            <arguments>
+                                <argument>clippy</argument>
+                                <argument>--</argument>
+                                <argument>-D</argument>
+                                <argument>warnings</argument>
+                            </arguments>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>cargo-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${skipTests}</skip>
+                            <executable>cargo</executable>
+                            <arguments>
+                                <argument>test</argument>
+                            </arguments>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <environmentVariables>
+                                <NO_PROXY>127.0.0.1,localhost</NO_PROXY>
+                                <no_proxy>127.0.0.1,localhost</no_proxy>
+                            </environmentVariables>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

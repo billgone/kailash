@@ -1,0 +1,12 @@
+Title: Installation Database
+Subject: kailash-tunnel-client
+Author: wxcount
+Keywords: Installer
+Template: x64;1033
+Revision number (UUID): {2426F756-8A45-5FA7-B143-495F2DF2F037}
+Created: Wed Jan  1 08:00:00 2020
+Last saved: Wed Jan  1 08:00:00 2020
+Version: 400 (190)
+Source: 10 (a)
+Application: go-msix
+Security: 2 (2)

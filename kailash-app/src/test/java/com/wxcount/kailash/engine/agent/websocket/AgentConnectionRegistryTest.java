@@ -1,0 +1,504 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.engine.agent.websocket;
+
+import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.ijsonrpc.JsonRpcRequest;
+import com.wxcount.ijsonrpc.JsonRpcResponse;
+import com.wxcount.ijsonrpc.JsonRpcServer;
+import com.wxcount.ijsonrpc.JsonRpcServerHandler;
+import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
+import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
+import com.wxcount.kailash.sdk.auth.AuthContext;
+import com.wxcount.kailash.sdk.auth.UserRole;
+import com.wxcount.kailash.sdk.error.KailashErrorCode;
+import jakarta.validation.Validation;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketHandler;
+import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.json.JsonMapper;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+class AgentConnectionRegistryTest {
+
+  private static final String AGENT_ID = "agent-a";
+
+  private final JsonRpcServer jsonRpcServer = mock(JsonRpcServer.class);
+  private final AgentRegistryFacade agentRegistryFacade = mock(AgentRegistryFacade.class);
+  private final AgentReconcileFacade agentReconcileFacade = mock(AgentReconcileFacade.class);
+
+  private final AtomicReference<BiConsumer<String, JsonRpcRequest>> notifySlot =
+      new AtomicReference<>();
+  private final AtomicReference<BiConsumer<String, CloseStatus>> disconnectSlot =
+      new AtomicReference<>();
+  private final AtomicReference<com.wxcount.ijsonrpc.LateResultListener> lateResultSlot =
+      new AtomicReference<>();
+  private final AgentConnectionRegistry registry;
+
+  AgentConnectionRegistryTest() {
+
+    doAnswer(
+            invocation -> {
+              notifySlot.set(invocation.getArgument(0));
+              return null;
+            })
+        .when(jsonRpcServer)
+        .onNotify(any());
+    doAnswer(
+            invocation -> {
+              disconnectSlot.set(invocation.getArgument(0));
+              return null;
+            })
+        .when(jsonRpcServer)
+        .onDisconnect(any());
+    doAnswer(
+            invocation -> {
+              lateResultSlot.set(invocation.getArgument(0));
+              return null;
+            })
+        .when(jsonRpcServer)
+        .setLateResultHandler(any());
+    registry =
+        new AgentConnectionRegistry(
+            jsonRpcServer,
+            agentRegistryFacade,
+            agentReconcileFacade,
+
+            JsonMapper.builder()
+                .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .build(),
+            Validation.buildDefaultValidatorFactory().getValidator());
+  }
+
+  @AfterEach
+  void clearThreadContext() {
+    AuthContext.clear();
+  }
+
+  private WebSocketHandler observingHandler() {
+    JsonRpcServerHandler delegate = mock(JsonRpcServerHandler.class);
+    when(jsonRpcServer.handler()).thenReturn(delegate);
+    return registry.observingHandler();
+  }
+
+  private WebSocketSession openSession(String key) {
+    WebSocketSession session = mock(WebSocketSession.class);
+    when(session.getAttributes())
+        .thenReturn(new HashMap<>(Map.of(JsonRpcServerHandler.ATTR_CONNECTION_KEY, key)));
+    when(session.getId()).thenReturn("session-" + key);
+    when(session.isOpen()).thenReturn(true);
+    return session;
+  }
+
+  private WebSocketSession establishedSession(String key) throws Exception {
+    WebSocketSession session = openSession(key);
+    observingHandler().afterConnectionEstablished(session);
+    return session;
+  }
+
+  private void connectionClosed(WebSocketSession session) throws Exception {
+    observingHandler().afterConnectionClosed(session, CloseStatus.NORMAL);
+  }
+
+  @Test
+  void handleTransportError_removesConnectionAndForwards() throws Exception {
+    WebSocketSession session = establishedSession(AGENT_ID);
+    assertThat(registry.isConnected(AGENT_ID)).isTrue();
+
+    observingHandler().handleTransportError(session, new RuntimeException("conn reset"));
+
+    assertThat(registry.isConnected(AGENT_ID)).as("传输错误后摘登记").isFalse();
+  }
+
+  @Test
+  void established_withoutConnectionKey_skipsRegistration() throws Exception {
+    observingHandler().afterConnectionEstablished(keylessSession());
+
+    assertThat(registry.connectedAgentIds()).isEmpty();
+  }
+
+  @Test
+  void established_withBlankKey_skipsRegistration() throws Exception {
+    WebSocketSession blank = openSession(" ");
+    observingHandler().afterConnectionEstablished(blank);
+
+    assertThat(registry.connectedAgentIds()).isEmpty();
+  }
+
+  @Test
+  void closed_withoutConnectionKey_noOp() throws Exception {
+    observingHandler().afterConnectionClosed(keylessSession(), CloseStatus.GOING_AWAY);
+
+    assertThat(registry.connectedAgentIds()).isEmpty();
+  }
+
+  @Test
+  void disconnect_nullReason_doesNotThrow() throws Exception {
+    establishedSession(AGENT_ID);
+
+    assertThatCode(() -> registry.disconnect(AGENT_ID, null)).doesNotThrowAnyException();
+  }
+
+  private WebSocketSession keylessSession() {
+    WebSocketSession session = mock(WebSocketSession.class);
+    when(session.getAttributes()).thenReturn(new HashMap<>());
+    when(session.getId()).thenReturn("session-keyless");
+    when(session.isOpen()).thenReturn(true);
+    return session;
+  }
+
+  private void notify(String method, Object params) {
+    notifySlot.get().accept(AGENT_ID, JsonRpcRequest.notify(method, params));
+  }
+
+  private static AuthContext.CurrentUser agentPrincipal() {
+    return new AuthContext.CurrentUser("uid-1", AGENT_ID, UserRole.AGENT, null);
+  }
+
+  private static Map<String, Object> registerParams() {
+    return Map.of(
+        "instances",
+        List.of(
+            Map.of(
+                "name", "pg-1",
+                "category", "postgresql",
+                "endpoint", "jdbc:fake://pg-1",
+                "capacity", 5)));
+  }
+
+  private static Map<String, Object> heartbeatParams() {
+    return Map.of(
+        "instances", List.of(Map.of("name", "pg-1", "category", "postgresql", "healthy", true)));
+  }
+
+  @Test
+  void isConnected_requiresEstablishedSessionNotHandshakeIdentity() throws Exception {
+    registry.principalConnected(agentPrincipal());
+
+    assertThat(registry.isConnected(AGENT_ID)).as("握手登记≠在线").isFalse();
+    assertThat(registry.connectedAgentIds()).isEmpty();
+
+    WebSocketSession session = establishedSession(AGENT_ID);
+    assertThat(registry.isConnected(AGENT_ID)).as("真实 session 建立=在线").isTrue();
+    assertThat(registry.connectedAgentIds()).containsExactly(AGENT_ID);
+
+    connectionClosed(session);
+    assertThat(registry.isConnected(AGENT_ID)).as("close 后摘登记").isFalse();
+  }
+
+  @Test
+  void isConnected_falseWhenSessionNoLongerOpen() throws Exception {
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(session.isOpen()).thenReturn(false);
+
+    assertThat(registry.isConnected(AGENT_ID)).isFalse();
+    assertThat(registry.connectedAgentIds()).isEmpty();
+  }
+
+  @Test
+  void supersededSessionClose_keepsCurrentConnection() throws Exception {
+    WebSocketHandler observing = observingHandler();
+
+    WebSocketSession oldSession = openSession(AGENT_ID);
+    WebSocketSession newSession = openSession(AGENT_ID);
+    observing.afterConnectionEstablished(oldSession);
+    observing.afterConnectionEstablished(newSession);
+
+    observing.afterConnectionClosed(oldSession, CloseStatus.GOING_AWAY);
+    assertThat(registry.isConnected(AGENT_ID)).as("旧 session 迟到 close 不得摘新连接").isTrue();
+
+    observing.afterConnectionClosed(newSession, CloseStatus.NORMAL);
+    assertThat(registry.isConnected(AGENT_ID)).isFalse();
+  }
+
+  @Test
+  void handshakeFailedCleanup_isConditionalOnLiveSession() throws Exception {
+
+    registry.principalConnected(agentPrincipal());
+    registry.principalHandshakeFailed(AGENT_ID);
+    assertThat(registry.isConnected(AGENT_ID)).isFalse();
+
+    WebSocketSession session = establishedSession(AGENT_ID);
+    registry.principalHandshakeFailed(AGENT_ID);
+    assertThat(registry.isConnected(AGENT_ID)).as("活连接不受并行握手失败影响").isTrue();
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void disconnect_closesLiveSessionWithPolicyViolation() throws Exception {
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    registry.disconnect(AGENT_ID, "password changed");
+
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+    assertThat(status.getValue().getReason()).contains("password changed");
+
+    connectionClosed(session);
+    assertThat(registry.isConnected(AGENT_ID)).isFalse();
+  }
+
+  @Test
+  void disconnect_truncatesOverlongReason() throws Exception {
+    WebSocketSession session = establishedSession(AGENT_ID);
+    String longReason = "r".repeat(500);
+
+    registry.disconnect(AGENT_ID, longReason);
+
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getReason()).hasSize(120);
+  }
+
+  @Test
+  void disconnect_withoutLiveSession_isNoop() {
+    registry.principalConnected(agentPrincipal());
+
+    registry.disconnect(AGENT_ID, "password changed");
+
+    verifyNoInteractions(agentRegistryFacade);
+    assertThat(registry.isConnected(AGENT_ID)).isFalse();
+  }
+
+  @Test
+  void heartbeatWithInvalidIdentity_disconnectsAndSkipsHeartbeat() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.isAgentIdentityValid(agentPrincipal())).thenReturn(false);
+
+    notify("agent.heartbeat", heartbeatParams());
+
+    verify(agentRegistryFacade, never()).heartbeat(any(), any());
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+  }
+
+  @Test
+  void heartbeatWithValidIdentity_dispatchesHeartbeat() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.isAgentIdentityValid(agentPrincipal())).thenReturn(true);
+
+    notify("agent.heartbeat", heartbeatParams());
+
+    verify(agentRegistryFacade).heartbeat(eq(agentPrincipal()), any());
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void registerRejected_disconnectsAndSkipsReconcile() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "unknown category: nosuch"))
+        .when(agentRegistryFacade)
+        .register(any(), any());
+
+    notify("agent.register", registerParams());
+
+    verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+    assertThat(status.getValue().getReason()).contains("register rejected");
+  }
+
+  @Test
+  void registerMalformed_disconnects() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    notify("agent.register", Map.of());
+
+    verify(agentRegistryFacade, never()).register(any(), any());
+    verify(session).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void registerUnknownKey_conversionFailure_disconnects() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("idempotencyKey", "misplaced-stray");
+
+    notify("agent.register", params);
+
+    verify(agentRegistryFacade, never()).register(any(), any());
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
+    assertThat(status.getValue().getReason()).contains("register rejected");
+  }
+
+  @Test
+  void registerAccepted_triggersReconcileWithoutDisconnect() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    notify("agent.register", registerParams());
+
+    verify(agentRegistryFacade).register(eq(agentPrincipal()), any());
+    verify(agentReconcileFacade).reconcileOnReconnect(AGENT_ID);
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void heartbeatBusinessRejection_doesNotDisconnect() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.isAgentIdentityValid(any())).thenReturn(true);
+    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "unknown instance"))
+        .when(agentRegistryFacade)
+        .heartbeat(any(), any());
+
+    notify("agent.heartbeat", heartbeatParams());
+
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void notifyAfterHandshakeFailureCleanup_dropped() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    registry.principalHandshakeFailed(AGENT_ID);
+
+    notify("agent.register", registerParams());
+
+    verifyNoInteractions(agentRegistryFacade);
+  }
+
+  @Test
+  void notifyWithoutPrincipal_dropped() throws Exception {
+    establishedSession(AGENT_ID);
+
+    notify("agent.register", registerParams());
+
+    verifyNoInteractions(agentRegistryFacade);
+  }
+
+  @Test
+  void lateResultHook_forwardsToReconcileFacade() {
+    JsonRpcResponse response = JsonRpcResponse.success(7, "ok");
+
+    lateResultSlot.get().onLateResult(AGENT_ID, "op-1", response);
+
+    verify(agentReconcileFacade).onLateResult(AGENT_ID, "op-1", response);
+  }
+
+  @Test
+  void disconnectCallback_flipsAgentDown() {
+    disconnectSlot.get().accept(AGENT_ID, CloseStatus.GOING_AWAY);
+
+    verify(agentRegistryFacade).applyAgentDown(AGENT_ID, "ws closed: " + CloseStatus.GOING_AWAY);
+  }
+
+  @Test
+  void disconnectCallback_facadeFailure_doesNotPropagate() {
+    doThrow(new IllegalStateException("meta db down"))
+        .when(agentRegistryFacade)
+        .applyAgentDown(anyString(), anyString());
+
+    org.assertj.core.api.Assertions.assertThatCode(
+            () -> disconnectSlot.get().accept(AGENT_ID, CloseStatus.NORMAL))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void agentResults_decodedAndApplied() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    establishedSession(AGENT_ID);
+
+    notify(
+        "agent.results",
+        List.of(
+            Map.of(
+                "operationId", "op-9",
+                "state", "completed",
+                "outcome", "SUCCESS",
+                "result", "")));
+
+    ArgumentCaptor<List<AgentMessages.OpReport>> reports = ArgumentCaptor.captor();
+    verify(agentReconcileFacade).applyAgentResults(eq(AGENT_ID), reports.capture());
+    assertThat(reports.getValue()).hasSize(1);
+    assertThat(reports.getValue().get(0).operationId()).isEqualTo("op-9");
+    assertThat(reports.getValue().get(0).state()).isEqualTo("completed");
+  }
+
+  @Test
+  void agentResults_nullParams_warnsAndKeepsConnection() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    notify("agent.results", null);
+
+    verify(agentReconcileFacade, never()).applyAgentResults(anyString(), any());
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void agentResults_malformedShape_warnsAndKeepsConnection() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    notify("agent.results", Map.of("operationId", "op-9"));
+
+    verify(agentReconcileFacade, never()).applyAgentResults(anyString(), any());
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void unknownNotifyMethod_ignored() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    notify("agent.nonsense", Map.of("k", "v"));
+
+    verifyNoInteractions(agentRegistryFacade, agentReconcileFacade);
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void heartbeatNullParams_businessRejection_keepsConnection() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.isAgentIdentityValid(any())).thenReturn(true);
+
+    notify("agent.heartbeat", null);
+
+    verify(agentRegistryFacade, never()).heartbeat(any(), any());
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void disconnect_closeFailure_doesNotPropagate() throws Exception {
+    WebSocketSession session = establishedSession(AGENT_ID);
+    doThrow(new java.io.IOException("container gone")).when(session).close(any(CloseStatus.class));
+
+    org.assertj.core.api.Assertions.assertThatCode(() -> registry.disconnect(AGENT_ID, "r"))
+        .doesNotThrowAnyException();
+  }
+}

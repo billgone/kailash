@@ -1,0 +1,35 @@
+#!/bin/sh
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+set -e
+
+STATE_DIR=/var/lib/kailash-tunnel-client
+UPGRADE_FLAG=$STATE_DIR/upgrade
+WAS_ACTIVE=$STATE_DIR/upgrade-was-active
+UNIT=kailash-tunnel-client
+
+case "$1" in
+    configure)
+        [ -d /etc/credstore ] || mkdir -m 0700 /etc/credstore
+
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload
+        fi
+
+        if [ -f "$UPGRADE_FLAG" ]; then
+            if [ -f "$WAS_ACTIVE" ]; then
+                if [ -d /run/systemd/system ]; then
+                    systemctl start "$UNIT"
+                fi
+                rm -f "$WAS_ACTIVE"
+            fi
+            rm -f "$UPGRADE_FLAG"
+        elif [ -d /run/systemd/system ]; then
+            systemctl enable "$UNIT"
+        fi
+        ;;
+    *)
+        :
+        ;;
+esac

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Yiting Qiang
+    SPDX-License-Identifier: MIT
+
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.wxcount</groupId>
+        <artifactId>kailash-parent</artifactId>
+        <version>${revision}</version>
+        <relativePath>../../pom.xml</relativePath>
+    </parent>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+        </license>
+    </licenses>
+
+    <artifactId>kailash-client-python</artifactId>
+    <name>kailash-client-python</name>
+    <packaging>pom</packaging>
+    <description>Kailash Python client - full codegen (generated package: apis+models+runtime) + hand-written wrapper facade (spec: running instance /v3/api-docs)</description>
+
+    <build>
+        <plugins>
+
+            <plugin>
+                <groupId>com.mycila</groupId>
+                <artifactId>license-maven-plugin</artifactId>
+                <configuration>
+                    <licenseSets combine.self="override">
+                        <licenseSet>
+                            <header>${maven.multiModuleProjectDirectory}/license-header-mit.txt</header>
+                            <includes>
+                                <include>**/*.java</include>
+                                <include>**/*.xml</include>
+                                <include>**/*.py</include>
+                                <include>**/*.yml</include>
+                                <include>**/*.properties</include>
+                                <include>**/*.ts</include>
+                                <include>**/*.vue</include>
+                                <include>**/*.rs</include>
+                                <include>**/*.go</include>
+                                <include>**/*.sh</include>
+                                <include>**/*.js</include>
+                                <include>**/*.css</include>
+                            </includes>
+                            <excludes>
+                                <exclude>**/target/**</exclude>
+                                <exclude>**/venv/**</exclude>
+                                <exclude>**/.venv/**</exclude>
+                                <exclude>**/dist/**</exclude>
+                                <exclude>**/build/**</exclude>
+                                <exclude>**/__pycache__/**</exclude>
+                                <exclude>**/node_modules/**</exclude>
+                                <exclude>**/pnpm-lock.yaml</exclude>
+                                <exclude>**/src/api/generated/**</exclude>
+                                <exclude>kailash_client/generated/**</exclude>
+                                <exclude>tests/**</exclude>
+                            </excludes>
+                        </licenseSet>
+                    </licenseSets>
+                </configuration>
+            </plugin>
+
+            <plugin>
+                <groupId>org.openapitools</groupId>
+                <artifactId>openapi-generator-maven-plugin</artifactId>
+                <version>${openapi-generator-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>refresh</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>generate</goal>
+                        </goals>
+                        <configuration>
+                            <inputSpec>${project.basedir}/src/main/resources/kailash-api.yaml</inputSpec>
+                            <generatorName>python</generatorName>
+
+                            <templateDirectory>${project.basedir}/templates</templateDirectory>
+                            <output>${project.basedir}/target/generated</output>
+                            <packageName>kailash_client.generated</packageName>
+                            <generateApis>true</generateApis>
+                            <generateSupportingFiles>true</generateSupportingFiles>
+                            <generateApiTests>false</generateApiTests>
+                            <generateModelTests>false</generateModelTests>
+                            <generateApiDocumentation>false</generateApiDocumentation>
+                            <generateModelDocumentation>false</generateModelDocumentation>
+                            <configOptions>
+                                <packageVersion>0.2.1</packageVersion>
+
+                                <useOneOfDiscriminatorLookup>true</useOneOfDiscriminatorLookup>
+                            </configOptions>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

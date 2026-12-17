@@ -1,0 +1,193 @@
+name: Release images
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build images only; do not push to ghcr.io"
+        required: true
+        default: true
+        type: boolean
+
+      allow_existing_tags:
+        description: "Skip the existing-tag preflight (re-entry only, e.g. post-push step failed)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    name: Build and push public images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: "25"
+          distribution: liberica
+          cache: maven
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+
+      - name: Read public version
+        run: |
+          set -euo pipefail
+          echo "VERSION=$(python3 scripts/oss-release.py version)" >> "$GITHUB_ENV"
+
+      - name: Check version alignment
+        run: python3 scripts/oss-release.py check-versions
+
+      - name: Build Maven artifacts
+        run: |
+          set -euo pipefail
+          # 不带 -Dkailash.ui.skip：镜像要带管理 UI（与内网 build-image.py 前置的 build.py 同形态）。
+          # go/rust client 需要额外工具链且与镜像无关，按 ci.yml 同款 -pl 排除。
+          ./mvnw -B -DskipTests -pl '!clients/kailash-client-go,!clients/kailash-client-rust' install
+
+      - name: Stage application jars and licenses
+        run: python3 scripts/oss-release.py stage-jars
+
+      - name: Verify staged jar Main-Class
+        run: python3 scripts/oss-release.py verify-staged-jars
+
+      - name: Check camellia fork coordinates in fat jar
+        run: python3 scripts/oss-release.py check-camellia-jar
+
+      - name: Download Chrome for Testing zip
+        run: python3 scripts/oss-release.py download-chrome
+
+      - name: Download chisel binaries
+        run: python3 scripts/oss-release.py download-chisel
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to ghcr.io
+        if: ${{ inputs.dry_run == false }}
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse to overwrite existing target tags
+        if: ${{ inputs.dry_run == false && inputs.allow_existing_tags == false }}
+        run: |
+          set -euo pipefail
+          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
+            ref="ghcr.io/qiangyt/${image}:${VERSION}"
+            inspect="$(mktemp)"
+            if docker manifest inspect "${ref}" >"${inspect}" 2>&1; then
+              echo "refusing to overwrite existing tag: ${ref}" >&2
+              exit 1
+            fi
+            if ! grep -Eiq "manifest unknown|no such manifest" "${inspect}"; then
+              echo "manifest inspect failed with an unexpected error (network/auth?) — refusing to proceed: ${ref}" >&2
+              cat "${inspect}" >&2
+              exit 1
+            fi
+            echo "target tag is free: ${ref}"
+            rm -f "${inspect}"
+          done
+
+      - name: Build kailash-app
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-app
+          file: kailash-app/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-app:${{ env.VERSION }}
+
+      - name: Build kailash-cdp-relay
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-cdp-relay-app
+          file: kailash-cdp-relay-app/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-cdp-relay:${{ env.VERSION }}
+
+      - name: Build kailash-agent
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-agent
+          file: kailash-agent/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-agent:${{ env.VERSION }}
+
+      - name: Build kailash-camellia
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-camellia
+          file: kailash-camellia/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-camellia:${{ env.VERSION }}
+
+      - name: Build kailash-init
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-init
+          file: kailash-init/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-init:${{ env.VERSION }}
+
+      - name: Build kailash-chrome
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-chrome
+          file: kailash-chrome/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-chrome:${{ env.VERSION }}
+
+      - name: Build kailash-chisel (amd64 + arm64)
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-chisel
+          file: kailash-chisel/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/qiangyt/kailash-chisel:${{ env.VERSION }}
+
+      - name: Make all seven packages public
+        if: ${{ inputs.dry_run == false }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
+            if ! gh api -X PATCH "/user/packages/container/${image}" -f visibility=public >/dev/null; then
+              echo "WARNING: 自动公开失败（GITHUB_TOKEN 可能无此权限）——请手动将七个 package 设为 public 后重跑匿名验收"
+              continue
+            fi
+            echo "${image}: visibility PATCH ok"
+          done
+
+      - name: Verify anonymous manifest and pull for all seven images
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io
+          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
+            ref="ghcr.io/qiangyt/${image}:${VERSION}"
+            docker manifest inspect "${ref}" >/dev/null
+            docker pull "${ref}"
+            echo "anonymous manifest + pull passed: ${ref}"
+          done

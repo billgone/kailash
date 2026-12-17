@@ -1,0 +1,195 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+name: kailash-mixed-topology
+
+networks:
+  site-a:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${MIXED_SITE_A_SUBNET:?missing MIXED_SITE_A_SUBNET}
+  site-b:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: ${MIXED_SITE_B_SUBNET:?missing MIXED_SITE_B_SUBNET}
+
+services:
+  postgres-a:
+    image: ${POSTGRES_IMAGE:?missing POSTGRES_IMAGE}
+    environment:
+      POSTGRES_USER: ${MIXED_PG_ADMIN_USERNAME:?missing MIXED_PG_ADMIN_USERNAME}
+      POSTGRES_PASSWORD: ${MIXED_PG_A_PASSWORD:?missing MIXED_PG_A_PASSWORD}
+      POSTGRES_DB: mixed
+    networks:
+      site-a:
+        ipv4_address: ${MIXED_PG_A_HOST:?missing MIXED_PG_A_HOST}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  postgres-b:
+    image: ${POSTGRES_IMAGE:?missing POSTGRES_IMAGE}
+    environment:
+      POSTGRES_USER: ${MIXED_PG_ADMIN_USERNAME:?missing MIXED_PG_ADMIN_USERNAME}
+      POSTGRES_PASSWORD: ${MIXED_PG_B_PASSWORD:?missing MIXED_PG_B_PASSWORD}
+      POSTGRES_DB: mixed
+    networks:
+      site-b:
+        ipv4_address: ${MIXED_PG_B_HOST:?missing MIXED_PG_B_HOST}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  redis-a:
+    image: ${REDIS_IMAGE:?missing REDIS_IMAGE}
+    environment:
+      REDIS_PASSWORD: ${MIXED_REDIS_A_PASSWORD:?missing MIXED_REDIS_A_PASSWORD}
+    command: ["/bin/sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    networks:
+      site-a:
+        ipv4_address: ${MIXED_REDIS_A_HOST:?missing MIXED_REDIS_A_HOST}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  redis-b:
+    image: ${REDIS_IMAGE:?missing REDIS_IMAGE}
+    environment:
+      REDIS_PASSWORD: ${MIXED_REDIS_B_PASSWORD:?missing MIXED_REDIS_B_PASSWORD}
+    command: ["/bin/sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    networks:
+      site-b:
+        ipv4_address: ${MIXED_REDIS_B_HOST:?missing MIXED_REDIS_B_HOST}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  control:
+    image: ${KAILASH_APP_IMAGE:?missing KAILASH_APP_IMAGE}
+    pull_policy: missing
+    user: "${MIXED_STACK_UID:-1000}:${MIXED_STACK_GID:-1000}"
+    environment:
+      KAILASH_ROOT_PASSWORD: ${MIXED_ROOT_PASSWORD:?missing MIXED_ROOT_PASSWORD}
+      KAILASH_PLUGIN_POSTGRESQL_ENABLED: "true"
+      KAILASH_PLUGIN_REDIS_ENABLED: "true"
+
+      KAILASH_PLUGIN_REDIS_PINNED_ENABLED: "true"
+      KAILASH_PLUGIN_REDIS_NS_ENABLED: "true"
+
+      KAILASH_AGENT_HEALTH_SCAN_INTERVAL: 1s
+      KAILASH_AGENT_DOWN_ALERT_THRESHOLD: 60s
+      KAILASH_AGENT_OPERATION_TIMEOUT: 15s
+    volumes:
+      - ./runtime/data:/data
+
+    dns: [1.1.1.1]
+    ports:
+      - "127.0.0.1:${MIXED_API_PORT:-38080}:18080"
+    networks: [site-a]
+    depends_on:
+      postgres-a: {condition: service_healthy}
+      postgres-b: {condition: service_healthy}
+      redis-a: {condition: service_healthy}
+      redis-b: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18080/actuator/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 90
+      start_period: 20s
+
+  proxy:
+    image: ${KAILASH_INIT_IMAGE:?missing KAILASH_INIT_IMAGE}
+    pull_policy: missing
+    entrypoint: ["python3", "/proxy/topology_proxy.py"]
+    environment:
+      MIXED_PROXY_TARGET_HOST: control
+      MIXED_PROXY_TARGET_PORT: "18080"
+    volumes:
+      - ./topology_proxy.py:/proxy/topology_proxy.py:ro
+    ports:
+      - "127.0.0.1:${MIXED_PROXY_CONTROL_PORT:-39090}:18090"
+    networks: [site-a, site-b]
+    depends_on:
+      control: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18090/state"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  agent-a:
+    image: ${KAILASH_AGENT_IMAGE:?missing KAILASH_AGENT_IMAGE}
+    pull_policy: missing
+    user: "${MIXED_STACK_UID:-1000}:${MIXED_STACK_GID:-1000}"
+    environment:
+      MIXED_PG_A_HOST: ${MIXED_PG_A_HOST:?missing MIXED_PG_A_HOST}
+      MIXED_PG_B_HOST: ${MIXED_PG_B_HOST:?missing MIXED_PG_B_HOST}
+      MIXED_REDIS_A_HOST: ${MIXED_REDIS_A_HOST:?missing MIXED_REDIS_A_HOST}
+      MIXED_REDIS_B_HOST: ${MIXED_REDIS_B_HOST:?missing MIXED_REDIS_B_HOST}
+      MIXED_PG_ADMIN_USERNAME: ${MIXED_PG_ADMIN_USERNAME:?missing MIXED_PG_ADMIN_USERNAME}
+      MIXED_PG_A_PASSWORD: ${MIXED_PG_A_PASSWORD:?missing MIXED_PG_A_PASSWORD}
+      MIXED_AGENT_A_USERNAME: ${MIXED_AGENT_A_USERNAME:?missing MIXED_AGENT_A_USERNAME}
+      MIXED_AGENT_A_PASSWORD: ${MIXED_AGENT_A_PASSWORD:?missing MIXED_AGENT_A_PASSWORD}
+    volumes:
+      - ./runtime/agent-a.yml:/agent/agent.yml:ro
+    command: ["--spring.config.additional-location=file:/agent/agent.yml"]
+    networks: [site-a]
+    depends_on:
+      control: {condition: service_healthy}
+
+  agent-b:
+    image: ${KAILASH_AGENT_IMAGE:?missing KAILASH_AGENT_IMAGE}
+    pull_policy: missing
+    user: "${MIXED_STACK_UID:-1000}:${MIXED_STACK_GID:-1000}"
+    environment:
+      MIXED_PG_A_HOST: ${MIXED_PG_A_HOST:?missing MIXED_PG_A_HOST}
+      MIXED_PG_B_HOST: ${MIXED_PG_B_HOST:?missing MIXED_PG_B_HOST}
+      MIXED_REDIS_A_HOST: ${MIXED_REDIS_A_HOST:?missing MIXED_REDIS_A_HOST}
+      MIXED_REDIS_B_HOST: ${MIXED_REDIS_B_HOST:?missing MIXED_REDIS_B_HOST}
+      MIXED_PG_ADMIN_USERNAME: ${MIXED_PG_ADMIN_USERNAME:?missing MIXED_PG_ADMIN_USERNAME}
+      MIXED_PG_B_PASSWORD: ${MIXED_PG_B_PASSWORD:?missing MIXED_PG_B_PASSWORD}
+      MIXED_REDIS_B_PASSWORD: ${MIXED_REDIS_B_PASSWORD:?missing MIXED_REDIS_B_PASSWORD}
+      MIXED_AGENT_B_USERNAME: ${MIXED_AGENT_B_USERNAME:?missing MIXED_AGENT_B_USERNAME}
+      MIXED_AGENT_B_PASSWORD: ${MIXED_AGENT_B_PASSWORD:?missing MIXED_AGENT_B_PASSWORD}
+    volumes:
+      - ./runtime/agent-b.yml:/agent/agent.yml:ro
+    command: ["--spring.config.additional-location=file:/agent/agent.yml"]
+
+    dns: [1.1.1.1]
+    networks: [site-b]
+    depends_on:
+      proxy: {condition: service_healthy}
+
+  agent-provider:
+    image: ${KAILASH_AGENT_IMAGE:?missing KAILASH_AGENT_IMAGE}
+    pull_policy: missing
+    user: "${MIXED_STACK_UID:-1000}:${MIXED_STACK_GID:-1000}"
+    environment:
+      MIXED_PG_A_HOST: ${MIXED_PG_A_HOST:?missing MIXED_PG_A_HOST}
+      MIXED_PG_B_HOST: ${MIXED_PG_B_HOST:?missing MIXED_PG_B_HOST}
+      MIXED_REDIS_A_HOST: ${MIXED_REDIS_A_HOST:?missing MIXED_REDIS_A_HOST}
+      MIXED_REDIS_B_HOST: ${MIXED_REDIS_B_HOST:?missing MIXED_REDIS_B_HOST}
+      MIXED_PG_ADMIN_USERNAME: ${MIXED_PG_ADMIN_USERNAME:?missing MIXED_PG_ADMIN_USERNAME}
+      MIXED_PG_A_PASSWORD: ${MIXED_PG_A_PASSWORD:?missing MIXED_PG_A_PASSWORD}
+      MIXED_REDIS_A_PASSWORD: ${MIXED_REDIS_A_PASSWORD:?missing MIXED_REDIS_A_PASSWORD}
+      MIXED_AGENT_PROVIDER_USERNAME: ${MIXED_AGENT_PROVIDER_USERNAME:?missing MIXED_AGENT_PROVIDER_USERNAME}
+      MIXED_AGENT_PROVIDER_PASSWORD: ${MIXED_AGENT_PROVIDER_PASSWORD:?missing MIXED_AGENT_PROVIDER_PASSWORD}
+    volumes:
+      - ./runtime/agent-provider.yml:/agent/agent.yml:ro
+    command: ["--spring.config.additional-location=file:/agent/agent.yml"]
+    networks: [site-a]
+    depends_on:
+      control: {condition: service_healthy}

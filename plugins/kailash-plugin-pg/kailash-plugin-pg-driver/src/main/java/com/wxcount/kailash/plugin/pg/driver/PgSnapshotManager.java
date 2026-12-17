@@ -1,0 +1,376 @@
+/*
+ * Copyright (c) 2026 Yiting Qiang
+ * SPDX-License-Identifier: BUSL-1.1
+ */
+package com.wxcount.kailash.plugin.pg.driver;
+
+import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.kailash.plugin.pg.PgIdentifierValidator;
+import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.ShellRequest;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.spi.SnapshotNotFoundException;
+import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import javax.sql.DataSource;
+import lombok.extern.slf4j.Slf4j;
+import org.postgresql.PGConnection;
+import org.postgresql.copy.CopyManager;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.core.JacksonException;
+
+@Slf4j
+final class PgSnapshotManager {
+
+  private static final String SNAPSHOT_REF_PREFIX = "pg-snap-";
+
+  private final PgInstanceConnections connections;
+  private final SnapshotStore snapshotStore;
+  private final SchemaDdlSource schemaDdlSource;
+
+  PgSnapshotManager(
+      PgInstanceConnections connections,
+      SnapshotStore snapshotStore,
+      SchemaDdlSource schemaDdlSource) {
+
+    this.connections = Objects.requireNonNull(connections, "connections");
+    this.snapshotStore = Objects.requireNonNull(snapshotStore, "snapshotStore");
+    this.schemaDdlSource = Objects.requireNonNull(schemaDdlSource, "schemaDdlSource");
+  }
+
+  static SchemaDdlSource defaultSchemaDdlSource(PgPluginProperties properties) {
+    return (instance, schema, serverMajor) ->
+        new PgDumpClient(properties.getDumpBinary()).dumpSchema(instance, schema, serverMajor);
+  }
+
+  String snapshot(ShellRequest req) {
+    String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    String ref = SNAPSHOT_REF_PREFIX + UUID.randomUUID();
+    Map<String, String> tableDumps = new ConcurrentHashMap<>();
+    Map<String, PgSequenceState> sequences = new ConcurrentHashMap<>();
+
+    PgFkTopoPlanner.FkTopoPlan topoPlan;
+
+    InstanceHandle instance = PgInstanceConnections.requireShellInstance(req);
+    JdbcTemplate jdbc = connections.forInstance(instance);
+
+    String schemaDdl = schemaDdlSource.dump(instance, schema, queryServerMajor(jdbc));
+
+    DataSource dataSource =
+        Objects.requireNonNull(
+            jdbc.getDataSource(),
+            "JdbcTemplate DataSource is null (instance connection not initialized?)");
+    try (Connection conn = dataSource.getConnection()) {
+      CopyManager copyManager = conn.unwrap(PGConnection.class).getCopyAPI();
+
+      List<String> tables =
+          jdbc.queryForList(
+              "SELECT table_name FROM information_schema.tables"
+                  + " WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name",
+              String.class,
+              schema);
+
+      topoPlan = PgFkTopoPlanner.plan(jdbc, schema, tables);
+
+      for (String table : tables) {
+
+        PgIdentifierValidator.validate(table, "table");
+        String qualifiedName = schema + "." + table;
+        StringWriter writer = new StringWriter();
+        copyManager.copyOut(
+            "COPY " + qualifiedName + " TO STDOUT WITH (FORMAT csv, HEADER)", writer);
+        tableDumps.put(table, writer.toString());
+      }
+
+      List<String> seqNames =
+          jdbc.queryForList(
+              "SELECT sequencename FROM pg_sequences WHERE schemaname = ? ORDER BY sequencename",
+              String.class,
+              schema);
+      for (String seqName : seqNames) {
+
+        PgIdentifierValidator.validate(seqName, "sequence");
+        Map<String, Object> row =
+            jdbc.queryForMap("SELECT last_value, is_called FROM " + schema + "." + seqName);
+        Object lastValue = row.get("last_value");
+        long value = lastValue == null ? 0L : ((Number) lastValue).longValue();
+        Object calledValue = row.get("is_called");
+        boolean called =
+            calledValue instanceof Boolean b
+                ? b
+                : Boolean.parseBoolean(String.valueOf(calledValue));
+        sequences.put(seqName, new PgSequenceState(value, called));
+      }
+    } catch (SQLException | DataAccessException | IOException e) {
+      log.error(
+          "[pg-driver] snapshot failed, slotId={}, schema={}, tables={}, seqs={}",
+          req.slotId(),
+          schema,
+          tableDumps.size(),
+          sequences.size(),
+          e);
+      throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
+    }
+
+    PgSnapshot snap =
+        new PgSnapshot(
+            req.slotId(),
+            schema,
+            tableDumps,
+            sequences,
+            topoPlan.insertOrder(),
+            schemaDdl,
+            topoPlan.cycleBatches());
+
+    try {
+      snapshotStore.save(ref, PgSnapshotCodec.encode(snap));
+    } catch (SnapshotStoreException e) {
+      log.error(
+          "[pg-driver] snapshot payload save failed, slotId={}, ref={}", req.slotId(), ref, e);
+      throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
+    }
+    log.info(
+        "[pg-driver] snapshot slotId={}, schema={}, ref={}, tables={}, seqs={}, ddlBytes={},"
+            + " insertOrder={}, cycleBatches={}",
+        req.slotId(),
+        schema,
+        ref,
+        tableDumps.size(),
+        sequences.size(),
+        schemaDdl == null ? 0 : schemaDdl.length(),
+        topoPlan.insertOrder(),
+        topoPlan.cycleBatches() == null ? 0 : topoPlan.cycleBatches().size());
+    return ref;
+  }
+
+  private static int queryServerMajor(JdbcTemplate jdbc) {
+    Integer serverVersionNum =
+        jdbc.queryForObject("SELECT current_setting('server_version_num')::int", Integer.class);
+    if (serverVersionNum == null) {
+      throw new InternalErrorException(
+          SlotErrorCode.SNAPSHOT_FAILED, "server_version_num query returned null");
+    }
+    return serverVersionNum / 10_000;
+  }
+
+  private PgSnapshot loadSnapshot(String snapshotRef) {
+    try {
+      return PgSnapshotCodec.decode(snapshotStore.load(snapshotRef));
+    } catch (SnapshotNotFoundException e) {
+      throw new InternalErrorException(
+          SlotErrorCode.RESTORE_FAILED, "snapshot not found, ref=" + snapshotRef);
+    } catch (JacksonException | IllegalStateException | SnapshotStoreException e) {
+
+      throw new InternalErrorException(
+          SlotErrorCode.RESTORE_FAILED,
+          "snapshot payload corrupt or unreadable, ref=" + snapshotRef,
+          e);
+    }
+  }
+
+  @SuppressFBWarnings(
+      value = "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      justification =
+          "Sequence names are validated by PgIdentifierValidator; setval requires literal sequence values"
+              + " and CREATE SEQUENCE IF NOT EXISTS cannot be parameterized")
+  private static void applySequenceStates(Connection conn, String schema, PgSnapshot snap)
+      throws SQLException {
+    try (Statement stmt = conn.createStatement()) {
+      for (String seqName : snap.sequences().keySet()) {
+        PgIdentifierValidator.validate(seqName, "sequence");
+        stmt.execute("CREATE SEQUENCE IF NOT EXISTS \"" + seqName + "\"");
+      }
+      for (Map.Entry<String, PgSequenceState> entry : snap.sequences().entrySet()) {
+        String seqName = entry.getKey();
+        PgIdentifierValidator.validate(seqName, "sequence");
+        PgSequenceState state = entry.getValue();
+        stmt.execute(
+            "SELECT setval('"
+                + schema
+                + "."
+                + seqName
+                + "', "
+                + state.lastValue()
+                + ", "
+                + state.isCalled()
+                + ")");
+      }
+    }
+  }
+
+  @SuppressFBWarnings(
+      value = "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      justification =
+          "Schema/sequence/table names are validated by PgIdentifierValidator; restore requires manual transaction boundary (setAutoCommit/rollback/commit) and cannot rely on try-with-resources auto-close")
+  void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    PgSnapshot snap = loadSnapshot(snapshotRef);
+
+    JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
+    DataSource dataSource =
+        Objects.requireNonNull(
+            jdbc.getDataSource(),
+            "JdbcTemplate DataSource is null (instance connection not initialized?)");
+    Connection conn = null;
+    try {
+      conn = dataSource.getConnection();
+      conn.setAutoCommit(false);
+      CopyManager copyManager = conn.unwrap(PGConnection.class).getCopyAPI();
+
+      try (Statement stmt = conn.createStatement()) {
+        stmt.execute("SET search_path TO \"" + schema + "\"");
+      }
+
+      try (Statement stmt = conn.createStatement()) {
+        for (int i = snap.insertOrder().size() - 1; i >= 0; i--) {
+          String table = snap.insertOrder().get(i);
+
+          PgIdentifierValidator.validate(table, "table");
+          String qualifiedName = schema + "." + table;
+          stmt.execute("TRUNCATE TABLE " + qualifiedName + " CASCADE");
+        }
+      }
+
+      PgSnapshotDataLoader.copyInAllTables(conn, copyManager, schema, snap);
+
+      applySequenceStates(conn, schema, snap);
+
+      conn.commit();
+    } catch (SQLException | IOException e) {
+      if (conn != null) {
+        try {
+          conn.rollback();
+        } catch (SQLException rollbackEx) {
+          log.warn(
+              "[pg-driver] restore rollback failed, slotId={}, schema={}, ref={}",
+              req.slotId(),
+              schema,
+              snapshotRef,
+              rollbackEx);
+        }
+      }
+      log.error(
+          "[pg-driver] restore failed, slotId={}, schema={}, ref={}",
+          req.slotId(),
+          schema,
+          snapshotRef,
+          e);
+      throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
+    } finally {
+      if (conn != null) {
+        try {
+          conn.close();
+        } catch (SQLException closeEx) {
+          log.warn(
+              "[pg-driver] restore connection close failed, slotId={}, schema={}, ref={}",
+              req.slotId(),
+              schema,
+              snapshotRef,
+              closeEx);
+        }
+      }
+    }
+
+    log.info("[pg-driver] restore slotId={}, schema={}, ref={}", req.slotId(), schema, snapshotRef);
+  }
+
+  @SuppressFBWarnings(
+      value = "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      justification =
+          "DDL text is pg_dump server-generated output, rewritten by PgSchemaDdlRewriter (schema names validated by PgIdentifierValidator); restore requires manual transaction boundary")
+  void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
+    String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    PgSnapshot snap = loadSnapshot(snapshotRef);
+
+    if (snap.schemaDdl() == null || snap.schemaDdl().isBlank()) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "snapshot payload is pre-pg_dump format (no schema DDL in payload), template distribution"
+              + " requires re-snapshot: ref="
+              + snapshotRef);
+    }
+    String rewrittenDdl = PgSchemaDdlRewriter.rewrite(snap.schemaDdl(), snap.schema(), schema);
+
+    JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
+    DataSource dataSource =
+        Objects.requireNonNull(
+            jdbc.getDataSource(),
+            "JdbcTemplate DataSource is null (instance connection not initialized?)");
+    Connection conn = null;
+    try {
+      conn = dataSource.getConnection();
+      conn.setAutoCommit(false);
+      CopyManager copyManager = conn.unwrap(PGConnection.class).getCopyAPI();
+
+      try (Statement stmt = conn.createStatement()) {
+        stmt.execute("SET search_path TO \"" + schema + "\", public");
+      }
+
+      try (Statement ddlStmt = conn.createStatement()) {
+        ddlStmt.execute(rewrittenDdl);
+      }
+
+      PgSnapshotDataLoader.copyInAllTables(conn, copyManager, schema, snap);
+
+      applySequenceStates(conn, schema, snap);
+
+      conn.commit();
+    } catch (SQLException | IOException e) {
+      if (conn != null) {
+        try {
+          conn.rollback();
+        } catch (SQLException rollbackEx) {
+          log.warn(
+              "[pg-driver] cross restore rollback failed, slotId={}, schema={}, ref={}",
+              req.slotId(),
+              schema,
+              snapshotRef,
+              rollbackEx);
+        }
+      }
+      log.error(
+          "[pg-driver] cross restore failed, slotId={}, schema={}, sourceSchema={}, ref={}",
+          req.slotId(),
+          schema,
+          snap.schema(),
+          snapshotRef,
+          e);
+      throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
+    } finally {
+      if (conn != null) {
+        try {
+          conn.close();
+        } catch (SQLException closeEx) {
+          log.warn(
+              "[pg-driver] cross restore connection close failed, slotId={}, schema={}, ref={}",
+              req.slotId(),
+              schema,
+              snapshotRef,
+              closeEx);
+        }
+      }
+    }
+
+    log.info(
+        "[pg-driver] cross restore ok: slotId={}, sourceSchema={}, targetSchema={}, ref={},"
+            + " ddlBytes={}",
+        req.slotId(),
+        snap.schema(),
+        schema,
+        snapshotRef,
+        snap.schemaDdl().length());
+  }
+}

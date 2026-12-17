@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Yiting Qiang
+    SPDX-License-Identifier: BUSL-1.1
+
+-->
+<FindBugsFilter>
+    <Match>
+
+        <Class name="~.*Test.*"/>
+    </Match>
+    <Match>
+
+        <Class name="~.*\.gen\..*"/>
+    </Match>
+    <Match>
+
+        <Class name="~.*_*.class"/>
+    </Match>
+    <Match>
+
+        <Package name="~com\.hatchet\..*"/>
+    </Match>
+
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <Match>
+        <Bug pattern="MS_EXPOSE_REP"/>
+    </Match>
+    <Match>
+        <Bug pattern="ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
+    </Match>
+    <Match>
+        <Bug pattern="UUF_UNUSED_FIELD"/>
+    </Match>
+    <Match>
+        <Bug pattern="UPM_UNCALLED_PRIVATE_METHOD"/>
+    </Match>
+    <Match>
+        <Bug pattern="UWF_UNWRITTEN_FIELD"/>
+    </Match>
+    <Match>
+        <Bug pattern="URF_UNREAD_FIELD"/>
+    </Match>
+    <Match>
+        <Bug pattern="NM_CLASS_NOT_EXCEPTION"/>
+    </Match>
+    <Match>
+        <Bug pattern="DLS_DEAD_LOCAL_STORE,DLS_DEAD_INCREMENT_OF_PARAMETER"/>
+    </Match>
+    <Match>
+
+        <Bug pattern="THROWS_METHOD_THROWS_RUNTIMEEXCEPTION"/>
+    </Match>
+    <Match>
+
+        <Bug pattern="REC_CATCH_EXCEPTION"/>
+        <Class name="~com\.wxcount\.kailash\.engine\.slot\.scheduler\.SlotTimeoutSweeper"/>
+    </Match>
+    <Match>
+
+        <Bug pattern="SIC_INNER_SHOULD_BE_STATIC_ANON"/>
+        <Package name="~com\.wxcount\.kailash\.client\..*"/>
+    </Match>
+    <Match>
+
+        <Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
+        <Class name="~com\.wxcount\.kailash\.plugin\.pg\.driver\.PostgresSlotDriver"/>
+    </Match>
+</FindBugsFilter>

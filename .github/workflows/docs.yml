@@ -1,0 +1,59 @@
+name: docs
+
+on:
+  push:
+    branches: [master]
+    paths: ["mkdocs.yml", "docs.py", "docs-site/**", "docs-hooks/**", ".github/workflows/docs.yml"]
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Minor line to publish (e.g. 0.2); empty = deploy dev only"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get install -y libcairo2
+      - run: git config user.name "github-actions[bot]"
+      - run: git config user.email "github-actions[bot]@users.noreply.github.com"
+      - run: pip install -r docs-site/requirements.txt
+      - name: Deploy dev
+        run: |
+          mike deploy --push dev
+          # Initialize the site root without replacing an existing release default.
+          if ! git cat-file -e gh-pages:index.html 2>/dev/null; then
+            mike set-default --push dev
+          fi
+
+      - name: Sync root 404 redirect
+        run: python3 docs.py deploy-404 dev
+      - name: Publish release line
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_version != '' }}
+        env:
+          VER: ${{ inputs.release_version }}
+        run: |
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "release_version must look like X.Y (e.g. 0.2)"; exit 1; }
+          mike deploy --push --update-aliases "$VER" latest
+          mike set-default --push latest
+          python3 docs.py deploy-404 latest
+      - name: Request Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+        run: gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"

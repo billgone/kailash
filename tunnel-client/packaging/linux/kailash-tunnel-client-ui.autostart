@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Kailash Tunnel Client UI
+Exec=/usr/lib/kailash-tunnel-client/kailash-tunnel-client-ui
+Terminal=false
+X-GNOME-Autostart-enabled=true

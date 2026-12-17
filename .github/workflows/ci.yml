@@ -1,0 +1,206 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+name: CI
+
+env:
+  POSTGRES_IMAGE: postgres:18.4
+  MYSQL_IMAGE: mysql:8.4
+  REDIS_IMAGE: redis:8.8.0
+  KAILASH_META_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+jobs:
+  maven:
+    name: Maven build (all modules, web UI, java client)
+
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate tools pin
+        env:
+          MAVEN_TOOLS_SHA: ${{ vars.MAVEN_TOOLS_SHA }}
+        run: |
+          set -euo pipefail
+          [[ "$MAVEN_TOOLS_SHA" =~ ^[0-9a-f]{40}$ ]]
+      - name: Checkout pinned tools
+        uses: actions/checkout@v4
+        with:
+          repository: qiangyt/maven
+          ref: ${{ vars.MAVEN_TOOLS_SHA }}
+          path: tools-repo
+      - name: Write public-only Maven settings
+        run: |
+          set -euo pipefail
+          PYTHONPATH=tools-repo python3 -m tools.maven_publish write-public-settings \
+            --output "$RUNNER_TEMP/public-settings.xml"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: liberica
+          java-version: '25'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+
+      - name: Install pg_dump runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libldap2 libgssapi-krb5-2 libsasl2-2
+      - name: Build (includes license header check; excludes the go/rust clients — dedicated jobs below)
+        run: mvn -B -s "$RUNNER_TEMP/public-settings.xml" -pl '!clients/kailash-client-go,!clients/kailash-client-rust' install
+      - name: License header check (explicit)
+        run: mvn -B -s "$RUNNER_TEMP/public-settings.xml" license:check
+
+  client-python:
+    name: Python client (fresh install + import)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install in a fresh virtual environment
+        run: |
+          python -m venv /tmp/kailash-client-venv
+          /tmp/kailash-client-venv/bin/pip install ./clients/kailash-client-python
+      - name: Import smoke test
+        run: |
+          /tmp/kailash-client-venv/bin/python -c "import kailash_client; from kailash_client import KailashClient; from kailash_client.generated.models import DemoSlotSpec; print('ok')"
+
+  client-typescript:
+    name: TypeScript client (tsc build + vitest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enable pnpm (corepack)
+        run: corepack enable
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm --filter kailash-client-ts build
+      - name: Test
+        run: pnpm --filter kailash-client-ts test
+
+  client-javascript:
+    name: JavaScript client (ESM entry syntax)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check entry points
+        run: |
+          node --input-type=module --check < clients/kailash-client-javascript/src/index.js
+          node --input-type=module --check < clients/kailash-client-javascript/src/wrapper.js
+
+  client-go:
+    name: Go client (build + vet + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Build, vet and test
+        working-directory: clients/kailash-client-go
+        run: |
+          go build ./...
+          go vet ./...
+          go test ./...
+
+  client-rust:
+    name: Rust client (clippy + test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Lint and test
+        working-directory: clients/kailash-client-rust
+        run: |
+          cargo clippy -- -D warnings
+          cargo test
+
+  tunnel-client:
+    name: Tunnel client (icons + gofmt + vet + test + six-target cross-compile)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read pinned Go version
+        id: pins
+        run: echo "go=$(sed -n 's/^GO_VERSION=//p' tunnel-client/pins.env)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ steps.pins.outputs.go }}
+          cache-dependency-path: tunnel-client/go-src/go.sum
+
+      - name: Generate tray and app icons
+        run: python3 tunnel-client/packaging/icons/gen-icons.py
+      - name: gofmt check
+        working-directory: tunnel-client/go-src
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "unformatted files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet and test
+        working-directory: tunnel-client/go-src
+        env:
+          GOTOOLCHAIN: go${{ steps.pins.outputs.go }}
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Cross-compile six targets
+        working-directory: tunnel-client/go-src
+        env:
+          GOTOOLCHAIN: go${{ steps.pins.outputs.go }}
+        run: |
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            echo "::group::${target}"
+            env GOOS="$goos" GOARCH="$goarch" go build -o /dev/null ./cmd/kailash-tunnel-client
+            env GOOS="$goos" GOARCH="$goarch" go vet ./...
+            if [ "$goos" != linux ]; then
+              env GOOS="$goos" GOARCH="$goarch" go test -c -o /dev/null ./...
+            fi
+            echo "::endgroup::"
+          done
+
+  tunnel-client-python-tests:
+    name: Tunnel client Python tests (build script + msi_reader)
+
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pytest in a temporary virtual environment
+        run: |
+          python -m venv /tmp/tunnel-client-tests-venv
+          /tmp/tunnel-client-tests-venv/bin/python -m pip install pytest
+      - name: Run tunnel-client Python tests
+        run: |
+          /tmp/tunnel-client-tests-venv/bin/python3 -m pytest tunnel-client/tests/ -q

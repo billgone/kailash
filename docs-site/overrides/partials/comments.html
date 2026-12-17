@@ -1,0 +1,21 @@
+{# giscus comment section — when any of the four values is an empty placeholder (repo not public yet), the script is not embedded and the build output stays clean; backfill the real values before going public #}
+{% set g = config.extra.giscus %}
+{% if g.repo and g.repo_id and g.category and g.category_id %}
+{% set glang = "zh-CN" if config.theme.language in ["zh", "zh-Hans", "zh-Hant", "zh-TW"] else "en" %}
+<h2 id="__comments">{{ lang.t("comments") }}</h2>
+<script src="https://giscus.app/client.js"
+        data-repo="{{ g.repo }}"
+        data-repo-id="{{ g.repo_id }}"
+        data-category="{{ g.category }}"
+        data-category-id="{{ g.category_id }}"
+        data-mapping="pathname"
+        data-strict="0"
+        data-reactions-enabled="1"
+        data-emit-metadata="0"
+        data-input-position="bottom"
+        data-theme="preferred_color_scheme"
+        data-lang="{{ glang }}"
+        crossorigin="anonymous"
+        async>
+</script>
+{% endif %}

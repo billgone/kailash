@@ -1,0 +1,200 @@
+{
+  "stack_type": "standard",
+  "compose_profiles": [],
+  "init_service": "kailash-init",
+  "has_agent": true,
+  "has_embedded_agent": false,
+  "has_relay": true,
+  "has_tunnel": true,
+  "has_chrome": true,
+  "has_ops_bootstrap": true,
+  "default_smoke_category": "redis-pinned",
+  "tool_image_key": "KAILASH_INIT_IMAGE",
+  "expected_instances": {
+    "postgresql": 1,
+    "elasticsearch": 1,
+    "redis-pinned": 1,
+    "minio": 1,
+    "mysql": 1,
+    "rabbitmq": 1,
+    "chrome": 1
+  },
+  "required_local_keys": [
+    "KAILASH_PUBLIC_HOST",
+    "KAILASH_ROOT_PASSWORD",
+    "KAILASH_META_ENCRYPTION_KEY",
+    "KAILASH_CDP_RELAY_AGENT_PASSWORD",
+    "KAILASH_PUBLIC_AGENT_PASSWORD",
+    "PG_ADMIN_PASSWORD",
+    "ES_ADMIN_PASSWORD",
+    "REDIS_ADMIN_PASSWORD",
+    "MINIO_ROOT_PASSWORD",
+    "MYSQL_ROOT_PASSWORD",
+    "RABBITMQ_DEFAULT_PASSWORD",
+    "PG_OPS_PASSWORD",
+    "ES_OPS_PASSWORD",
+    "REDIS_OPS_PASSWORD",
+    "MINIO_OPS_PASSWORD",
+    "MYSQL_OPS_PASSWORD",
+    "CAMELLIA_ADMIN_API_KEY",
+    "CAMELLIA_HELPER_PASSWORD",
+    "KAILASH_TUNNEL_UID",
+    "KAILASH_TUNNEL_GID"
+  ],
+  "port_keys": [
+    "KAILASH_API_PORT",
+    "KAILASH_CDP_RELAY_PORT",
+    "KAILASH_AGENT_RELAY_PORT",
+    "KAILASH_TUNNEL_PORT",
+    "PG_PORT",
+    "ES_PORT",
+    "REDIS_PINNED_PROXY_PORT",
+    "MINIO_API_PORT",
+    "MINIO_CONSOLE_PORT",
+    "MYSQL_8_PORT",
+    "RABBITMQ_AMQP_PORT",
+    "RABBITMQ_MANAGEMENT_PORT"
+  ],
+  "data_dirs": [
+    "data/kailash",
+    "data/pg",
+    "data/es",
+    "data/redis-b",
+    "data/camellia-pinned",
+    "data/minio",
+    "data/mysql-8",
+    "data/mysql-meta",
+    "data/rabbitmq-1",
+    "data/agent-snapshots"
+  ],
+  "log_dirs": [
+    "logs/kailash",
+    "logs/scripts"
+  ],
+  "state_paths": [
+    "data/kailash",
+    ".env.local",
+    "configs/users.json",
+    "logs/kailash",
+    "logs/scripts"
+  ],
+  "infra_services": [
+    "pg-1",
+    "es-1",
+    "redis-b",
+    "proxy-a",
+    "minio-1",
+    "mysql-8",
+    "mysql-meta",
+    "rabbitmq-1",
+    "chrome-1",
+    "kailash-tunnel",
+    "kailash-agent"
+  ],
+  "ownership_fixes": [
+    {
+      "path": "data/es",
+      "uid": 1000,
+      "gid": 0,
+      "image_key": "ELASTICSEARCH_IMAGE"
+    },
+    {
+      "path": "data/kailash",
+      "uid": 1000,
+      "gid": 1000,
+      "image_key": "KAILASH_APP_IMAGE"
+    },
+    {
+      "path": "data/camellia-pinned",
+      "uid": 1000,
+      "gid": 1000,
+      "image_key": "KAILASH_CAMELLIA_IMAGE"
+    },
+    {
+      "path": "data/agent-snapshots",
+      "uid": 1000,
+      "gid": 1000,
+      "image_key": "KAILASH_AGENT_IMAGE"
+    }
+  ],
+  "image_pins": [
+    {
+      "key": "app",
+      "env_key": "KAILASH_APP_IMAGE",
+      "label": "kailash-app（slot 控制面）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "init",
+      "env_key": "KAILASH_INIT_IMAGE",
+      "label": "kailash-init（一次性建号/ops 建号/就绪校验）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "agent",
+      "env_key": "KAILASH_AGENT_IMAGE",
+      "label": "kailash-agent（公共数据面 agent）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "cdp-relay",
+      "env_key": "KAILASH_CDP_RELAY_IMAGE",
+      "label": "kailash-cdp-relay（独立 CDP 数据面）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "chrome",
+      "env_key": "KAILASH_CHROME_IMAGE",
+      "label": "kailash-chrome（chrome slot）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "chisel",
+      "env_key": "KAILASH_CHISEL_IMAGE",
+      "label": "kailash-chisel（隧道 server）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "camellia",
+      "env_key": "KAILASH_CAMELLIA_IMAGE",
+      "label": "kailash-camellia（redis-pinned 数据面 proxy）",
+      "lockstep_group": "kailash"
+    },
+    {
+      "key": "postgres",
+      "env_key": "POSTGRES_IMAGE",
+      "label": "postgres（pg-1）",
+      "major_prefix": "18"
+    },
+    {
+      "key": "elasticsearch",
+      "env_key": "ELASTICSEARCH_IMAGE",
+      "label": "elasticsearch",
+      "major_prefix": "9"
+    },
+    {
+      "key": "redis",
+      "env_key": "REDIS_IMAGE",
+      "label": "redis（redis-b 后端）",
+      "major_prefix": "8"
+    },
+    {
+      "key": "minio",
+      "env_key": "MINIO_IMAGE",
+      "label": "minio",
+      "require_sub": "RELEASE."
+    },
+    {
+      "key": "mysql-8",
+      "env_key": "MYSQL_IMAGE",
+      "label": "mysql 8.x 流（mysql-meta/mysql-8 共用）",
+      "major_prefix": "8"
+    },
+    {
+      "key": "rabbitmq",
+      "env_key": "RABBITMQ_IMAGE",
+      "label": "rabbitmq（-management tag）",
+      "require_sub": "-management"
+    }
+  ]
+}

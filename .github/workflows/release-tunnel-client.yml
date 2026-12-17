@@ -1,0 +1,194 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+name: Release tunnel client
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag, for example v0.10.4"
+        required: true
+        type: string
+      dry_run:
+        description: "Build and verify only; do not upload"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kailash-tunnel-client-release
+  cancel-in-progress: false
+
+jobs:
+  release-tunnel-client:
+    name: Native packages (Linux/macOS/Windows)
+
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Validate dispatch ref
+        run: test "$GITHUB_REF" = "refs/heads/master"
+
+      - name: Validate tag and derive commit SHA
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          repo_url="https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}^{}" | awk '{print $1; exit}')"
+          if [ -z "$RELEASE_SHA" ]; then
+            RELEASE_SHA="$(git ls-remote "$repo_url" "refs/tags/${RELEASE_TAG}" | awk '{print $1; exit}')"
+          fi
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "RELEASE_SHA=$RELEASE_SHA" >> "$GITHUB_ENV"
+
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+
+          ref: ${{ inputs.release_tag }}
+          fetch-depth: 0
+
+      - name: Verify checkout is the tagged commit and the version matches
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          test "$(sed -n 's/^-Drevision=//p' .mvn/maven.config)" = "${RELEASE_TAG#v}"
+
+      - name: Install package verification tools
+
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y p7zip-full
+
+      - name: Build all native packages
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+
+        run: |
+          set -euo pipefail
+          python3 tunnel-client/build-packages.py --version "${RELEASE_TAG#v}" --commit "${GITHUB_SHA}"
+
+      - name: Verify release file set and recompute checksums
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          cd tunnel-client/dist
+          shopt -s nullglob
+          artifacts=(kailash-tunnel-client*)
+          test "${#artifacts[@]}" -eq 10
+          test -f SHA256SUMS.txt
+          for name in \
+            "kailash-tunnel-client-${version}-linux-amd64.tar.gz" \
+            "kailash-tunnel-client-${version}-linux-arm64.tar.gz" \
+            "kailash-tunnel-client_${version}_amd64.deb" \
+            "kailash-tunnel-client_${version}_arm64.deb" \
+            "kailash-tunnel-client-ui_${version}_amd64.deb" \
+            "kailash-tunnel-client-ui_${version}_arm64.deb" \
+            "kailash-tunnel-client-${version}-macos-amd64.dmg" \
+            "kailash-tunnel-client-${version}-macos-arm64.dmg" \
+            "kailash-tunnel-client-${version}-win-amd64.msi" \
+            "kailash-tunnel-client-${version}-win-arm64.msi"
+          do
+            test -f "$name" || { echo "missing artifact: $name" >&2; exit 1; }
+          done
+          sha256sum --check SHA256SUMS.txt
+
+      - name: Verify tar.gz and DMG contents
+
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          cd tunnel-client/dist
+          for arch in amd64 arm64; do
+            members="$(tar -tzf "kailash-tunnel-client-${version}-linux-${arch}.tar.gz" | sort)"
+            expected="$(printf '%s\n' \
+              'kailash-tunnel-client/' \
+              'kailash-tunnel-client/README.md' \
+              'kailash-tunnel-client/README.zh.md' \
+              'kailash-tunnel-client/chisel' \
+              'kailash-tunnel-client/chisel-LICENSE.txt' \
+              'kailash-tunnel-client/kailash-tunnel-client' \
+              'kailash-tunnel-client/kailash-tunnel-client-ui' | sort)"
+            test "$members" = "$expected"
+            listing="$(7z l "kailash-tunnel-client-${version}-macos-${arch}.dmg")"
+            for member in \
+              "Kailash Tunnel Client.app/Contents/Info.plist" \
+              "Kailash Tunnel Client.app/Contents/MacOS/chisel" \
+              "Kailash Tunnel Client.app/Contents/MacOS/chisel-LICENSE.txt" \
+              "Kailash Tunnel Client.app/Contents/MacOS/kailash-tunnel-client" \
+              "Kailash Tunnel Client.app/Contents/MacOS/kailash-tunnel-client-ui"
+            do
+              grep -qF -- "$member" <<<"$listing" || {
+                echo "DMG 缺少成员：$member（kailash-tunnel-client-${version}-macos-${arch}.dmg）" >&2
+                exit 1
+              }
+            done
+          done
+
+      - name: Upload to the GitHub Release
+        if: ${{ inputs.dry_run == false }}
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          cd tunnel-client/dist
+          shopt -s nullglob
+          files=(kailash-tunnel-client* SHA256SUMS.txt)
+          test "${#files[@]}" -eq 11 || {
+            echo "expected 11 files (10 artifacts + SHA256SUMS.txt), got ${#files[@]}" >&2; exit 1;
+          }
+          echo "uploading ${#files[@]} files to release ${RELEASE_TAG}"
+          if gh release view "$RELEASE_TAG" --json name >/dev/null 2>&1; then
+            echo "release exists; adding assets only"
+          else
+            gh release create "$RELEASE_TAG" \
+              --verify-tag \
+              --title "kailash ${RELEASE_TAG}" \
+              --notes "Kailash tunnel client native packages for ${RELEASE_TAG}."
+          fi
+          gh release upload "$RELEASE_TAG" "${files[@]}"
+
+      - name: Verify uploaded assets by re-downloading
+        if: ${{ inputs.dry_run == false }}
+
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/release-assets"
+          mkdir -p "$dir"
+          gh release download "$RELEASE_TAG" \
+            --dir "$dir" \
+            --pattern 'kailash-tunnel-client-*' \
+            --pattern 'kailash-tunnel-client_*' \
+            --pattern 'SHA256SUMS.txt'
+          cd "$dir"
+          shopt -s nullglob
+          assets=(kailash-tunnel-client*)
+          test "${#assets[@]}" -eq 10 || {
+            echo "expected 10 downloaded artifacts, got ${#assets[@]}" >&2; exit 1;
+          }
+          test -f SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt

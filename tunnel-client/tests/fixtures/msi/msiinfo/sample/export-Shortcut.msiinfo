@@ -1,0 +1,5 @@
+Shortcut	Directory_	Name	Component_	Target	Arguments	Description	Hotkey	Icon_	IconIndex	ShowCmd	WkDir
+s72	s72	l128	s72	S255	S255	S255	I2	S72	I2	I2	S255
+Shortcut	Shortcut
+sc00_c_kailash_tunnel_client_ui.exe_5102c3d6	ProgramMenuFolder	KAILAS~1|Kailash Tunnel Client	c_kailash_tunnel_client_ui.exe_5102c3d6	MainFeature		Configure and monitor the Kailash reverse tunnel		ico_kailash_tunnel_client_ui.exe_.exe_3a599803.exe	0	1	INSTALLFOLDER
+sc01_c_kailash_tunnel_client_ui.exe_5102c3d6	DesktopFolder	KAILAS~1|Kailash Tunnel Client	c_kailash_tunnel_client_ui.exe_5102c3d6	MainFeature		Configure and monitor the Kailash reverse tunnel		ico_kailash_tunnel_client_ui.exe_.exe_3a599803.exe	0	1	INSTALLFOLDER

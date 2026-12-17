@@ -1,0 +1,114 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+kailash:
+  meta:
+    store: ${KAILASH_META_STORE:sqlite}
+  auth:
+
+    root-password: ${KAILASH_ROOT_PASSWORD:}
+
+    basic-enabled: ${KAILASH_AUTH_BASIC_ENABLED:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+
+  tracing:
+    sampling:
+      probability: 1.0
+
+spring:
+  application:
+    name: kailash
+  threads:
+    virtual:
+      enabled: true
+
+  profiles:
+    active: ${kailash.meta.store:sqlite}
+
+  datasource:
+    url: jdbc:sqlite:${KAILASH_META_DB_PATH:/data/kailash.db}
+    driver-class-name: org.sqlite.JDBC
+  flyway:
+    locations: classpath:db/migration/sqlite
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.community.dialect.SQLiteDialect
+
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.elasticsearch.autoconfigure.ElasticsearchRestClientAutoConfiguration
+      - org.springframework.boot.elasticsearch.autoconfigure.ElasticsearchClientAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration
+
+wxcount:
+  tenant:
+    routing:
+      enabled: false
+  event:
+    broadcast:
+      enabled: false
+    hub:
+      enabled: false
+  i18n:
+
+    additional-basenames: i18n/kailash-messages
+
+spring.ai:
+  openai:
+    base-url: http://localhost:4000
+    api-key: kailash-placeholder-key
+
+logging:
+  level:
+    org.hibernate.orm.core: info
+server:
+  port: 18080
+  tomcat:
+
+    max-swallow-size: 64MB
+---
+
+spring:
+  config:
+    activate:
+      on-profile: sqlite
+  datasource:
+    hikari:
+      maximum-pool-size: 1
+      data-source-properties:
+        journal_mode: WAL
+        busy_timeout: "5000"
+
+        transaction_mode: IMMEDIATE
+---
+
+spring:
+  config:
+    activate:
+      on-profile: mysql
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+
+      transaction-isolation: TRANSACTION_READ_COMMITTED
+  flyway:
+    locations: classpath:db/migration/mysql
+  jpa:
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect

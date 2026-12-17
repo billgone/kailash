@@ -1,0 +1,32 @@
+[package]
+name = "kailash-client"
+version = "0.10.5"
+description = "Kailash test-resource service Rust client (generated apis + models, wrapper facade)"
+license = "MIT"
+repository = "https://github.com/qiangyt/kailash"
+homepage = "https://github.com/qiangyt/kailash"
+readme = "README.md"
+keywords = ["kailash", "client", "testing", "test-resources", "rest-client"]
+categories = ["api-bindings", "development-tools::testing"]
+edition = "2021"
+
+[dependencies]
+base64 = "0.22"
+serde = { version = "^1.0", features = ["derive"] }
+serde_with = { version = "^3.8", default-features = false, features = ["base64", "std", "macros"] }
+serde_json = "^1.0"
+serde_repr = "^0.1"
+url = "^2.5"
+chrono = { version = "^0.4", features = ["serde"] }
+reqwest = { version = "^0.13", default-features = false, features = ["json", "multipart", "query", "form", "stream"] }
+futures-util = { version = "0.3", default-features = false }
+bytes = "1"
+
+[features]
+default = ["rustls"]
+native-tls = ["reqwest/native-tls"]
+rustls = ["reqwest/rustls"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"

@@ -1,0 +1,31 @@
+Action	Condition	Sequence
+s72	L255	I2
+InstallExecuteSequence	Action
+CostInitialize		800
+FileCost		900
+CostFinalize		1000
+InstallValidate		1400
+InstallInitialize		1500
+InstallFiles		4000
+InstallFinalize		6600
+PublishFeatures		6300
+PublishProduct		6400
+NfpmRestoreInstallFolder	NOT INSTALLFOLDER AND NFPM_SAVED_INSTALLFOLDER	799
+NfpmPreInstall	NOT Installed	3999
+NfpmPostInstall	NOT Installed	4001
+NfpmPreRemove	REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE	3499
+ValidateProductID		700
+ProcessComponents		1600
+UnpublishFeatures		1800
+RemoveRegistryValues		2600
+RemoveShortcuts		3200
+RemoveFiles		3500
+CreateShortcuts		4500
+WriteRegistryValues		5000
+RegisterUser		6000
+RegisterProduct		6100
+LaunchConditions		100
+FindRelatedProducts		25
+AppSearch		400
+MigrateFeatureStates		1200
+RemoveExistingProducts		1525

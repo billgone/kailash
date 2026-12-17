@@ -1,0 +1,47 @@
+Dialog_	Control	Type	X	Y	Width	Height	Attributes	Property	Text	Control_Next	Help
+s72	s50	s20	i2	i2	i2	i2	I4	S72	L0	S50	L50
+Control	Dialog_	Control
+ExitDialog	Title	Text	15	15	340	20	1		{\DlgFontBold}Completed the [ProductName] Setup		
+ExitDialog	Description	Text	15	50	340	40	1		Click the Finish button to exit the Setup.		
+ExitDialog	Finish	PushButton	236	243	56	17	3		&Finish		
+UserExit	Title	Text	15	15	340	20	1		{\DlgFontBold}[ProductName] Setup was interrupted		
+UserExit	Description	Text	15	50	340	40	1		[ProductName] setup was interrupted. No changes were made.		
+UserExit	Finish	PushButton	236	243	56	17	3		&Finish		
+FatalError	Title	Text	15	15	340	20	1		{\DlgFontBold}[ProductName] Setup ended prematurely		
+FatalError	Description	Text	15	50	340	40	1		[ProductName] setup ended prematurely because of an error.		
+FatalError	Finish	PushButton	236	243	56	17	3		&Finish		
+WelcomeDlg	Title	Text	15	15	340	20	1		{\DlgFontBold}Welcome to the [ProductName] Setup		
+WelcomeDlg	License	Text	15	45	340	150	5		License text copyright (c) 2020 MariaDB Corporation Ab, All Rights Reserved.
+"Business Source License" is a trademark of MariaDB Corporation Ab.
+Parameters
+
+Licensor: Yiting Qiang
+Licensed Work: kailash Version 0.3.0 or later. The Licensed Work is (c) 2026 Yiting Qiang.
+Change Date: Four years from the date the Licensed Work is published.
+Change License: MPL 2.0
+
+The complete text of this license (Business Source License 1.1) is provided in the LICENSE file installed with this program.
+		
+WelcomeDlg	Accept	CheckBox	15	205	340	18	3	AgreeToLicense	I &accept the terms in the license agreement		
+WelcomeDlg	Install	PushButton	236	243	56	17	3		&Install		
+WelcomeDlg	Cancel	PushButton	304	243	56	17	3		Cancel		
+ProgressDlg	Title	Text	20	15	330	20	1		{\DlgFontBold}Installing [ProductName]		
+ProgressDlg	Cancel	PushButton	304	243	56	17	3		Cancel		
+ProgressDlg	StatusText	Text	35	100	320	20	1				
+ProgressDlg	ProgressBar	ProgressBar	35	125	300	12	1				
+CancelDlg	Question	Text	15	15	240	35	1		Are you sure you want to cancel setup?		
+CancelDlg	Yes	PushButton	134	70	56	17	3		Yes		
+CancelDlg	No	PushButton	198	70	56	17	3		No		
+ErrorDlg	ErrorText	Text	15	15	300	100	1				
+ErrorDlg	A	PushButton	132	130	56	17	3		Abort		
+ErrorDlg	C	PushButton	132	130	56	17	3		Cancel		
+ErrorDlg	I	PushButton	132	130	56	17	3		Ignore		
+ErrorDlg	N	PushButton	132	130	56	17	3		No		
+ErrorDlg	O	PushButton	132	130	56	17	3		OK		
+ErrorDlg	R	PushButton	132	130	56	17	3		Retry		
+ErrorDlg	Y	PushButton	132	130	56	17	3		Yes		
+FilesInUse	Title	Text	15	15	340	30	1		Close these applications before continuing setup.		
+FilesInUse	Ignore	PushButton	224	243	64	17	3		Ignore		
+FilesInUse	Retry	PushButton	296	243	64	17	3		Retry		
+FilesInUse	Applications	ListBox	15	55	340	150	7	FileInUseProcess			
+FilesInUse	Exit	PushButton	152	243	64	17	3		Cancel		

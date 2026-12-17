@@ -1,0 +1,14 @@
+[Unit]
+Description=Kailash Tunnel Client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/kailash-tunnel-client run
+Restart=always
+RestartSec=5
+StandardOutput=append:%h/.local/state/kailash-tunnel-client/client.log
+StandardError=inherit
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,32 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+spring:
+  application:
+    name: kailash-camellia
+
+server:
+
+  port: 16379
+
+camellia-redis-proxy:
+  config:
+
+    route.conf.provider: "com.netease.nim.camellia.redis.proxy.admin.AdminRouteConfProvider"
+
+    port: "16379"
+
+    http.port: "-1"
+    console.port: "-16379"
+
+    admin.port: "18081"
+
+    admin.route.store.dir: "/data/kailash-camellia/routes"
+
+    proxy.plugin.list: "com.wxcount.kailash.camellia.KailashProxySecurityPlugin,commandDisablePlugin,converterPlugin"
+
+    disabled.commands: "RANDOMKEY,FCALL,FCALL_RO,TFCALL,TFCALLASYNC,FUNCTION,TFUNCTION"
+
+    converter.key.className: "com.netease.nim.camellia.redis.proxy.plugin.converter.ChannelOnlyKeyConverter"

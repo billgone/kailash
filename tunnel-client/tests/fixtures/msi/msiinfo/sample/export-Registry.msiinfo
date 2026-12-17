@@ -1,0 +1,4 @@
+Registry	Root	Key	Name	Value	Component_
+s72	i2	s255	S255	S255	s72
+Registry	Registry	Root
+reg00_NfpmInstallLocation	1	Software\nFPM\MSI\{E3B64705-A5C1-4659-B592-EA820AE2D86B}\x64	InstallFolder	[INSTALLFOLDER]	NfpmInstallLocation

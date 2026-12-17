@@ -1,0 +1,403 @@
+#
+# Copyright (c) 2026 Yiting Qiang
+# SPDX-License-Identifier: BUSL-1.1
+#
+
+name: kailash-standard
+
+x-default-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 100m
+    max-file: "10"
+
+x-defaults: &defaults
+
+  restart: unless-stopped
+  logging: *default-logging
+
+networks:
+  default: {}
+
+  chrome-tunnel:
+    internal: true
+
+  tunnel-control:
+
+services:
+  kailash:
+    <<: *defaults
+    image: ${KAILASH_APP_IMAGE}
+    depends_on:
+
+      mysql-meta: { condition: service_healthy }
+    environment:
+      KAILASH_ROOT_PASSWORD: ${KAILASH_ROOT_PASSWORD}
+
+      KAILASH_META_ENCRYPTION_KEY: ${KAILASH_META_ENCRYPTION_KEY:?missing KAILASH_META_ENCRYPTION_KEY（python3 init.py 生成）}
+
+      KAILASH_META_STORE: mysql
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql-meta:3306/kailash_meta?createDatabaseIfNotExist=true"
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      WXCOUNT_FRAMEWORK_LLM_ENABLED: "false"
+      KAILASH_PLUGIN_POSTGRESQL_ENABLED: "true"
+      KAILASH_PLUGIN_ELASTICSEARCH_ENABLED: "true"
+
+      KAILASH_PLUGIN_REDIS_PINNED_ENABLED: "true"
+      KAILASH_PLUGIN_MINIO_ENABLED: "true"
+      KAILASH_PLUGIN_MYSQL_ENABLED: "true"
+      KAILASH_PLUGIN_RABBITMQ_ENABLED: "true"
+      KAILASH_PLUGIN_CHROME_ENABLED: "true"
+
+      KAILASH_PLUGIN_PG_EXTENSIONS: "ltree,pg_trgm,hstore,pgcrypto,btree_gin"
+      LOGGING_FILE_NAME: /logs/kailash.log
+      KAILASH_SLOT_MAX_TIMEOUT: 12h
+
+      KAILASH_SLOT_SCAN_INTERVAL: 60s
+
+      KAILASH_AUDIT_RETENTION: 720h
+      KAILASH_AUDIT_RETENTION_SCAN_INTERVAL: 1h
+
+      KAILASH_PLUGIN_PG_MAX_CAPACITY: "100"
+      KAILASH_PLUGIN_ELASTICSEARCH_MAX_CAPACITY: "100"
+      KAILASH_PLUGIN_MINIO_MAX_CAPACITY: "500"
+      KAILASH_PLUGIN_MYSQL_MAX_CAPACITY: "100"
+      KAILASH_PLUGIN_RABBITMQ_MAX_CAPACITY: "100"
+      KAILASH_PLUGIN_CHROME_MAX_CAPACITY: "50"
+    volumes:
+      - ./data/kailash:/data
+      - ./logs/kailash:/logs
+    ports:
+      - "${KAILASH_API_PORT}:18080"
+    healthcheck:
+
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+
+  kailash-cdp-relay:
+    <<: *defaults
+    image: ${KAILASH_CDP_RELAY_IMAGE}
+    depends_on:
+      kailash: { condition: service_healthy }
+
+      kailash-init-accounts: { condition: service_completed_successfully }
+    environment:
+      KAILASH_CDP_RELAY_REMOTE_CONTROL_PLANE_URL: http://kailash:18080
+      KAILASH_CDP_RELAY_REMOTE_CONTROL_PLANE_USERNAME: ${KAILASH_CDP_RELAY_AGENT_USERNAME:-kailash-cdp-relay}
+      KAILASH_CDP_RELAY_REMOTE_CONTROL_PLANE_PASSWORD: ${KAILASH_CDP_RELAY_AGENT_PASSWORD:?missing KAILASH_CDP_RELAY_AGENT_PASSWORD}
+    ports:
+      - "${KAILASH_CDP_RELAY_PORT}:18081"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18081/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+
+  kailash-agent:
+    <<: *defaults
+    image: ${KAILASH_AGENT_IMAGE}
+    networks:
+      - default
+      - chrome-tunnel
+    depends_on:
+      kailash: { condition: service_healthy }
+
+      kailash-init-accounts: { condition: service_completed_successfully }
+    environment:
+
+      KAILASH_PUBLIC_AGENT_USERNAME: ${KAILASH_PUBLIC_AGENT_USERNAME:?missing KAILASH_PUBLIC_AGENT_USERNAME}
+      KAILASH_PUBLIC_AGENT_PASSWORD: ${KAILASH_PUBLIC_AGENT_PASSWORD:?missing KAILASH_PUBLIC_AGENT_PASSWORD}
+
+      AGENT_CONTROL_PLANE_URL: http://kailash:18080
+      KAILASH_AGENT_PUBLIC_BASE_URL: http://${KAILASH_PUBLIC_HOST}:${KAILASH_AGENT_RELAY_PORT:?missing KAILASH_AGENT_RELAY_PORT}
+
+      KAILASH_PUBLIC_HOST: ${KAILASH_PUBLIC_HOST:?missing KAILASH_PUBLIC_HOST}
+      PG_PORT: ${PG_PORT}
+      ES_PORT: ${ES_PORT}
+      MINIO_API_PORT: ${MINIO_API_PORT}
+      MYSQL_8_PORT: ${MYSQL_8_PORT}
+      RABBITMQ_AMQP_PORT: ${RABBITMQ_AMQP_PORT}
+      RABBITMQ_MANAGEMENT_PORT: ${RABBITMQ_MANAGEMENT_PORT}
+      REDIS_PINNED_PROXY_PORT: ${REDIS_PINNED_PROXY_PORT:?missing REDIS_PINNED_PROXY_PORT}
+
+      PG_1_OPS_PASSWORD: ${PG_OPS_PASSWORD:?missing PG_OPS_PASSWORD}
+      ES_1_OPS_PASSWORD: ${ES_OPS_PASSWORD:?missing ES_OPS_PASSWORD}
+      REDIS_B_OPS_PASSWORD: ${REDIS_OPS_PASSWORD:?missing REDIS_OPS_PASSWORD}
+      MINIO_1_OPS_PASSWORD: ${MINIO_OPS_PASSWORD:?missing MINIO_OPS_PASSWORD}
+      MYSQL_8_OPS_PASSWORD: ${MYSQL_OPS_PASSWORD:?missing MYSQL_OPS_PASSWORD}
+      RABBITMQ_1_ADMIN_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_1_ADMIN_PASSWORD: ${RABBITMQ_DEFAULT_PASSWORD}
+
+      CAMELLIA_ADMIN_API_KEY: ${CAMELLIA_ADMIN_API_KEY:?missing CAMELLIA_ADMIN_API_KEY}
+      CAMELLIA_HELPER_PASSWORD: ${CAMELLIA_HELPER_PASSWORD:?missing CAMELLIA_HELPER_PASSWORD}
+    volumes:
+
+      - ./runtime/agent-runtime.yml:/agent/agent-runtime.yml:ro
+
+      - ./data/agent-snapshots:/data/agent-snapshots
+
+    command: ["--spring.config.additional-location=file:/agent/agent-runtime.yml"]
+    ports:
+
+      - "${KAILASH_AGENT_RELAY_PORT:?missing KAILASH_AGENT_RELAY_PORT}:18081"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18081/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+
+  kailash-init-accounts:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    command: ["--accounts-only"]
+    depends_on:
+      kailash: { condition: service_healthy }
+    environment:
+      KAILASH_URL: http://kailash:18080
+      KAILASH_ROOT_PASSWORD: ${KAILASH_ROOT_PASSWORD}
+      KAILASH_CDP_RELAY_AGENT_USERNAME: ${KAILASH_CDP_RELAY_AGENT_USERNAME:-kailash-cdp-relay}
+      KAILASH_CDP_RELAY_AGENT_PASSWORD: ${KAILASH_CDP_RELAY_AGENT_PASSWORD:?missing KAILASH_CDP_RELAY_AGENT_PASSWORD}
+
+      KAILASH_PUBLIC_AGENT_USERNAME: ${KAILASH_PUBLIC_AGENT_USERNAME:?missing KAILASH_PUBLIC_AGENT_USERNAME}
+      KAILASH_PUBLIC_AGENT_PASSWORD: ${KAILASH_PUBLIC_AGENT_PASSWORD:?missing KAILASH_PUBLIC_AGENT_PASSWORD}
+
+  kailash-init:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    volumes:
+
+      - ./configs/ops-accounts:/ops-accounts:ro
+    depends_on:
+      pg-1: { condition: service_healthy }
+      es-1: { condition: service_healthy }
+      minio-1: { condition: service_healthy }
+      mysql-8: { condition: service_healthy }
+      rabbitmq-1: { condition: service_healthy }
+      chrome-1: { condition: service_started }
+
+      redis-b: { condition: service_healthy }
+      proxy-a: { condition: service_healthy }
+      kailash: { condition: service_healthy }
+
+      kailash-cdp-relay: { condition: service_started }
+    environment:
+      KAILASH_URL: http://kailash:18080
+      KAILASH_ROOT_PASSWORD: ${KAILASH_ROOT_PASSWORD}
+      KAILASH_CDP_RELAY_AGENT_USERNAME: ${KAILASH_CDP_RELAY_AGENT_USERNAME:-kailash-cdp-relay}
+      KAILASH_CDP_RELAY_AGENT_PASSWORD: ${KAILASH_CDP_RELAY_AGENT_PASSWORD:?missing KAILASH_CDP_RELAY_AGENT_PASSWORD}
+      KAILASH_CDP_RELAY_URL: http://kailash-cdp-relay:18081
+
+      KAILASH_PUBLIC_AGENT_USERNAME: ${KAILASH_PUBLIC_AGENT_USERNAME:?missing KAILASH_PUBLIC_AGENT_USERNAME}
+      KAILASH_PUBLIC_AGENT_PASSWORD: ${KAILASH_PUBLIC_AGENT_PASSWORD:?missing KAILASH_PUBLIC_AGENT_PASSWORD}
+
+      KAILASH_EXPECTED_INSTANCES: "postgresql=1 elasticsearch=1 redis-pinned=1 minio=1 mysql=1 rabbitmq=1 chrome=1"
+
+      OPS_PG_SUPERUSER_USER: ${PG_ADMIN_USER}
+      OPS_PG_SUPERUSER_PASSWORD: ${PG_ADMIN_PASSWORD}
+      OPS_ES_SUPERUSER_PASSWORD: ${ES_ADMIN_PASSWORD}
+      OPS_REDIS_SUPERUSER_PASSWORD: ${REDIS_ADMIN_PASSWORD:?missing REDIS_ADMIN_PASSWORD}
+      OPS_MINIO_SUPERUSER_USER: ${MINIO_ROOT_USER}
+      OPS_MINIO_SUPERUSER_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      OPS_MYSQL_SUPERUSER_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      PG_OPS_PASSWORD: ${PG_OPS_PASSWORD:?missing PG_OPS_PASSWORD}
+      ES_OPS_PASSWORD: ${ES_OPS_PASSWORD:?missing ES_OPS_PASSWORD}
+      REDIS_OPS_PASSWORD: ${REDIS_OPS_PASSWORD:?missing REDIS_OPS_PASSWORD}
+      MINIO_OPS_PASSWORD: ${MINIO_OPS_PASSWORD:?missing MINIO_OPS_PASSWORD}
+      MYSQL_OPS_PASSWORD: ${MYSQL_OPS_PASSWORD:?missing MYSQL_OPS_PASSWORD}
+
+      INSTANCES: "pg-1 es-1 redis-b minio-1 mysql-8 rabbitmq-1 chrome-1"
+      PG_1_CATEGORY: postgresql
+      PG_1_ENDPOINT: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+
+      PG_1_OPS_USERNAME: kailash_ops
+      ES_1_CATEGORY: elasticsearch
+      ES_1_OPS_USERNAME: kailash_ops
+      MINIO_1_CATEGORY: minio
+      MINIO_1_OPS_USERNAME: kailash_ops
+      MYSQL_8_CATEGORY: mysql
+      MYSQL_8_OPS_USERNAME: kailash_ops
+      RABBITMQ_1_CATEGORY: rabbitmq
+      CHROME_1_CATEGORY: chrome
+
+      REDIS_B_CATEGORY: redis-pinned
+      REDIS_B_OPS_USERNAME: kailash_ops
+
+  pg-1:
+    <<: *defaults
+    image: ${POSTGRES_IMAGE}
+    command: ["postgres", "-c", "max_connections=500"]
+    environment:
+      POSTGRES_USER: ${PG_ADMIN_USER}
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD}
+      POSTGRES_DB: kailash
+    volumes:
+      - ./data/pg:/var/lib/postgresql
+    ports:
+      - "${PG_PORT}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PG_ADMIN_USER} -d kailash"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  es-1:
+    <<: *defaults
+    image: ${ELASTICSEARCH_IMAGE}
+    environment:
+      discovery.type: single-node
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      ES_JAVA_OPTS: "-Xms2g -Xmx2g"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.transport.ssl.enabled: "false"
+      ELASTIC_PASSWORD: ${ES_ADMIN_PASSWORD}
+    volumes:
+      - ./data/es:/usr/share/elasticsearch/data
+    ports:
+      - "${ES_PORT}:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -u elastic:${ES_ADMIN_PASSWORD} http://localhost:9200/_cluster/health || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 60s
+
+  redis-b:
+    <<: *defaults
+    image: ${REDIS_IMAGE}
+    entrypoint: ["/usr/local/bin/kailash-redis-init.sh"]
+    command: ["redis-server", "--aclfile", "/data/kailash.acl"]
+    environment:
+      REDIS_ADMIN_PASSWORD: ${REDIS_ADMIN_PASSWORD:?missing REDIS_ADMIN_PASSWORD}
+    volumes:
+      - ./data/redis-b:/data
+      - ./configs/redis-init.sh:/usr/local/bin/kailash-redis-init.sh:ro
+    healthcheck:
+
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_ADMIN_PASSWORD\" ping | grep PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  proxy-a:
+    <<: *defaults
+    image: ${KAILASH_CAMELLIA_IMAGE:?missing KAILASH_CAMELLIA_IMAGE}
+    depends_on:
+      redis-b: { condition: service_healthy }
+    ports:
+      - "${REDIS_PINNED_PROXY_PORT:?missing REDIS_PINNED_PROXY_PORT}:16379"
+    expose:
+      - "18081"
+    volumes:
+      - ./data/camellia-pinned:/data/kailash-camellia/routes
+    environment:
+      CAMELLIA_REDIS_PROXY_CONFIG_ADMIN_PORT: "18081"
+      CAMELLIA_REDIS_PROXY_CONFIG_ADMIN_API_KEY: ${CAMELLIA_ADMIN_API_KEY:?missing CAMELLIA_ADMIN_API_KEY}
+      CAMELLIA_REDIS_PROXY_CONFIG_ADMIN_ROUTE_STORE_DIR: /data/kailash-camellia/routes
+    healthcheck:
+
+      test: ["CMD-SHELL", "curl -fsS -H \"X-Admin-API-Key: $$CAMELLIA_REDIS_PROXY_CONFIG_ADMIN_API_KEY\" http://127.0.0.1:18081/admin/routes || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  minio-1:
+    <<: *defaults
+    image: ${MINIO_IMAGE}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - ./data/minio:/data
+    ports:
+      - "${MINIO_API_PORT}:9000"
+      - "${MINIO_CONSOLE_PORT}:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 10s
+
+  mysql-meta:
+    <<: *defaults
+    image: ${MYSQL_IMAGE}
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - ./data/mysql-meta:/var/lib/mysql
+    healthcheck:
+
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" -e \"SELECT 1\" >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  mysql-8:
+    <<: *defaults
+    image: ${MYSQL_IMAGE}
+    command: ["--max-connections=300"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - ./data/mysql-8:/var/lib/mysql
+    ports:
+      - "${MYSQL_8_PORT}:3306"
+    healthcheck:
+
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" -e \"SELECT 1\" >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  rabbitmq-1:
+    <<: *defaults
+    image: ${RABBITMQ_IMAGE}
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASSWORD}
+    volumes:
+      - ./data/rabbitmq-1:/var/lib/rabbitmq
+    ports:
+      - "${RABBITMQ_AMQP_PORT}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT}:15672"
+    healthcheck:
+
+      test: ["CMD-SHELL", "rabbitmq-diagnostics -q ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  chrome-1:
+    <<: *defaults
+    image: ${KAILASH_CHROME_IMAGE}
+    shm_size: 1gb
+    networks:
+      - chrome-tunnel
+
+  kailash-tunnel:
+    <<: *defaults
+    image: ${KAILASH_CHISEL_IMAGE}
+
+    user: "${KAILASH_TUNNEL_UID}:${KAILASH_TUNNEL_GID}"
+    networks:
+      - chrome-tunnel
+      - tunnel-control
+    ports:
+      - "${KAILASH_TUNNEL_PORT}:19100"
+    volumes:
+      - ./configs/users.json:/etc/chisel/users.json:ro
+    command: ["server", "--reverse", "--port", "19100", "--authfile", "/etc/chisel/users.json"]

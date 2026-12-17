@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+    Copyright (c) 2026 Yiting Qiang
+    SPDX-License-Identifier: BUSL-1.1
+
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.wxcount</groupId>
+        <artifactId>kailash-parent</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>kailash-web</artifactId>
+    <packaging>pom</packaging>
+    <name>kailash-web</name>
+    <description>Kailash Web - embedded admin UI build-chain module (pom packaging): pnpm install/build/lint/vitest produce the dist zip (classifier=dist) attached as an artifact; kailash-app depends on the zip and unpacks it into BOOT-INF/classes/static/ (pure maven chain); TS client consumed from the workspace kailash-client-ts, no codegen in this module</description>
+
+    <properties>
+
+        <maven.deploy.skip>true</maven.deploy.skip>
+
+        <ui.tests.skip>false</ui.tests.skip>
+    </properties>
+
+    <build>
+        <plugins>
+
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>${exec-maven-plugin.version}</version>
+                <executions>
+
+                    <execution>
+                        <id>pnpm-install</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>install</arg>
+                                <arg>--frozen-lockfile</arg>
+                            </arguments>
+                            <skip>${kailash.ui.skip}</skip>
+                        </configuration>
+                    </execution>
+
+                    <execution>
+                        <id>pnpm-build</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>build</arg>
+                            </arguments>
+                            <skip>${kailash.ui.skip}</skip>
+                        </configuration>
+                    </execution>
+
+                    <execution>
+                        <id>pnpm-audit</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>audit</arg>
+                            </arguments>
+                            <skip>${ui.tests.skip}</skip>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>pnpm-audit-prod</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>audit:prod</arg>
+                            </arguments>
+                            <skip>${ui.tests.skip}</skip>
+                        </configuration>
+                    </execution>
+
+                    <execution>
+                        <id>pnpm-lint</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>lint</arg>
+                            </arguments>
+                            <skip>${ui.tests.skip}</skip>
+                        </configuration>
+                    </execution>
+
+                    <execution>
+                        <id>pnpm-test-unit</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>pnpm</executable>
+                            <arguments>
+                                <arg>test:unit</arg>
+                            </arguments>
+                            <skip>${ui.tests.skip}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-assembly-plugin</artifactId>
+                <version>${maven-assembly-plugin.version}</version>
+                <configuration>
+                    <descriptors>
+                        <descriptor>${project.basedir}/assembly.xml</descriptor>
+                    </descriptors>
+                    <skipAssembly>${kailash.ui.skip}</skipAssembly>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>dist-zip</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>single</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>ui-tests-skip-on-ui-skip</id>
+            <activation>
+                <property>
+                    <name>kailash.ui.skip</name>
+                </property>
+            </activation>
+            <properties>
+                <ui.tests.skip>true</ui.tests.skip>
+            </properties>
+        </profile>
+        <profile>
+            <id>ui-tests-skip-on-skipTests</id>
+            <activation>
+                <property>
+                    <name>skipTests</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <ui.tests.skip>true</ui.tests.skip>
+            </properties>
+        </profile>
+    </profiles>
+
+</project>
