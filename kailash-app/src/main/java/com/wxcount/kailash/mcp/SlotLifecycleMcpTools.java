@@ -180,23 +180,26 @@ public class SlotLifecycleMcpTools implements McpToolProvider {
 
       throw new BadRequestException(
           ValidationErrorCode.VALIDATION_FAILED,
-          describeSpecFailure(e, (String) args.get("category")));
+          describeSpecFailure(e, (String) args.get("category"), "spec"));
     }
   }
 
-  private static String describeSpecFailure(Exception e, String category) {
+  private static String describeSpecFailure(Exception e, String category, String subject) {
     if (e instanceof PropertyBindingException pbe && pbe.getPropertyName() != null) {
       return UnknownFieldMessages.unknownField(
-          pbe.getPropertyName(), pbe.getKnownPropertyIds(), category);
+          pbe.getPropertyName(),
+          pbe.getKnownPropertyIds(),
+          category != null ? category : UnknownFieldMessages.categoryOf(pbe));
     }
     if (e instanceof InvalidTypeIdException badType) {
       String typeId = badType.getTypeId();
       return typeId == null || typeId.isBlank()
-          ? "spec is missing the \"category\" discriminator field (call list_categories for the"
+          ? subject
+              + " is missing the \"category\" discriminator field (call list_categories for the"
               + " valid categories)"
           : "unknown category \"" + typeId + "\" (call list_categories for the valid categories)";
     }
-    return "spec deserialization failed: " + e.getMessage();
+    return subject + " deserialization failed: " + e.getMessage();
   }
 
   private static WhenFull parseWhenFull(Object value) {
@@ -270,8 +273,7 @@ public class SlotLifecycleMcpTools implements McpToolProvider {
 
                         throw new BadRequestException(
                             ValidationErrorCode.VALIDATION_FAILED,
-                            "seedJson deserialization failed (must contain the category discriminator field): "
-                                + e.getMessage());
+                            describeSpecFailure(e, null, "seed"));
                       }
                       ProvisionRequest body = new ProvisionRequest(seed);
                       McpToolSupport.validate(validator, body);

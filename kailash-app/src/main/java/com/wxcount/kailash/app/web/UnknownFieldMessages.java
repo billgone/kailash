@@ -4,14 +4,34 @@
  */
 package com.wxcount.kailash.app.web;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import java.util.Collection;
 import java.util.stream.Collectors;
+import tools.jackson.databind.exc.PropertyBindingException;
 
 public final class UnknownFieldMessages {
 
   private static final int MAX_LISTED_FIELDS = 10;
 
+  private static final int MAX_PROPERTY_LENGTH = 200;
+
   private UnknownFieldMessages() {}
+
+  static String sanitizeProperty(String property) {
+    String clean = property.replaceAll("\\p{Cc}", "");
+    return clean.length() > MAX_PROPERTY_LENGTH
+        ? clean.substring(0, MAX_PROPERTY_LENGTH) + "..."
+        : clean;
+  }
+
+  public static String categoryOf(PropertyBindingException pbe) {
+    Class<?> referring = pbe.getReferringClass();
+    if (referring == null) {
+      return null;
+    }
+    JsonTypeName typeName = referring.getAnnotation(JsonTypeName.class);
+    return typeName == null || typeName.value().isBlank() ? null : typeName.value();
+  }
 
   public static String unknownField(
       String property, Collection<Object> knownPropertyIds, String category) {
@@ -29,6 +49,7 @@ public final class UnknownFieldMessages {
     }
     String forCategory =
         category == null || category.isBlank() ? "" : " for category \"" + category + "\"";
-    return "unknown field \"" + property + "\"" + forCategory + " (valid fields: " + fields + ")";
+    String key = sanitizeProperty(property);
+    return "unknown field \"" + key + "\"" + forCategory + " (valid fields: " + fields + ")";
   }
 }

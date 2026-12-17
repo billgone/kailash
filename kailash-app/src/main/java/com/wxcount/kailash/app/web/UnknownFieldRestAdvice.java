@@ -4,7 +4,6 @@
  */
 package com.wxcount.kailash.app.web;
 
-import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.error.ErrorResponse;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.framework.web.GlobalExceptionHandler;
@@ -40,9 +39,11 @@ public class UnknownFieldRestAdvice {
 
       return fallback.handleMessageNotReadable(ex, request);
     }
+
+    String property = UnknownFieldMessages.sanitizeProperty(pbe.getPropertyName());
     LOG.warn(
         "[kailash] request body rejected: unknown field \"{}\" (method={} path={})",
-        pbe.getPropertyName(),
+        property,
         request.getMethod(),
         request.getRequestURI());
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -50,26 +51,18 @@ public class UnknownFieldRestAdvice {
             new ErrorResponse(
                 SystemErrorCode.INVALID_ARGUMENT.code(),
                 UnknownFieldMessages.unknownField(
-                    pbe.getPropertyName(), pbe.getKnownPropertyIds(), categoryOf(pbe)),
+                    property, pbe.getKnownPropertyIds(), UnknownFieldMessages.categoryOf(pbe)),
                 SystemErrorCode.INVALID_ARGUMENT.messageKey(),
                 null));
   }
 
   private static PropertyBindingException propertyBindingCause(Throwable ex) {
-    for (Throwable t = ex; t != null; t = t.getCause()) {
+
+    for (Throwable t = ex; t != null && t.getCause() != t; t = t.getCause()) {
       if (t instanceof PropertyBindingException pbe && pbe.getPropertyName() != null) {
         return pbe;
       }
     }
     return null;
-  }
-
-  private static String categoryOf(PropertyBindingException pbe) {
-    Class<?> referring = pbe.getReferringClass();
-    if (referring == null) {
-      return null;
-    }
-    JsonTypeName typeName = referring.getAnnotation(JsonTypeName.class);
-    return typeName == null || typeName.value().isBlank() ? null : typeName.value();
   }
 }
