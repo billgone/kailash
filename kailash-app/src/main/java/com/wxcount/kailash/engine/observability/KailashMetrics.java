@@ -14,9 +14,9 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.DependsOn;
@@ -34,12 +34,10 @@ public class KailashMetrics {
   private final Counter authFailuresCounter;
   private final Counter idempotentHitCounter;
   private final Counter idempotencyCollisionCounter;
-  private final Map<String, Timer> bearerAuthTimers = new HashMap<>();
+  private final Map<String, Timer> bearerAuthTimers = new ConcurrentHashMap<>();
 
-  private final java.util.Map<String, Gauge> slotActiveGauges =
-      new java.util.concurrent.ConcurrentHashMap<>();
-  private final java.util.Map<String, Gauge> instanceHealthyGauges =
-      new java.util.concurrent.ConcurrentHashMap<>();
+  private final Map<String, Gauge> slotActiveGauges = new ConcurrentHashMap<>();
+  private final Map<String, Gauge> instanceHealthyGauges = new ConcurrentHashMap<>();
 
   public KailashMetrics(MeterRegistry registry, CategoryService categoryService) {
     this.registry = registry;
@@ -77,7 +75,7 @@ public class KailashMetrics {
   }
 
   public void recordBearerAuth(Duration duration, String outcome) {
-    Timer timer = bearerAuthTimers.get(outcome);
+    Timer timer = outcome == null ? null : bearerAuthTimers.get(outcome);
     if (timer == null) {
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE, "不支持的 Bearer 认证指标结果: " + outcome);

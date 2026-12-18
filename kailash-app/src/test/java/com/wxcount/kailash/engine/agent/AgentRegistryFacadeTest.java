@@ -31,6 +31,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -308,6 +309,25 @@ class AgentRegistryFacadeTest {
         .contains("\"wasHealthy\":false")
         .contains("\"probeFailures\":0")
         .contains("\"threshold\":3");
+  }
+
+  @Test
+  void heartbeat_healthyReportIncludesDiscoveredContextCountInAuditDetail() {
+    AgentRegistryFacade facade = facade();
+    when(instanceService.findInstance("postgresql", "pg-1"))
+        .thenReturn(Optional.of(instanceRow(false, 0)));
+    AgentMessages.HeartbeatRequest request =
+        new AgentMessages.HeartbeatRequest(
+            List.of(
+                new AgentMessages.HeartbeatRequest.AgentInstanceHealth(
+                    "pg-1", "postgresql", true, Set.of("ctx-a", "ctx-b"), null, null)));
+
+    facade.heartbeatInTransaction("agent-a", request.instances());
+
+    ArgumentCaptor<AuditEventRecord> captor = ArgumentCaptor.forClass(AuditEventRecord.class);
+    verify(auditService).record(captor.capture());
+    assertThat(captor.getValue().eventType()).isEqualTo(AuditEventType.INSTANCE_HEALTH_CHANGE);
+    assertThat(captor.getValue().detailJson()).contains("agent report: healthy=true, contexts=2");
   }
 
   @Test
@@ -1286,6 +1306,48 @@ class AgentRegistryFacadeTest {
                         && "pg-own".equals(record.resourceName())
                         && record.detailJson().contains("public-agent")
                         && record.detailJson().contains("agent-a")));
+  }
+
+  @Test
+  void registerEmbedded_ownershipConflictAuditsFailureAndRethrows() {
+    AgentRegistryFacade facade = facade();
+    ConflictException conflict =
+        new ConflictException(
+            SlotErrorCode.INSTANCE_AGENT_MISMATCH,
+            "instance postgresql/pg-own is owned by agent public-agent; registration by agent"
+                + " agent-embedded rejected");
+    doThrow(conflict)
+        .when(instanceService)
+        .persistAgentInstance(
+            eq("postgresql"),
+            eq("pg-own"),
+            isNull(),
+            anyString(),
+            isNull(),
+            eq(10),
+            isNull(),
+            eq("agent-embedded"),
+            isNull(),
+            isNull());
+    InstanceEntity owned = new InstanceEntity();
+    owned.setCategory("postgresql");
+    owned.setName("pg-own");
+    owned.setAgentId("public-agent");
+    when(instanceService.findInstance("postgresql", "pg-own")).thenReturn(Optional.of(owned));
+
+    assertThatThrownBy(() -> facade.registerEmbedded(requestOf(spec("pg-own")))).isSameAs(conflict);
+
+    verify(auditService)
+        .record(
+            argThat(
+                record ->
+                    record.eventType() == AuditEventType.INSTANCE_REGISTER
+                        && AuditEventRecord.OUTCOME_FAILURE.equals(record.outcome())
+                        && "agent-embedded".equals(record.operator())
+                        && "postgresql".equals(record.category())
+                        && "pg-own".equals(record.resourceName())
+                        && record.detailJson().contains("public-agent")
+                        && record.detailJson().contains("agent-embedded")));
   }
 
   @Test
