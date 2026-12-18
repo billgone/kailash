@@ -166,21 +166,19 @@ public class AuthTokenService {
   }
 
   private BearerIdentity loadBearerIdentity(BearerIdentityKey key) {
-    TokenEntity entity = tokenRepository.findByTokenHash(key.tokenHash()).orElse(null);
-    if (entity == null || entity.isRevoked() || entity.getExpiresAt().isBefore(clock.instant())) {
-      return null;
-    }
-    UserEntity user = userRepository.findById(entity.getUserId()).orElse(null);
-    if (user == null) {
-      return null;
-    }
-    return new BearerIdentity(
-        BearerIdentity.SCHEMA_VERSION,
-        user.getId(),
-        user.getUsername(),
-        user.getRole(),
-        user.getTenantId(),
-        entity.getExpiresAt());
+    return tokenRepository
+        .findBearerIdentity(key.tokenHash())
+        .filter(row -> !row.expiresAt().isBefore(clock.instant()))
+        .map(
+            row ->
+                new BearerIdentity(
+                    BearerIdentity.SCHEMA_VERSION,
+                    row.userId(),
+                    row.username(),
+                    row.role(),
+                    row.tenantId(),
+                    row.expiresAt()))
+        .orElse(null);
   }
 
   public void logout(String token) {

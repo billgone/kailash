@@ -12,6 +12,7 @@ import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityKey;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityLookupResult;
 import com.wxcount.kailash.engine.auth.cache.PassThroughBearerIdentityCache;
+import com.wxcount.kailash.engine.auth.repository.BearerIdentityRow;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
 import com.wxcount.kailash.engine.auth.repository.TokenRepository;
 import com.wxcount.kailash.engine.auth.repository.UserEntity;
@@ -52,6 +53,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -94,6 +96,11 @@ class AuthTokenServiceTest {
     u.setPasswordHash(encoder.encode(rawPassword));
     u.setRole(role);
     return u;
+  }
+
+  private static BearerIdentityRow row(
+      String token, Instant expiresAt, String username, UserRole role, String tenantId) {
+    return new BearerIdentityRow(sha256(token), expiresAt, "u1", username, role, tenantId);
   }
 
   @Test
@@ -309,18 +316,14 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_passThrough_neverHitsCache() {
     String token = "pass-through-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
-    when(userRepository.findById("u1"))
-        .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, null)));
 
     assertNotNull(service.authenticateBearer(token));
     assertNotNull(service.authenticateBearer(token));
 
-    verify(tokenRepository, times(2)).findByTokenHash(sha256(token));
+    verify(tokenRepository, times(2)).findBearerIdentity(sha256(token));
   }
 
   @Test
@@ -330,32 +333,31 @@ class AuthTokenServiceTest {
         .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
     LoginResult result = service.login("u", "pw123456");
 
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(result.token()));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(result.token()))).thenReturn(Optional.of(te));
-    when(userRepository.findById("u1"))
-        .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
+    when(tokenRepository.findBearerIdentity(sha256(result.token())))
+        .thenReturn(
+            Optional.of(
+                row(result.token(), NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, null)));
 
-    assertNotNull(service.authenticateBearer(result.token()));
+    AuthContext.CurrentUser current = service.authenticateBearer(result.token());
+
+    assertEquals("u1", current.userId());
+    assertEquals("u", current.username());
+    assertEquals(UserRole.USER, current.role());
+    assertNull(current.tenantId());
   }
 
   @Test
   void authenticateBearer_carriesTenantIdFromUserRow() {
 
     String token = "tenanted-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
-    UserEntity tenanted = user("u", UserRole.USER, "pw123456");
-    tenanted.setTenantId("tenant-a");
-    when(userRepository.findById("u1")).thenReturn(Optional.of(tenanted));
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, "tenant-a")));
 
     AuthContext.CurrentUser current = service.authenticateBearer(token);
 
+    assertEquals("u1", current.userId());
+    assertEquals("u", current.username());
     assertEquals("tenant-a", current.tenantId());
     assertEquals(UserRole.USER, current.role());
   }
@@ -363,26 +365,36 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_rootRowWithoutTenant_tenantIsNull() {
     String token = "root-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
-    when(userRepository.findById("u1"))
-        .thenReturn(Optional.of(user("root", UserRole.ROOT, "pw123456")));
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "root", UserRole.ROOT, null)));
 
     assertNull(
         service.authenticateBearer(token).tenantId(), "ROOT is platform-level, tenant is null");
   }
 
   @Test
+  void authenticateBearer_expiresAtExactlyNow_succeedsAndRecordsMiss() {
+    String token = "expires-at-now-token";
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW, "boundary-user", UserRole.USER, "tenant-boundary")));
+
+    AuthContext.CurrentUser current = service.authenticateBearer(token);
+
+    assertEquals("u1", current.userId());
+    assertEquals("boundary-user", current.username());
+    assertEquals(UserRole.USER, current.role());
+    assertEquals("tenant-boundary", current.tenantId());
+    verify(metrics).recordBearerAuth(any(Duration.class), eq("miss"));
+  }
+
+  @Test
   void authenticateBearer_expiredToken_throwsTokenExpired() {
     String token = "expired-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.minus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.minus(1, ChronoUnit.HOURS), "u", UserRole.USER, null)));
 
     UnauthorizedException ex =
         assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
@@ -392,12 +404,7 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_revokedToken_throwsTokenExpired() {
     String token = "revoked-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    te.setRevokedAt(NOW.minus(1, ChronoUnit.MINUTES));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+    when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
     UnauthorizedException ex =
         assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
@@ -407,11 +414,24 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_unknownToken_throwsTokenExpired() {
     String token = "ghost-token";
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.empty());
+    when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
     UnauthorizedException ex =
         assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
     assertEquals("AUTH-1003", ex.getErrorCode().code());
+  }
+
+  @Test
+  void authenticateBearer_joinLookup_doesNotReadUserRepository() {
+    String token = "join-lookup-token";
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, "tenant-a")));
+
+    assertNotNull(service.authenticateBearer(token));
+
+    verify(tokenRepository).findBearerIdentity(sha256(token));
+    verifyNoInteractions(userRepository);
   }
 
   @Test
@@ -447,13 +467,9 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_validToken_recordsMissDuration() {
     String token = "metrics-valid-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
-    when(userRepository.findById("u1"))
-        .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
+    when(tokenRepository.findBearerIdentity(sha256(token)))
+        .thenReturn(
+            Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, null)));
 
     assertNotNull(service.authenticateBearer(token));
 
@@ -463,12 +479,7 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_revokedToken_recordsRejectedDuration() {
     String token = "metrics-revoked-token";
-    TokenEntity te = new TokenEntity();
-    te.setTokenHash(sha256(token));
-    te.setUserId("u1");
-    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
-    te.setRevokedAt(NOW.minus(1, ChronoUnit.MINUTES));
-    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+    when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
     UnauthorizedException ex =
         assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
@@ -481,7 +492,7 @@ class AuthTokenServiceTest {
   void authenticateBearer_repositoryFailure_recordsErrorAndRethrows() {
     String token = "metrics-error-token";
     RuntimeException failure = new RuntimeException("token lookup failed");
-    when(tokenRepository.findByTokenHash(sha256(token))).thenThrow(failure);
+    when(tokenRepository.findBearerIdentity(sha256(token))).thenThrow(failure);
 
     RuntimeException thrown =
         assertThrows(RuntimeException.class, () -> service.authenticateBearer(token));
