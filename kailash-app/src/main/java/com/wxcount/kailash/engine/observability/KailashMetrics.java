@@ -4,6 +4,8 @@
  */
 package com.wxcount.kailash.engine.observability;
 
+import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.config.KailashEngineBeans;
 import com.wxcount.kailash.engine.slot.service.CategoryService;
 import com.wxcount.kailash.sdk.dto.CategoryInfo;
@@ -11,6 +13,10 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import org.springframework.context.annotation.DependsOn;
@@ -28,6 +34,7 @@ public class KailashMetrics {
   private final Counter authFailuresCounter;
   private final Counter idempotentHitCounter;
   private final Counter idempotencyCollisionCounter;
+  private final Map<String, Timer> bearerAuthTimers = new HashMap<>();
 
   private final java.util.Map<String, Gauge> slotActiveGauges =
       new java.util.concurrent.ConcurrentHashMap<>();
@@ -43,6 +50,10 @@ public class KailashMetrics {
     this.idempotentHitCounter = Counter.builder("kailash.slot.idempotent.hit").register(registry);
     this.idempotencyCollisionCounter =
         Counter.builder("kailash.slot.idempotent.collision").register(registry);
+    for (String outcome : List.of("hit", "miss", "rejected", "error")) {
+      bearerAuthTimers.put(
+          outcome, Timer.builder("kailash.auth.bearer").tag("outcome", outcome).register(registry));
+    }
   }
 
   @jakarta.annotation.PostConstruct
@@ -63,6 +74,15 @@ public class KailashMetrics {
 
   public void incrementAuthFailure() {
     authFailuresCounter.increment();
+  }
+
+  public void recordBearerAuth(Duration duration, String outcome) {
+    Timer timer = bearerAuthTimers.get(outcome);
+    if (timer == null) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE, "不支持的 Bearer 认证指标结果: " + outcome);
+    }
+    timer.record(duration);
   }
 
   public void incrementIdempotentHit() {

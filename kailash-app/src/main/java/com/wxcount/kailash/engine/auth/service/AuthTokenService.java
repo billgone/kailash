@@ -50,6 +50,7 @@ public class AuthTokenService {
   private final AuthProperties properties;
   private final LoginRateLimiter loginRateLimiter;
   private final BearerIdentityCache bearerIdentityCache;
+  private final KailashMetrics metrics;
   private final Clock clock;
 
   @Autowired
@@ -83,6 +84,7 @@ public class AuthTokenService {
     this.properties = properties;
     this.loginRateLimiter = loginRateLimiter;
     this.bearerIdentityCache = bearerIdentityCache;
+    this.metrics = metrics;
     this.clock = clock;
   }
 
@@ -145,14 +147,22 @@ public class AuthTokenService {
   }
 
   public AuthContext.CurrentUser authenticateBearer(String token) {
-    BearerIdentityKey key = new BearerIdentityKey(sha256(token));
-    BearerIdentityLookupResult result = bearerIdentityCache.get(key, this::loadBearerIdentity);
-    BearerIdentity identity = result.identity();
-    if (identity == null) {
-      throw new UnauthorizedException(AuthErrorCode.TOKEN_EXPIRED);
+    String outcome = "error";
+    long start = System.nanoTime();
+    try {
+      BearerIdentityKey key = new BearerIdentityKey(sha256(token));
+      BearerIdentityLookupResult result = bearerIdentityCache.get(key, this::loadBearerIdentity);
+      BearerIdentity identity = result.identity();
+      if (identity == null) {
+        outcome = "rejected";
+        throw new UnauthorizedException(AuthErrorCode.TOKEN_EXPIRED);
+      }
+      outcome = result.hit() ? "hit" : "miss";
+      return new AuthContext.CurrentUser(
+          identity.userId(), identity.username(), identity.role(), identity.tenantId());
+    } finally {
+      metrics.recordBearerAuth(Duration.ofNanos(System.nanoTime() - start), outcome);
     }
-    return new AuthContext.CurrentUser(
-        identity.userId(), identity.username(), identity.role(), identity.tenantId());
   }
 
   private BearerIdentity loadBearerIdentity(BearerIdentityKey key) {

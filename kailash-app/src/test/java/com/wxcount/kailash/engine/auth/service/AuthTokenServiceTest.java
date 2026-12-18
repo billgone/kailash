@@ -7,6 +7,10 @@ package com.wxcount.kailash.engine.auth.service;
 import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.engine.audit.service.ClientIpContext;
 import com.wxcount.kailash.engine.auth.AuthProperties;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentity;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityKey;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityLookupResult;
 import com.wxcount.kailash.engine.auth.cache.PassThroughBearerIdentityCache;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
 import com.wxcount.kailash.engine.auth.repository.TokenRepository;
@@ -38,9 +42,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -57,6 +63,7 @@ class AuthTokenServiceTest {
   @Mock TokenRepository tokenRepository;
   @Mock AuthProperties properties;
   @Mock LoginRateLimiter loginRateLimiter;
+  @Mock KailashMetrics metrics;
 
   private AuthTokenService service;
 
@@ -69,7 +76,7 @@ class AuthTokenServiceTest {
             properties,
             loginRateLimiter,
             new PassThroughBearerIdentityCache(),
-            mock(KailashMetrics.class),
+            metrics,
             Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
@@ -405,6 +412,82 @@ class AuthTokenServiceTest {
     UnauthorizedException ex =
         assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
     assertEquals("AUTH-1003", ex.getErrorCode().code());
+  }
+
+  @Test
+  void authenticateBearer_cacheHit_recordsHitDuration() {
+    String token = "metrics-cache-hit-token";
+    BearerIdentityCache cache = mock(BearerIdentityCache.class);
+    BearerIdentity identity =
+        new BearerIdentity(
+            BearerIdentity.SCHEMA_VERSION,
+            "u1",
+            "u",
+            UserRole.USER,
+            "tenant-a",
+            NOW.plus(1, ChronoUnit.HOURS));
+    when(cache.get(any(BearerIdentityKey.class), any()))
+        .thenReturn(BearerIdentityLookupResult.of(identity, true));
+    AuthTokenService hitService =
+        new AuthTokenService(
+            userRepository,
+            tokenRepository,
+            properties,
+            loginRateLimiter,
+            cache,
+            metrics,
+            Clock.fixed(NOW, ZoneOffset.UTC));
+
+    AuthContext.CurrentUser current = hitService.authenticateBearer(token);
+
+    assertEquals("u1", current.userId());
+    verify(metrics).recordBearerAuth(any(Duration.class), eq("hit"));
+  }
+
+  @Test
+  void authenticateBearer_validToken_recordsMissDuration() {
+    String token = "metrics-valid-token";
+    TokenEntity te = new TokenEntity();
+    te.setTokenHash(sha256(token));
+    te.setUserId("u1");
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+    when(userRepository.findById("u1"))
+        .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
+
+    assertNotNull(service.authenticateBearer(token));
+
+    verify(metrics).recordBearerAuth(any(Duration.class), eq("miss"));
+  }
+
+  @Test
+  void authenticateBearer_revokedToken_recordsRejectedDuration() {
+    String token = "metrics-revoked-token";
+    TokenEntity te = new TokenEntity();
+    te.setTokenHash(sha256(token));
+    te.setUserId("u1");
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+    te.setRevokedAt(NOW.minus(1, ChronoUnit.MINUTES));
+    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+
+    UnauthorizedException ex =
+        assertThrows(UnauthorizedException.class, () -> service.authenticateBearer(token));
+
+    assertEquals("AUTH-1003", ex.getErrorCode().code());
+    verify(metrics).recordBearerAuth(any(Duration.class), eq("rejected"));
+  }
+
+  @Test
+  void authenticateBearer_repositoryFailure_recordsErrorAndRethrows() {
+    String token = "metrics-error-token";
+    RuntimeException failure = new RuntimeException("token lookup failed");
+    when(tokenRepository.findByTokenHash(sha256(token))).thenThrow(failure);
+
+    RuntimeException thrown =
+        assertThrows(RuntimeException.class, () -> service.authenticateBearer(token));
+
+    assertSame(failure, thrown);
+    verify(metrics).recordBearerAuth(any(Duration.class), eq("error"));
   }
 
   @Test
