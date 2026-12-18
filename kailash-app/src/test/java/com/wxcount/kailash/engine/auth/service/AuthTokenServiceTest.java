@@ -7,6 +7,7 @@ package com.wxcount.kailash.engine.auth.service;
 import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.engine.audit.service.ClientIpContext;
 import com.wxcount.kailash.engine.auth.AuthProperties;
+import com.wxcount.kailash.engine.auth.cache.PassThroughBearerIdentityCache;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
 import com.wxcount.kailash.engine.auth.repository.TokenRepository;
 import com.wxcount.kailash.engine.auth.repository.UserEntity;
@@ -17,16 +18,18 @@ import com.wxcount.kailash.sdk.auth.UserRole;
 import com.wxcount.kailash.sdk.dto.LoginResult;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
@@ -41,18 +44,34 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuthTokenServiceTest {
 
+  private static final Instant NOW = Instant.parse("2026-12-18T00:00:00Z");
+
   @Mock UserRepository userRepository;
   @Mock TokenRepository tokenRepository;
   @Mock AuthProperties properties;
   @Mock LoginRateLimiter loginRateLimiter;
 
-  @InjectMocks AuthTokenService service;
+  private AuthTokenService service;
+
+  @BeforeEach
+  void setUp() {
+    service =
+        new AuthTokenService(
+            userRepository,
+            tokenRepository,
+            properties,
+            loginRateLimiter,
+            new PassThroughBearerIdentityCache(),
+            mock(KailashMetrics.class),
+            Clock.fixed(NOW, ZoneOffset.UTC));
+  }
 
   private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
@@ -256,7 +275,10 @@ class AuthTokenServiceTest {
         userRepository,
         tokenRepository,
         properties,
-        new LoginRateLimiter(mock(KailashMetrics.class)));
+        new LoginRateLimiter(mock(KailashMetrics.class)),
+        new PassThroughBearerIdentityCache(),
+        mock(KailashMetrics.class),
+        Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   @Test
@@ -278,6 +300,23 @@ class AuthTokenServiceTest {
   }
 
   @Test
+  void authenticateBearer_passThrough_neverHitsCache() {
+    String token = "pass-through-token";
+    TokenEntity te = new TokenEntity();
+    te.setTokenHash(sha256(token));
+    te.setUserId("u1");
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+    when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
+    when(userRepository.findById("u1"))
+        .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
+
+    assertNotNull(service.authenticateBearer(token));
+    assertNotNull(service.authenticateBearer(token));
+
+    verify(tokenRepository, times(2)).findByTokenHash(sha256(token));
+  }
+
+  @Test
   void authenticateBearer_validToken_returnsUser() {
     when(properties.getTokenTtl()).thenReturn(Duration.ofHours(12));
     when(userRepository.findByUsername("u"))
@@ -287,7 +326,7 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(result.token()));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
     when(tokenRepository.findByTokenHash(sha256(result.token()))).thenReturn(Optional.of(te));
     when(userRepository.findById("u1"))
         .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
@@ -302,7 +341,7 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(token));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
     when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
     UserEntity tenanted = user("u", UserRole.USER, "pw123456");
     tenanted.setTenantId("tenant-a");
@@ -320,7 +359,7 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(token));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
     when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
     when(userRepository.findById("u1"))
         .thenReturn(Optional.of(user("root", UserRole.ROOT, "pw123456")));
@@ -335,7 +374,7 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(token));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
+    te.setExpiresAt(NOW.minus(1, ChronoUnit.HOURS));
     when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
 
     UnauthorizedException ex =
@@ -349,8 +388,8 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(token));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
-    te.setRevokedAt(Instant.now().minus(1, ChronoUnit.MINUTES));
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+    te.setRevokedAt(NOW.minus(1, ChronoUnit.MINUTES));
     when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
 
     UnauthorizedException ex =
@@ -374,7 +413,7 @@ class AuthTokenServiceTest {
     TokenEntity te = new TokenEntity();
     te.setTokenHash(sha256(token));
     te.setUserId("u1");
-    te.setExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS));
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
     when(tokenRepository.findByTokenHash(sha256(token))).thenReturn(Optional.of(te));
 
     service.logout(token);

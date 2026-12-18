@@ -9,10 +9,15 @@ import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.engine.audit.service.ClientIpContext;
 import com.wxcount.kailash.engine.auth.AuthProperties;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentity;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityKey;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityLookupResult;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
 import com.wxcount.kailash.engine.auth.repository.TokenRepository;
 import com.wxcount.kailash.engine.auth.repository.UserEntity;
 import com.wxcount.kailash.engine.auth.repository.UserRepository;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.dto.LoginResult;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
@@ -20,10 +25,12 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -42,16 +49,41 @@ public class AuthTokenService {
   private final SecureRandom secureRandom = new SecureRandom();
   private final AuthProperties properties;
   private final LoginRateLimiter loginRateLimiter;
+  private final BearerIdentityCache bearerIdentityCache;
+  private final Clock clock;
 
+  @Autowired
   public AuthTokenService(
       UserRepository userRepository,
       TokenRepository tokenRepository,
       AuthProperties properties,
-      LoginRateLimiter loginRateLimiter) {
+      LoginRateLimiter loginRateLimiter,
+      BearerIdentityCache bearerIdentityCache,
+      KailashMetrics metrics) {
+    this(
+        userRepository,
+        tokenRepository,
+        properties,
+        loginRateLimiter,
+        bearerIdentityCache,
+        metrics,
+        Clock.systemUTC());
+  }
+
+  AuthTokenService(
+      UserRepository userRepository,
+      TokenRepository tokenRepository,
+      AuthProperties properties,
+      LoginRateLimiter loginRateLimiter,
+      BearerIdentityCache bearerIdentityCache,
+      KailashMetrics metrics,
+      Clock clock) {
     this.userRepository = userRepository;
     this.tokenRepository = tokenRepository;
     this.properties = properties;
     this.loginRateLimiter = loginRateLimiter;
+    this.bearerIdentityCache = bearerIdentityCache;
+    this.clock = clock;
   }
 
   public UserEntity authenticateBasic(String username, String password) {
@@ -96,7 +128,7 @@ public class AuthTokenService {
     byte[] bytes = new byte[32];
     secureRandom.nextBytes(bytes);
     String token = HexFormat.of().formatHex(bytes);
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     Instant expiresAt = now.plus(properties.getTokenTtl());
     TokenEntity entity = new TokenEntity();
     entity.setTokenHash(sha256(token));
@@ -113,19 +145,32 @@ public class AuthTokenService {
   }
 
   public AuthContext.CurrentUser authenticateBearer(String token) {
-    TokenEntity entity =
-        tokenRepository
-            .findByTokenHash(sha256(token))
-            .orElseThrow(() -> new UnauthorizedException(AuthErrorCode.TOKEN_EXPIRED));
-    if (entity.isRevoked() || entity.getExpiresAt().isBefore(Instant.now())) {
+    BearerIdentityKey key = new BearerIdentityKey(sha256(token));
+    BearerIdentityLookupResult result = bearerIdentityCache.get(key, this::loadBearerIdentity);
+    BearerIdentity identity = result.identity();
+    if (identity == null) {
       throw new UnauthorizedException(AuthErrorCode.TOKEN_EXPIRED);
     }
-    UserEntity user =
-        userRepository
-            .findById(entity.getUserId())
-            .orElseThrow(() -> new UnauthorizedException(AuthErrorCode.TOKEN_EXPIRED));
     return new AuthContext.CurrentUser(
-        user.getId(), user.getUsername(), user.getRole(), user.getTenantId());
+        identity.userId(), identity.username(), identity.role(), identity.tenantId());
+  }
+
+  private BearerIdentity loadBearerIdentity(BearerIdentityKey key) {
+    TokenEntity entity = tokenRepository.findByTokenHash(key.tokenHash()).orElse(null);
+    if (entity == null || entity.isRevoked() || entity.getExpiresAt().isBefore(clock.instant())) {
+      return null;
+    }
+    UserEntity user = userRepository.findById(entity.getUserId()).orElse(null);
+    if (user == null) {
+      return null;
+    }
+    return new BearerIdentity(
+        BearerIdentity.SCHEMA_VERSION,
+        user.getId(),
+        user.getUsername(),
+        user.getRole(),
+        user.getTenantId(),
+        entity.getExpiresAt());
   }
 
   public void logout(String token) {
@@ -134,7 +179,7 @@ public class AuthTokenService {
 
   private void stampRevoked(TokenEntity entity) {
     if (!entity.isRevoked()) {
-      entity.setRevokedAt(Instant.now());
+      entity.setRevokedAt(clock.instant());
       tokenRepository.save(entity);
       log.info("[auth] logout: userId={}", entity.getUserId());
     }
@@ -147,7 +192,7 @@ public class AuthTokenService {
   }
 
   public void sweepExpiredTokens() {
-    Instant now = Instant.now();
+    Instant now = clock.instant();
     tokenRepository.deleteByExpiresAtBefore(now);
     tokenRepository.deleteByRevokedAtBefore(now.minus(REVOKED_RETENTION));
   }
