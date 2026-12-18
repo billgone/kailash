@@ -56,6 +56,7 @@ public class UnknownFieldRestAdvice {
                 null));
   }
 
+  @SuppressWarnings("PMD.CompareObjectsWithEquals")
   private static PropertyBindingException propertyBindingCause(Throwable ex) {
 
     for (Throwable t = ex; t != null && t.getCause() != t; t = t.getCause()) {
