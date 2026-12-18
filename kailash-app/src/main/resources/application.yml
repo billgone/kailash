@@ -18,6 +18,12 @@ management:
       exposure:
         include: health,metrics,prometheus
 
+  metrics:
+    distribution:
+      slo:
+        kailash.auth.bearer: 100us,250us,500us,1000us,2000us,5000us,10000us,25000us,50000us,100000us
+        kailash.auth.bearer_cache.load.latency: 100us,250us,500us,1000us,2000us,5000us,10000us,25000us,50000us,100000us
+
   tracing:
     sampling:
       probability: 1.0
