@@ -12,6 +12,10 @@ kailash:
 
     basic-enabled: ${KAILASH_AUTH_BASIC_ENABLED:true}
 
+    bearer-cache:
+      enabled: ${KAILASH_AUTH_BEARER_CACHE_ENABLED:true}
+      maximum-size: ${KAILASH_AUTH_BEARER_CACHE_MAXIMUM_SIZE:10000}
+
 management:
   endpoints:
     web:

@@ -482,6 +482,55 @@ class AuthPropertiesValidationTest {
             });
   }
 
+  @Test
+  @DisplayName(
+      "bearer-cache: defaults to enabled=true, maximumSize=10000 (cache is on by default;"
+          + " KAILASH_AUTH_BEARER_CACHE_ENABLED=false is the explicit escape hatch)")
+  void bearerCache_defaults_enabledTrue_maximumSize10000() {
+    runnerWith("kailash.auth.root-password=ut-root-pwd-012")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              AuthProperties.BearerCache bearerCache =
+                  context.getBean(AuthProperties.class).getBearerCache();
+              assertThat(bearerCache.isEnabled()).isTrue();
+              assertThat(bearerCache.getMaximumSize()).isEqualTo(10_000);
+            });
+  }
+
+  @Test
+  @DisplayName(
+      "bearer-cache.maximum-size=0 -> BindValidationException fail-fast (@Positive: a cache that"
+          + " cannot hold a single entry would silently re-read the DB on every request)")
+  void bearerCache_maximumSizeZero_failsFast() {
+    runnerWith(
+            "kailash.auth.root-password=ut-root-pwd-012",
+            "kailash.auth.bearer-cache.maximum-size=0")
+        .run(
+            context -> {
+              assertThat(context).hasFailed();
+              assertThat(rootCauseOf(context.getStartupFailure()))
+                  .isInstanceOf(BindValidationException.class)
+                  .hasMessageContaining("kailash.auth.bearer-cache.maximum-size")
+                  .hasMessageContaining("must be positive");
+            });
+  }
+
+  @Test
+  @DisplayName(
+      "bearer-cache.enabled=false -> binds (switching off = every request goes back to reading"
+          + " the DB, the recovery path when the cache misbehaves)")
+  void bearerCache_enabledFalse_binds() {
+    runnerWith(
+            "kailash.auth.root-password=ut-root-pwd-012", "kailash.auth.bearer-cache.enabled=false")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context.getBean(AuthProperties.class).getBearerCache().isEnabled())
+                  .isFalse();
+            });
+  }
+
   private static Throwable rootCauseOf(Throwable failure) {
     Throwable root = failure;
     while (root.getCause() != null) {

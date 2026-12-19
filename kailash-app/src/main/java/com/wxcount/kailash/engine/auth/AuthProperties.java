@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.engine.auth;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
@@ -37,6 +38,8 @@ public class AuthProperties {
   private String mode = "local";
 
   private External external = new External();
+
+  @Valid private BearerCache bearerCache = new BearerCache();
 
   public static class External {
 
@@ -151,6 +154,30 @@ public class AuthProperties {
     }
   }
 
+  public static class BearerCache {
+
+    private boolean enabled = true;
+
+    @Positive(message = "kailash.auth.bearer-cache.maximum-size must be positive")
+    private long maximumSize = 10_000;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+
+    public long getMaximumSize() {
+      return maximumSize;
+    }
+
+    public void setMaximumSize(long maximumSize) {
+      this.maximumSize = maximumSize;
+    }
+  }
+
   private boolean basicEnabled = true;
 
   @Positive(message = "kailash.auth.ip-failure-limit must be positive")
@@ -210,5 +237,13 @@ public class AuthProperties {
 
   public void setIpFailureLimit(int ipFailureLimit) {
     this.ipFailureLimit = ipFailureLimit;
+  }
+
+  public BearerCache getBearerCache() {
+    return bearerCache;
+  }
+
+  public void setBearerCache(BearerCache bearerCache) {
+    this.bearerCache = bearerCache;
   }
 }
