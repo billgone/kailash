@@ -11,6 +11,8 @@ import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.kailash.engine.agent.websocket.AgentConnectionRegistry;
 import com.wxcount.kailash.engine.auth.AuthProperties;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
+import com.wxcount.kailash.engine.auth.cache.InvalidationReason;
 import com.wxcount.kailash.engine.auth.external.ExternalRoleMapper;
 import com.wxcount.kailash.engine.auth.external.RemoteUserDirectory;
 import com.wxcount.kailash.engine.auth.external.RemoteUserDirectory.DirectorySnapshot;
@@ -22,6 +24,7 @@ import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import com.wxcount.kailash.engine.tenant.service.TenantRegistryService;
 import com.wxcount.kailash.sdk.auth.UserRole;
 import com.wxcount.kailash.sdk.dto.UserResponse;
+import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -54,6 +57,7 @@ class UserManagementServiceTest {
   @Mock SlotRepository slotRepository;
   @Mock SnapshotRepository snapshotRepository;
   @Mock AuthTokenService authTokenService;
+  @Mock BearerIdentityCache bearerIdentityCache;
   @Mock ObjectProvider<RemoteUserDirectory> remoteUserDirectory;
   @Mock TenantRegistryService tenantRegistry;
   @Mock ObjectProvider<AgentConnectionRegistry> agentConnections;
@@ -69,6 +73,7 @@ class UserManagementServiceTest {
             slotRepository,
             snapshotRepository,
             authTokenService,
+            bearerIdentityCache,
             remoteUserDirectory,
             tenantRegistry,
             agentConnections);
@@ -85,7 +90,7 @@ class UserManagementServiceTest {
     NotFoundException ex = assertThrows(NotFoundException.class, () -> service.delete("u9"));
     assertEquals("AUTH-1005", ex.getErrorCode().code());
 
-    verify(authTokenService, never()).revokeAllForUser( anyString());
+    verify(authTokenService, never()).revokeAllForUser( anyString(), any());
 
     verify(userRepository, never()).deleteById( anyString());
 
@@ -100,7 +105,7 @@ class UserManagementServiceTest {
     ConflictException ex = assertThrows(ConflictException.class, () -> service.delete("u1"));
     assertEquals("AUTH-1012", ex.getErrorCode().code());
 
-    verify(authTokenService, never()).revokeAllForUser( anyString());
+    verify(authTokenService, never()).revokeAllForUser( anyString(), any());
 
     verify(userRepository, never()).deleteById( anyString());
 
@@ -115,7 +120,7 @@ class UserManagementServiceTest {
 
     service.delete("u1");
 
-    verify(authTokenService).revokeAllForUser("u1");
+    verify(authTokenService).revokeAllForUser("u1", InvalidationReason.USER_DELETED);
     verify(userRepository).deleteById("u1");
     verify(agentConnectionRegistry).disconnect(eq("zhangsan"), eq("user deleted"));
   }
@@ -137,7 +142,7 @@ class UserManagementServiceTest {
 
     verify(userRepository, never()).save(any());
 
-    verify(authTokenService, never()).revokeAllForUser( anyString());
+    verify(authTokenService, never()).revokeAllForUser( anyString(), any());
 
   }
 
@@ -159,7 +164,7 @@ class UserManagementServiceTest {
 
     service.changePassword("u1", "newpwd12345");
 
-    verify(authTokenService).revokeAllForUser("u1");
+    verify(authTokenService).revokeAllForUser("u1", InvalidationReason.PASSWORD_CHANGED);
     verify(agentConnectionRegistry).disconnect(eq("zhangsan"), eq("password changed by root"));
   }
 
@@ -172,7 +177,7 @@ class UserManagementServiceTest {
 
     service.changeOwnPassword("u1", "oldpwd123", "newpwd12345");
 
-    verify(authTokenService).revokeAllForUser("u1");
+    verify(authTokenService).revokeAllForUser("u1", InvalidationReason.PASSWORD_CHANGED);
     verify(agentConnectionRegistry).disconnect(eq("zhangsan"), eq("password changed by self"));
   }
 
@@ -186,6 +191,32 @@ class UserManagementServiceTest {
         BadRequestException.class, () -> service.changeOwnPassword("u1", "wrong-old", "newpwd123"));
 
     verify(agentConnectionRegistry, never()).disconnect( anyString(), anyString());
+
+  }
+
+  @Test
+  void updateOwnProfile_success_registersProfileInvalidation() {
+    when(userRepository.findById("u1")).thenReturn(Optional.of(entity("u1", "zhangsan")));
+    when(userRepository.existsByUsername("newname")).thenReturn(false);
+    when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    service.updateOwnProfile("u1", "newname", null);
+
+    verify(userRepository).save(any());
+    verify(bearerIdentityCache).invalidateUserAfterCommit("u1", InvalidationReason.PROFILE_UPDATED);
+  }
+
+  @Test
+  void updateOwnProfile_usernameConflict_doesNotRegisterInvalidation() {
+    when(userRepository.findById("u1")).thenReturn(Optional.of(entity("u1", "zhangsan")));
+    when(userRepository.existsByUsername("taken")).thenReturn(true);
+
+    ConflictException ex =
+        assertThrows(ConflictException.class, () -> service.updateOwnProfile("u1", "taken", null));
+    assertEquals(AuthErrorCode.USERNAME_TAKEN, ex.getErrorCode());
+
+    verify(userRepository, never()).save(any());
+    verify(bearerIdentityCache, never()).invalidateUserAfterCommit( anyString(), any());
 
   }
 

@@ -13,6 +13,7 @@ import com.wxcount.kailash.engine.auth.cache.BearerIdentity;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityKey;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityLookupResult;
+import com.wxcount.kailash.engine.auth.cache.InvalidationReason;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
 import com.wxcount.kailash.engine.auth.repository.TokenRepository;
 import com.wxcount.kailash.engine.auth.repository.UserEntity;
@@ -182,7 +183,14 @@ public class AuthTokenService {
   }
 
   public void logout(String token) {
-    tokenRepository.findByTokenHash(sha256(token)).ifPresent(this::stampRevoked);
+    tokenRepository
+        .findByTokenHash(sha256(token))
+        .ifPresent(
+            entity -> {
+              stampRevoked(entity);
+              bearerIdentityCache.invalidateTokenAfterCommit(
+                  new BearerIdentityKey(entity.getTokenHash()), InvalidationReason.LOGOUT);
+            });
   }
 
   private void stampRevoked(TokenEntity entity) {
@@ -193,10 +201,11 @@ public class AuthTokenService {
     }
   }
 
-  public void revokeAllForUser(String userId) {
+  public void revokeAllForUser(String userId, InvalidationReason reason) {
     for (TokenEntity entity : tokenRepository.findByUserId(userId)) {
       stampRevoked(entity);
     }
+    bearerIdentityCache.invalidateUserAfterCommit(userId, reason);
   }
 
   public void sweepExpiredTokens() {

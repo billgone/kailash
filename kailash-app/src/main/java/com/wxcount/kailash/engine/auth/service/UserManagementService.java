@@ -12,6 +12,8 @@ import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.common.misc.NanoIdGenerator;
 import com.wxcount.kailash.engine.agent.websocket.AgentConnectionRegistry;
+import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
+import com.wxcount.kailash.engine.auth.cache.InvalidationReason;
 import com.wxcount.kailash.engine.auth.external.RemoteUserDirectory;
 import com.wxcount.kailash.engine.auth.external.RemoteUserDirectory.DirectorySnapshot;
 import com.wxcount.kailash.engine.auth.external.RemoteUserDirectory.DirectoryUser;
@@ -33,6 +35,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
+@SuppressWarnings("PMD.CouplingBetweenObjects")
 @Slf4j
 @Service
 public class UserManagementService {
@@ -41,6 +44,7 @@ public class UserManagementService {
   private final SlotRepository slotRepository;
   private final SnapshotRepository snapshotRepository;
   private final AuthTokenService authTokenService;
+  private final BearerIdentityCache bearerIdentityCache;
   private final ObjectProvider<RemoteUserDirectory> remoteUserDirectory;
   private final TenantRegistryService tenantRegistry;
   private final ObjectProvider<AgentConnectionRegistry> agentConnections;
@@ -51,6 +55,7 @@ public class UserManagementService {
       SlotRepository slotRepository,
       SnapshotRepository snapshotRepository,
       AuthTokenService authTokenService,
+      BearerIdentityCache bearerIdentityCache,
       ObjectProvider<RemoteUserDirectory> remoteUserDirectory,
       TenantRegistryService tenantRegistry,
       ObjectProvider<AgentConnectionRegistry> agentConnections) {
@@ -58,6 +63,7 @@ public class UserManagementService {
     this.slotRepository = slotRepository;
     this.snapshotRepository = snapshotRepository;
     this.authTokenService = authTokenService;
+    this.bearerIdentityCache = bearerIdentityCache;
     this.remoteUserDirectory = remoteUserDirectory;
     this.tenantRegistry = tenantRegistry;
     this.agentConnections = agentConnections;
@@ -256,7 +262,7 @@ public class UserManagementService {
       throw new ConflictException(
           AuthErrorCode.USER_HAS_SNAPSHOTS, "user " + user.getUsername() + " still has snapshots");
     }
-    authTokenService.revokeAllForUser(userId);
+    authTokenService.revokeAllForUser(userId, InvalidationReason.USER_DELETED);
     userRepository.deleteById(userId);
     disconnectAgentConnection(user.getUsername(), "user deleted");
     log.info("[auth] user deleted: username={}, userId={}", user.getUsername(), userId);
@@ -270,7 +276,7 @@ public class UserManagementService {
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     user.setUpdatedAt(Instant.now());
     userRepository.save(user);
-    authTokenService.revokeAllForUser(userId);
+    authTokenService.revokeAllForUser(userId, InvalidationReason.PASSWORD_CHANGED);
     disconnectAgentConnection(user.getUsername(), "password changed by root");
     log.info("[auth] password changed by root: userId={}", userId);
   }
@@ -286,7 +292,7 @@ public class UserManagementService {
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     user.setUpdatedAt(Instant.now());
     userRepository.save(user);
-    authTokenService.revokeAllForUser(userId);
+    authTokenService.revokeAllForUser(userId, InvalidationReason.PASSWORD_CHANGED);
     disconnectAgentConnection(user.getUsername(), "password changed by self");
     log.info("[auth] password changed by self: userId={}", userId);
   }
@@ -335,6 +341,8 @@ public class UserManagementService {
     }
     user.setUpdatedAt(Instant.now());
     UserEntity saved = userRepository.save(user);
+
+    bearerIdentityCache.invalidateUserAfterCommit(userId, InvalidationReason.PROFILE_UPDATED);
     log.info(
         "[auth] profile updated by self: userId={}, username={}, nickName={}",
         userId,

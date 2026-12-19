@@ -11,6 +11,7 @@ import com.wxcount.kailash.engine.auth.cache.BearerIdentity;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityCache;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityKey;
 import com.wxcount.kailash.engine.auth.cache.BearerIdentityLookupResult;
+import com.wxcount.kailash.engine.auth.cache.InvalidationReason;
 import com.wxcount.kailash.engine.auth.cache.PassThroughBearerIdentityCache;
 import com.wxcount.kailash.engine.auth.repository.BearerIdentityRow;
 import com.wxcount.kailash.engine.auth.repository.TokenEntity;
@@ -29,7 +30,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,7 @@ class AuthTokenServiceTest {
   @Mock TokenRepository tokenRepository;
   @Mock AuthProperties properties;
   @Mock LoginRateLimiter loginRateLimiter;
+  @Mock BearerIdentityCache bearerIdentityCache;
   @Mock KailashMetrics metrics;
 
   private AuthTokenService service;
@@ -77,7 +81,7 @@ class AuthTokenServiceTest {
             tokenRepository,
             properties,
             loginRateLimiter,
-            new PassThroughBearerIdentityCache(),
+            bearerIdentityCache,
             metrics,
             Clock.fixed(NOW, ZoneOffset.UTC));
   }
@@ -290,9 +294,18 @@ class AuthTokenServiceTest {
         tokenRepository,
         properties,
         new LoginRateLimiter(mock(KailashMetrics.class)),
-        new PassThroughBearerIdentityCache(),
+        bearerIdentityCache,
         mock(KailashMetrics.class),
         Clock.fixed(NOW, ZoneOffset.UTC));
+  }
+
+  private void stubCacheLoadThrough() {
+    when(bearerIdentityCache.get(any(BearerIdentityKey.class), any()))
+        .thenAnswer(
+            invocation -> {
+              Function<BearerIdentityKey, BearerIdentity> loader = invocation.getArgument(1);
+              return BearerIdentityLookupResult.of(loader.apply(invocation.getArgument(0)), false);
+            });
   }
 
   @Test
@@ -315,19 +328,29 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_passThrough_neverHitsCache() {
+    AuthTokenService passThroughService =
+        new AuthTokenService(
+            userRepository,
+            tokenRepository,
+            properties,
+            loginRateLimiter,
+            new PassThroughBearerIdentityCache(),
+            metrics,
+            Clock.fixed(NOW, ZoneOffset.UTC));
     String token = "pass-through-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
             Optional.of(row(token, NOW.plus(1, ChronoUnit.HOURS), "u", UserRole.USER, null)));
 
-    assertNotNull(service.authenticateBearer(token));
-    assertNotNull(service.authenticateBearer(token));
+    assertNotNull(passThroughService.authenticateBearer(token));
+    assertNotNull(passThroughService.authenticateBearer(token));
 
     verify(tokenRepository, times(2)).findBearerIdentity(sha256(token));
   }
 
   @Test
   void authenticateBearer_validToken_returnsUser() {
+    stubCacheLoadThrough();
     when(properties.getTokenTtl()).thenReturn(Duration.ofHours(12));
     when(userRepository.findByUsername("u"))
         .thenReturn(Optional.of(user("u", UserRole.USER, "pw123456")));
@@ -349,6 +372,7 @@ class AuthTokenServiceTest {
   @Test
   void authenticateBearer_carriesTenantIdFromUserRow() {
 
+    stubCacheLoadThrough();
     String token = "tenanted-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -364,6 +388,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_rootRowWithoutTenant_tenantIsNull() {
+    stubCacheLoadThrough();
     String token = "root-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -375,6 +400,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_expiresAtExactlyNow_succeedsAndRecordsMiss() {
+    stubCacheLoadThrough();
     String token = "expires-at-now-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -391,6 +417,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_expiredToken_throwsTokenExpired() {
+    stubCacheLoadThrough();
     String token = "expired-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -403,6 +430,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_revokedToken_throwsTokenExpired() {
+    stubCacheLoadThrough();
     String token = "revoked-token";
     when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
@@ -413,6 +441,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_unknownToken_throwsTokenExpired() {
+    stubCacheLoadThrough();
     String token = "ghost-token";
     when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
@@ -423,6 +452,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_joinLookup_doesNotReadUserRepository() {
+    stubCacheLoadThrough();
     String token = "join-lookup-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -466,6 +496,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_validToken_recordsMissDuration() {
+    stubCacheLoadThrough();
     String token = "metrics-valid-token";
     when(tokenRepository.findBearerIdentity(sha256(token)))
         .thenReturn(
@@ -478,6 +509,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_revokedToken_recordsRejectedDuration() {
+    stubCacheLoadThrough();
     String token = "metrics-revoked-token";
     when(tokenRepository.findBearerIdentity(sha256(token))).thenReturn(Optional.empty());
 
@@ -490,6 +522,7 @@ class AuthTokenServiceTest {
 
   @Test
   void authenticateBearer_repositoryFailure_recordsErrorAndRethrows() {
+    stubCacheLoadThrough();
     String token = "metrics-error-token";
     RuntimeException failure = new RuntimeException("token lookup failed");
     when(tokenRepository.findBearerIdentity(sha256(token))).thenThrow(failure);
@@ -513,9 +546,15 @@ class AuthTokenServiceTest {
     service.logout(token);
     assertNotNull(te.getRevokedAt());
     verify(tokenRepository).save(te);
+    verify(bearerIdentityCache)
+        .invalidateTokenAfterCommit(
+            new BearerIdentityKey(sha256(token)), InvalidationReason.LOGOUT);
 
     service.logout(token);
     verify(tokenRepository).save(te);
+    verify(bearerIdentityCache, times(2))
+        .invalidateTokenAfterCommit(
+            new BearerIdentityKey(sha256(token)), InvalidationReason.LOGOUT);
   }
 
   @Test
@@ -526,7 +565,44 @@ class AuthTokenServiceTest {
     service.logout(token);
 
     verify(tokenRepository, never()).save( any( TokenEntity.class));
+    verify(bearerIdentityCache, never()).invalidateTokenAfterCommit( any(), any());
 
+  }
+
+  @Test
+  void revokeAllForUser_revokesEachToken_thenRegistersUserInvalidation() {
+    TokenEntity a = tokenEntity("revoke-a");
+    TokenEntity b = tokenEntity("revoke-b");
+    when(tokenRepository.findByUserId("u1")).thenReturn(List.of(a, b));
+
+    service.revokeAllForUser("u1", InvalidationReason.PASSWORD_CHANGED);
+
+    assertNotNull(a.getRevokedAt());
+    assertNotNull(b.getRevokedAt());
+    verify(tokenRepository).save(a);
+    verify(tokenRepository).save(b);
+    verify(bearerIdentityCache)
+        .invalidateUserAfterCommit("u1", InvalidationReason.PASSWORD_CHANGED);
+  }
+
+  @Test
+  void revokeAllForUser_noTokens_stillRegistersUserInvalidation() {
+    when(tokenRepository.findByUserId("u1")).thenReturn(List.of());
+
+    service.revokeAllForUser("u1", InvalidationReason.PASSWORD_CHANGED);
+
+    verify(tokenRepository, never()).save( any( TokenEntity.class));
+
+    verify(bearerIdentityCache)
+        .invalidateUserAfterCommit("u1", InvalidationReason.PASSWORD_CHANGED);
+  }
+
+  private static TokenEntity tokenEntity(String rawToken) {
+    TokenEntity te = new TokenEntity();
+    te.setTokenHash(sha256(rawToken));
+    te.setUserId("u1");
+    te.setExpiresAt(NOW.plus(1, ChronoUnit.HOURS));
+    return te;
   }
 
   private static String sha256(String raw) {
