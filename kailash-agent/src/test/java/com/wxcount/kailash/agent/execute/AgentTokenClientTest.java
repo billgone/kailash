@@ -106,10 +106,26 @@ class AgentTokenClientTest {
         .hasMessageContaining("no token");
   }
 
+  @Test
+  void loginRequestCarriesContentLength() {
+    server.tokenToReturn = "tok-1";
+    server.expiresAt = Instant.now().plus(Duration.ofHours(12));
+
+    client.authorizationHeader();
+
+    assertThat(server.contentLengthHeaders).hasSize(1);
+    assertThat(server.contentLengthHeaders.get(0))
+        .isEqualTo(String.valueOf(server.loginBodyBytes.get(0)));
+    assertThat(server.transferEncodings).containsExactly((String) null);
+  }
+
   static class FakeLoginServer {
 
     final AtomicInteger loginCount = new AtomicInteger();
     final List<String> requestBodies = new ArrayList<>();
+    final List<String> contentLengthHeaders = new ArrayList<>();
+    final List<String> transferEncodings = new ArrayList<>();
+    final List<Integer> loginBodyBytes = new ArrayList<>();
     volatile String tokenToReturn = "tok-1";
     volatile Instant expiresAt = Instant.now().plus(Duration.ofHours(12));
     volatile boolean failNextLogins;
@@ -124,8 +140,11 @@ class AgentTokenClientTest {
 
     private void handleLogin(HttpExchange exchange) throws IOException {
       loginCount.incrementAndGet();
-      requestBodies.add(
-          new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+      contentLengthHeaders.add(exchange.getRequestHeaders().getFirst("Content-Length"));
+      transferEncodings.add(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+      byte[] requestBodyBytes = exchange.getRequestBody().readAllBytes();
+      loginBodyBytes.add(requestBodyBytes.length);
+      requestBodies.add(new String(requestBodyBytes, StandardCharsets.UTF_8));
       try {
         if (failNextLogins) {
           exchange.sendResponseHeaders(503, -1);

@@ -81,7 +81,8 @@ kailash 的请求体上限为 **69 MiB**，公式是 **seed 64 MiB + 规格非 s
 JSON 请求余量 1 MiB**。这 1 MiB 用于 acquire/provision 最外层的 JSON 字段，保证合法
 seed 与非 seed 部分不会被 body Filter 提前拦截。seed 超过 64 MiB、但请求体不超过 69 MiB 时
 返回 seed 限额的 `400`；非 seed 部分超过有效上限返回 `400`；请求体超过 69 MiB 时在 seed
-校验之前返回 `413`。wxcount 公共默认仍为 64 MiB。
+校验之前返回 `413`。wxcount 公共默认仍为 64 MiB。带请求体的请求必须带 Content-Length；
+以 chunked（Transfer-Encoding: chunked）发送的请求体在这一步之前就被拒绝，返回 411。
 
 ### 插件迁移 { #seed-plugin-migration }
 

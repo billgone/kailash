@@ -36,6 +36,11 @@ below use `http://<your-host>:48080`.
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
 
+Requests with a body must carry a `Content-Length` header. `curl -d` and
+`curl --data-binary @file.json` do this; streaming a body (`curl -T -`) sends it
+chunked and is rejected with `411`. Request bodies are capped at 69 MiB (`413`
+above that).
+
 ## Start with acquire and release { #the-two-calls-every-workflow-needs }
 
 **Acquire** — `POST /api/slots`. A `redis` slot with the required base fields

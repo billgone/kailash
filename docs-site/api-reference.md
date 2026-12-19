@@ -34,6 +34,12 @@ debugging, though they aren't part of public OpenAPI.
   `idempotencyKey` look accepted while doing nothing. The `400` message names
   the offending field; the MCP surface names it in the tool-error message the
   same way.
+- **Request bodies** — a request with a body must send `Content-Length`. A body
+  sent with `Transfer-Encoding: chunked` is rejected before the handler runs with
+  `411` (`SYS-3007`, message `Content-Length header is required; chunked request
+  bodies are not supported`). The per-request cap is **69 MiB** (seeds:
+  [Seeds & Snapshots](guides/seeds-and-snapshots.md)); a declared `Content-Length`
+  above it returns `413`.
 - **Transitional states** — an endpoint answered with `409 SLOT-1017`
   (`SLOT_TRANSITIONAL`) means another operation's driver I/O is in flight on
   the same slot; the
@@ -407,7 +413,7 @@ preconditions before resending it unchanged.
 | Code | HTTP | Meaning |
 | --- | --- | --- |
 | `SYS-3001` | 500 | Internal error fallback (unexpected server-side failure; details only in the server log). |
-| `SYS-3007` | 400 | Request body unreadable or rejected: broken JSON, a type mismatch, or an **unknown field** (typo'd key, or a field placed at the wrong level — e.g. `idempotencyKey` inside `spec` instead of at the top level of the acquire request). The response message names the offending field — `unknown field "idempotencyKey" for category "mysql" (valid fields: ...)` — with no Jackson internals leak (no class names, locations, or input values). |
+| `SYS-3007` | 400 / 413 / 411 | Request body unreadable or rejected: broken JSON, a type mismatch, or an **unknown field** (typo'd key, or a field placed at the wrong level — e.g. `idempotencyKey` inside `spec` instead of at the top level of the acquire request). The response message names the offending field — `unknown field "idempotencyKey" for category "mysql" (valid fields: ...)` — with no Jackson internals leak (no class names, locations, or input values). Also returned by the request-size filter before the handler runs: 413 when the declared Content-Length exceeds the per-request cap (69 MiB), 411 when the body is sent chunked — see Conventions above. |
 
 **Data-plane agent (`AGENT-…`)** — returned to slot callers when the
 reverse JSON-RPC dispatch to the slot's owning agent fails (separate-agent

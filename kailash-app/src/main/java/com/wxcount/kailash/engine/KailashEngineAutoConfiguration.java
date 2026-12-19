@@ -5,7 +5,6 @@
 package com.wxcount.kailash.engine;
 
 import com.wxcount.common.json.Jackson;
-import com.wxcount.framework.web.BoundedRequestWrapper;
 import com.wxcount.framework.web.RequestSizeLimitFilter;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.kailash.cdprelay.seam.RelayAuthorizer;
@@ -127,13 +126,7 @@ public class KailashEngineAutoConfiguration {
   public FilterRegistrationBean<RequestSizeLimitFilter> requestSizeLimitFilter(
       ObjectMapper objectMapper) {
     FilterRegistrationBean<RequestSizeLimitFilter> registration = new FilterRegistrationBean<>();
-    registration.setFilter(
-        new RequestSizeLimitFilter(
-            objectMapper,
-            MAX_REQUEST_BODY_BYTES,
-            BoundedRequestWrapper.DEFAULT_MAX_PARAMETERS,
-            BoundedRequestWrapper.DEFAULT_MAX_PARTS,
-            BoundedRequestWrapper.DEFAULT_MAX_FIELD_BYTES));
+    registration.setFilter(new RequestSizeLimitFilter(objectMapper, MAX_REQUEST_BODY_BYTES));
     registration.addUrlPatterns("/api/*");
     registration.setDispatcherTypes(DispatcherType.REQUEST);
     registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 3);

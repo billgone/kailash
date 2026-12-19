@@ -251,6 +251,8 @@ curl -sS -u <user>:<password> -X POST http://<host>:18080/api/slots \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
 
+Every request with a body must carry Content-Length. Chunked uploads (Transfer-Encoding: chunked, e.g. curl -T -) are rejected with 411 before the handler runs; curl -d and curl --data-binary @file.json are fine. The per-request cap is 69 MiB (413).
+
 Per-category fields come from `describe_category` or the docs site category pages. Full endpoint
 reference: [api-reference](https://qiangyt.github.io/kailash/api-reference/). Driving the API
 without any client, and generating your own client from the OpenAPI spec:
@@ -340,6 +342,8 @@ Basic auth) when no MCP client is at hand. Work the questions in order:
 | `503 SLOT-1010 NO_AVAILABLE_INSTANCE` | no healthy registered instance (for the requested version), or none declared at all | `GET /api/categories/{cat}/instances`; a DOWN instance recovers via the agent's next healthy heartbeat report, a moved/rotated one needs an `agent.yml` edit + agent restart |
 | `503 SLOT-1015 NO_CAPACITY` | healthy instances exist but all are full | release leaked slots, or declare more instances in the agent's inventory |
 | `503 AGENT-1003 kailash.agent.disconnected` | the slot's owning agent is offline (WebSocket down, split deployments) | fail-fast by design; it heals when the agent reconnects — ask the operator |
+| `411 SYS-3007` | the request body was sent chunked (`Transfer-Encoding: chunked`) with no `Content-Length` | send the body with a known length — `curl -d`, `curl --data-binary @file.json`; never stream it (`curl -T -`) |
+| `413 SYS-3007` | the request body exceeds the 69 MiB per-request cap (checked before the handler runs) | shrink the body — an inline seed is capped at 64 MiB |
 | `404` on a slot that worked minutes ago | its TTL expired and the sweeper reclaimed it (or someone released it) | size `timeoutSeconds` to the real need; release proactively |
 | `410 SLOT-1016` on the Chrome relay | the slot behind the relay expired | same as above — re-acquire |
 | `403` on release | the slot belongs to someone else (ownership isolation) | ask the owner to release it, or a ROOT user |

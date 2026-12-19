@@ -53,7 +53,12 @@ public class DataplaneClient {
     JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
     requestFactory.setReadTimeout(timeout);
     this.restClient =
-        RestClient.builder().baseUrl(controlPlaneUrl).requestFactory(requestFactory).build();
+        RestClient.builder()
+            .baseUrl(controlPlaneUrl)
+            .requestFactory(requestFactory)
+
+            .bufferContent((uri, method) -> true)
+            .build();
     this.tokenManager =
         new ControlPlaneTokenManager(
             restClient, serviceToken, controlPlaneUsername, controlPlanePassword);

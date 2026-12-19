@@ -32,6 +32,10 @@ tags: [client]
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
+带请求体的请求必须带 `Content-Length` 头。`curl -d`、`curl --data-binary @file.json`
+会带；流式上传（`curl -T -`）是 chunked 发的，会被拒绝，返回 `411`。请求体上限 69 MiB
+（超出返回 `413`）。
+
 ## 先试申请和释放 { #the-two-calls-every-workflow-needs }
 
 **acquire**——`POST /api/slots`。一个 `redis` slot，带上所有 category 都必填的基类字段（`callerApp`、`callerRun`、`timeoutSeconds`）：

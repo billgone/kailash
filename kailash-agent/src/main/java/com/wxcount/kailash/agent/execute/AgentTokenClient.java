@@ -41,7 +41,12 @@ public class AgentTokenClient {
     JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
     requestFactory.setReadTimeout(timeout);
     this.restClient =
-        RestClient.builder().baseUrl(controlPlaneUrl).requestFactory(requestFactory).build();
+        RestClient.builder()
+            .baseUrl(controlPlaneUrl)
+            .requestFactory(requestFactory)
+
+            .bufferContent((uri, method) -> true)
+            .build();
     this.username = username;
     this.password = password;
   }

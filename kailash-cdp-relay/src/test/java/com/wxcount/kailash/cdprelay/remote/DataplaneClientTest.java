@@ -391,6 +391,53 @@ class DataplaneClientTest {
     assertThat(aliveRequests).hasValue(0);
   }
 
+  @Test
+  @DisplayName(
+      "login, authorize and alive requests: Content-Length equals the body bytes, no Transfer-Encoding")
+  void loginAuthorizeAndAliveCarryContentLength() {
+    AtomicReference<String> loginContentLength = new AtomicReference<>();
+    AtomicReference<String> loginTransferEncoding = new AtomicReference<>();
+    AtomicInteger loginBodyBytes = new AtomicInteger();
+    AtomicReference<String> authorizeContentLength = new AtomicReference<>();
+    AtomicReference<String> authorizeTransferEncoding = new AtomicReference<>();
+    AtomicInteger authorizeBodyBytes = new AtomicInteger();
+    AtomicReference<String> aliveContentLength = new AtomicReference<>();
+    AtomicReference<String> aliveTransferEncoding = new AtomicReference<>();
+    AtomicInteger aliveBodyBytes = new AtomicInteger();
+    server.createContext(
+        LOGIN_PATH,
+        exchange -> {
+          recordRequest(exchange, loginContentLength, loginTransferEncoding, loginBodyBytes);
+          writeResponse(
+              exchange, 200, "{\"token\":\"login-token\",\"expiresAt\":\"2026-10-24T12:34:56Z\"}");
+        });
+    server.createContext(
+        AUTHORIZE_PATH,
+        exchange -> {
+          recordRequest(
+              exchange, authorizeContentLength, authorizeTransferEncoding, authorizeBodyBytes);
+          writeResponse(exchange, 200, AUTHORIZATION_JSON);
+        });
+    server.createContext(
+        ALIVE_PATH,
+        exchange -> {
+          recordRequest(exchange, aliveContentLength, aliveTransferEncoding, aliveBodyBytes);
+          writeResponse(exchange, 200, "{\"alive\":[\"slot-1\"]}");
+        });
+    DataplaneClient loginClient =
+        new DataplaneClient(controlPlaneUrl, null, "relay-agent", "secret", TIMEOUT);
+
+    loginClient.authorize("slot-1", "Bearer user-token");
+    loginClient.alive(List.of("slot-1"));
+
+    assertThat(loginContentLength.get()).isEqualTo(String.valueOf(loginBodyBytes.get()));
+    assertThat(loginTransferEncoding.get()).isNull();
+    assertThat(authorizeContentLength.get()).isEqualTo(String.valueOf(authorizeBodyBytes.get()));
+    assertThat(authorizeTransferEncoding.get()).isNull();
+    assertThat(aliveContentLength.get()).isEqualTo(String.valueOf(aliveBodyBytes.get()));
+    assertThat(aliveTransferEncoding.get()).isNull();
+  }
+
   static Stream<Arguments> errorStatusMappings() {
     return Stream.of(
         Arguments.of(400, ServiceUnavailableException.class),
@@ -485,6 +532,17 @@ class DataplaneClientTest {
               new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
           writeResponse(exchange, status, body);
         });
+  }
+
+  private static void recordRequest(
+      HttpExchange exchange,
+      AtomicReference<String> contentLength,
+      AtomicReference<String> transferEncoding,
+      AtomicInteger bodyBytes)
+      throws IOException {
+    contentLength.set(exchange.getRequestHeaders().getFirst("Content-Length"));
+    transferEncoding.set(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+    bodyBytes.set(exchange.getRequestBody().readAllBytes().length);
   }
 
   private static void writeResponse(HttpExchange exchange, int status, String body)

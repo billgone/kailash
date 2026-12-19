@@ -97,7 +97,9 @@ allowance covers the outer acquire/provision JSON fields, so a legal seed and
 envelope are not rejected by the body filter first. A seed over 64 MiB in a body
 of at most 69 MiB returns the seed-limit `400`; an envelope over its effective
 limit returns `400`; a body over 69 MiB returns `413` before seed validation. The
-shared wxcount default remains 64 MiB.
+shared wxcount default remains 64 MiB. Requests with a body must send
+Content-Length; a body sent with Transfer-Encoding: chunked is rejected with 411
+before this check runs.
 
 ### Plugin migration { #seed-plugin-migration }
 

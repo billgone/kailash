@@ -14,6 +14,8 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -37,12 +39,21 @@ class KailashApiClientTest {
 
   private static String baseUrl;
 
+  private static final AtomicReference<String> recordedContentLength = new AtomicReference<>();
+
+  private static final AtomicReference<String> recordedTransferEncoding = new AtomicReference<>();
+
+  private static final AtomicInteger recordedBodyBytes = new AtomicInteger(-1);
+
   @BeforeAll
   static void startServer() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext(
         "/api/slots",
         exchange -> {
+          recordedContentLength.set(exchange.getRequestHeaders().getFirst("Content-Length"));
+          recordedTransferEncoding.set(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+          recordedBodyBytes.set(exchange.getRequestBody().readAllBytes().length);
           byte[] bytes = SLOT_JSON.getBytes(StandardCharsets.UTF_8);
           exchange.getResponseHeaders().set("Content-Type", "application/json");
           exchange.sendResponseHeaders(200, bytes.length);
@@ -93,5 +104,26 @@ class KailashApiClientTest {
                     .acquire(new AcquireRequest(ClientTestSlotSpec.of("client-test"))))
         .isInstanceOf(SystemException.class)
         .hasRootCauseInstanceOf(InvalidTypeIdException.class);
+  }
+
+  @Test
+  @DisplayName("acquire 请求带 Content-Length 且无 Transfer-Encoding（非 chunked，服务端即将拒 411）")
+  void acquireRequestCarriesContentLength() throws Exception {
+    recordedContentLength.set(null);
+    recordedTransferEncoding.set(null);
+    recordedBodyBytes.set(-1);
+
+    ApiClient apiClient =
+        KailashApiClient.builder().baseUrl(baseUrl).basicAuth("user", "password").build();
+
+    new SlotControllerApi(apiClient)
+        .acquire(new AcquireRequest(ClientTestSlotSpec.of("client-test")));
+
+    assertThat(recordedTransferEncoding.get()).as("acquire 请求不得是 chunked（服务端将回 411）").isNull();
+    assertThat(recordedContentLength.get())
+        .as("Content-Length 头应等于服务端实收请求体字节数")
+        .isNotNull()
+        .isEqualTo(String.valueOf(recordedBodyBytes.get()));
+    apiClient.close();
   }
 }
