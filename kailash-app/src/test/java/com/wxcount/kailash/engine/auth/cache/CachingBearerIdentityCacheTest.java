@@ -30,12 +30,15 @@ class CachingBearerIdentityCacheTest {
 
   private SimpleMeterRegistry registry;
 
+  private TypedCache<BearerIdentityKey, BearerIdentity> typedCache;
+
   private CachingBearerIdentityCache cache;
 
   @BeforeEach
   void setUp() {
     registry = new SimpleMeterRegistry();
-    cache = new CachingBearerIdentityCache(CachingBearerIdentityCache.newTypedCache(100, registry));
+    typedCache = CachingBearerIdentityCache.newTypedCache(100, registry);
+    cache = new CachingBearerIdentityCache(typedCache, new AfterCommitInvalidation(typedCache));
   }
 
   @Test
@@ -45,11 +48,11 @@ class CachingBearerIdentityCacheTest {
     BearerIdentityLookupResult first = cache.get(KEY, loader);
 
     assertThat(first.hit()).isFalse();
-    verify(loader).apply(KEY);
 
     BearerIdentityLookupResult second = cache.get(KEY, loader);
 
     assertThat(second.hit()).isTrue();
+
     verify(loader, times(1)).apply(KEY);
   }
 
@@ -106,7 +109,9 @@ class CachingBearerIdentityCacheTest {
   @Test
   void get_cacheFailure_propagatesSameException() {
     RuntimeException failure = new IllegalStateException("cache failed");
-    CachingBearerIdentityCache caching = new CachingBearerIdentityCache(failingCache(failure));
+    TypedCache<BearerIdentityKey, BearerIdentity> failing = failingCache(failure);
+    CachingBearerIdentityCache caching =
+        new CachingBearerIdentityCache(failing, new AfterCommitInvalidation(failing));
     Function<BearerIdentityKey, BearerIdentity> loader = loaderReturning(futureIdentity());
 
     RuntimeException thrown = assertThrows(RuntimeException.class, () -> caching.get(KEY, loader));

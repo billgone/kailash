@@ -6,8 +6,6 @@ package com.wxcount.kailash.engine.auth.cache;
 
 import com.github.benmanes.caffeine.cache.Ticker;
 import com.wxcount.common.cache.TypedCache;
-import com.wxcount.common.error.SystemErrorCode;
-import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.framework.cache.TypedCacheBuilder;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -19,8 +17,12 @@ public final class CachingBearerIdentityCache implements BearerIdentityCache {
 
   private final TypedCache<BearerIdentityKey, BearerIdentity> cache;
 
-  public CachingBearerIdentityCache(TypedCache<BearerIdentityKey, BearerIdentity> cache) {
+  private final AfterCommitInvalidation afterCommit;
+
+  public CachingBearerIdentityCache(
+      TypedCache<BearerIdentityKey, BearerIdentity> cache, AfterCommitInvalidation afterCommit) {
     this.cache = cache;
+    this.afterCommit = afterCommit;
   }
 
   public static TypedCache<BearerIdentityKey, BearerIdentity> newTypedCache(
@@ -43,17 +45,11 @@ public final class CachingBearerIdentityCache implements BearerIdentityCache {
 
   @Override
   public void invalidateTokenAfterCommit(BearerIdentityKey key, InvalidationReason reason) {
-    throw unsupportedSynchronousInvalidation();
+    afterCommit.registerTokenInvalidation(key, reason);
   }
 
   @Override
   public void invalidateUserAfterCommit(String userId, InvalidationReason reason) {
-    throw unsupportedSynchronousInvalidation();
-  }
-
-  private static InternalErrorException unsupportedSynchronousInvalidation() {
-    return new InternalErrorException(
-        SystemErrorCode.ILLEGAL_STATE,
-        "Bearer 身份缓存条目必须在事务提交后失效（提交前清条目会被并发加载写回旧值）；" + "本实例未配置提交后失效登记，不能执行失效");
+    afterCommit.registerUserInvalidation(userId, reason);
   }
 }
