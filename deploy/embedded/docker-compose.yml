@@ -44,6 +44,9 @@ services:
       PG_ADMIN_PASSWORD: ${PG_ADMIN_PASSWORD}
       LOGGING_FILE_NAME: /logs/kailash.log
       KAILASH_SLOT_MAX_TIMEOUT: 1h
+
+      KAILASH_AUTH_BEARER_CACHE_ENABLED: ${KAILASH_AUTH_BEARER_CACHE_ENABLED:-true}
+      KAILASH_AUTH_BEARER_CACHE_MAXIMUM_SIZE: ${KAILASH_AUTH_BEARER_CACHE_MAXIMUM_SIZE:-10000}
     volumes:
       - ./data/kailash:/data
       - ./data/agent-snapshots:/data/agent-snapshots

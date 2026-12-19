@@ -22,7 +22,10 @@ Every `/api/*` request is authenticated; the login endpoint itself,
   password returns a token good for `kailash.auth.token-ttl` (default **12h**);
   send it as `Authorization: Bearer ...`. Only the token's SHA-256 is stored;
   `POST /api/auth/logout` revokes it early, and expired tokens are purged by a
-  periodic sweep.
+  periodic sweep. The server keeps each token's identity in an in-memory cache;
+  that cache entry is dropped immediately after `POST /api/auth/logout`, a
+  password change, deleting the user, or a profile update. You can turn the
+  cache off with `kailash.auth.bearer-cache.enabled=false` if you ever need to.
 
 Both channels are enumeration-safe: a wrong password and a nonexistent user
 return the identical `401 AUTH-1002` and take the same time; an expired,

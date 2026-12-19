@@ -9,7 +9,7 @@
 **`local`（默认）**——kailash 自管账号。有一个内建的 `root` 用户（密码来自环境变量 `KAILASH_ROOT_PASSWORD`；缺了它 kailash 拒绝启动），ROOT 再经 API 给人建 USER 账号、给数据面进程建 AGENT 账号。每个 `/api/*` 请求都要认证；登录端点本身、`/actuator/health` 与 `/v3/api-docs` 匿名访问；`/actuator/metrics` 与 `/actuator/prometheus` 仅 ROOT 可调。认证走两条通道：
 
 - **Basic**——每个请求带 `Authorization: Basic ...`。脚本和 CI 用着方便；加固部署可以 `kailash.auth.basic-enabled=false` 把它关掉，毕竟它每次都发可逆凭证。
-- **登录换 Bearer**——`POST /api/auth/login` 带用户名密码，换回一枚 token，有效期为 `kailash.auth.token-ttl`（默认 **12h**）；之后请求带 `Authorization: Bearer ...`。落库的只有 token 的 SHA-256；`POST /api/auth/logout` 可提前吊销，过期 token 由周期清扫物理删除。
+- **登录换 Bearer**——`POST /api/auth/login` 带用户名密码，换回一枚 token，有效期为 `kailash.auth.token-ttl`（默认 **12h**）；之后请求带 `Authorization: Bearer ...`。落库的只有 token 的 SHA-256；`POST /api/auth/logout` 可提前吊销，过期 token 由周期清扫物理删除。服务端会在内存里缓存 token 对应的身份，`POST /api/auth/logout`、改密、删用户、改资料之后立即失效；需要时可以用 `kailash.auth.bearer-cache.enabled=false` 把缓存关掉。
 
 两条通道都防枚举：密码错和用户不存在返回同一个 `401 AUTH-1002`，耗时也拉平；token 过期、被吊销、查无此 token 一律返回同一个 `401 AUTH-1003`。
 
