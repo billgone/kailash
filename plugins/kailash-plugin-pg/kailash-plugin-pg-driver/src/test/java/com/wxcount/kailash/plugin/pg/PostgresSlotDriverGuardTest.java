@@ -27,6 +27,7 @@ import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -122,6 +123,7 @@ class PostgresSlotDriverGuardTest {
   private InMemorySnapshotStore store;
 
   private PostgresSlotDriver driver;
+  private SimpleMeterRegistry meterRegistry;
 
   private void stubRoleExists() {
     when(jdbc.queryForList(
@@ -136,6 +138,7 @@ class PostgresSlotDriverGuardTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     store = new InMemorySnapshotStore();
+    meterRegistry = new SimpleMeterRegistry();
 
     when(jdbc.queryForObject("SELECT current_setting('server_version_num')::int", Integer.class))
         .thenReturn(180004);
@@ -149,7 +152,8 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema);
+            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            meterRegistry);
   }
 
   @Test
@@ -226,7 +230,8 @@ class PostgresSlotDriverGuardTest {
             new PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
-            req -> conn);
+            req -> conn,
+            meterRegistry);
 
     assertThatThrownBy(
             () ->
@@ -258,7 +263,8 @@ class PostgresSlotDriverGuardTest {
             new PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
-            req -> conn);
+            req -> conn,
+            meterRegistry);
 
     assertThatThrownBy(
             () ->
@@ -492,7 +498,8 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema);
+            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            meterRegistry);
     Slot slot =
         provisionedSlot(
             "s-snap-savefail", "tenant_snap_savefail", new SlotCredentials("u1", "p1", null));
@@ -514,7 +521,8 @@ class PostgresSlotDriverGuardTest {
             new InMemoryCredentialGroupStore(),
             new PgPluginProperties(),
             corruptStore,
-            handle -> jdbc);
+            handle -> jdbc,
+            meterRegistry);
     Slot slot = newSlot("s-restore-corrupt", "tenant_restore_corrupt");
 
     assertThatThrownBy(() -> corruptDriver.restoreSameNamespace(shell(slot), "pg-snap-corrupt"))
@@ -536,7 +544,8 @@ class PostgresSlotDriverGuardTest {
             new InMemoryCredentialGroupStore(),
             new PgPluginProperties(),
             failingStore,
-            handle -> jdbc);
+            handle -> jdbc,
+            meterRegistry);
     Slot slot = newSlot("s-restore-iofail", "tenant_restore_iofail");
 
     assertThatThrownBy(() -> failingDriver.restoreSameNamespace(shell(slot), "pg-snap-iofail"))
@@ -988,7 +997,8 @@ class PostgresSlotDriverGuardTest {
             new com.wxcount.kailash.plugin.pg.driver.PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
-            req -> conn);
+            req -> conn,
+            meterRegistry);
 
     assertThatThrownBy(
             () ->
@@ -1021,7 +1031,8 @@ class PostgresSlotDriverGuardTest {
             new InMemoryCredentialGroupStore(),
             props,
             new InMemorySnapshotStore(),
-            handle -> jdbc);
+            handle -> jdbc,
+            meterRegistry);
     Slot slot = newSlot(SLOT_ID, "placeholder");
 
     assertThatThrownBy(
@@ -1095,7 +1106,8 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> null);
+            (instance, schema, serverMajor) -> null,
+            meterRegistry);
     Slot slot =
         provisionedSlot(
             "s-snap-nulldump", "tenant_snap_nulldump", new SlotCredentials("u1", "p1", null));

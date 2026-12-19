@@ -175,6 +175,15 @@ Disabled categories remain visible and their instances keep registering —
 | `POST` | `/api/categories/{category}/enable` | ROOT | Flip `enabled` to true. Idempotent; unknown category → 404 (`SLOT-1009`). |
 | `POST` | `/api/categories/{category}/disable` | ROOT | Flip `enabled` to false. Idempotent; unknown → 404; active slots → 409 (`SLOT-1002`). |
 
+## Agent Metrics
+
+Manual control over the agent metrics forwarding described in
+[Metrics & Monitoring](administration/metrics.md#manual-refresh-post-apiagent-metricsrefresh).
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| `POST` | `/api/agent-metrics/refresh` | ROOT | Pull every connected remote agent's metrics snapshot now. One result per agent (`success`, `failed`, or `skipped`); optional `agentId` query parameter narrows it to one agent. |
+
 ## Instances
 
 Instances reach the pool through the owning agent's declarative `agent.yml`

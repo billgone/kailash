@@ -109,6 +109,7 @@ impl From<&str> for ContentType {
     }
 }
 
+pub mod agent_metrics_controller_api;
 pub mod audit_controller_api;
 pub mod auth_controller_api;
 pub mod category_controller_api;

@@ -247,7 +247,7 @@ public class UserManagementService {
         null);
   }
 
-  public void delete(String userId) {
+  public UserEntity delete(String userId) {
     UserEntity user =
         userRepository
             .findById(userId)
@@ -266,6 +266,7 @@ public class UserManagementService {
     userRepository.deleteById(userId);
     disconnectAgentConnection(user.getUsername(), "user deleted");
     log.info("[auth] user deleted: username={}, userId={}", user.getUsername(), userId);
+    return user;
   }
 
   public void changePassword(String userId, String newPassword) {

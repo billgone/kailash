@@ -118,11 +118,13 @@ class UserManagementServiceTest {
     when(snapshotRepository.countByOwner("u1")).thenReturn(0L);
     stubAgentConnections();
 
-    service.delete("u1");
+    UserEntity deleted = service.delete("u1");
 
     verify(authTokenService).revokeAllForUser("u1", InvalidationReason.USER_DELETED);
     verify(userRepository).deleteById("u1");
     verify(agentConnectionRegistry).disconnect(eq("zhangsan"), eq("user deleted"));
+
+    assertEquals("zhangsan", deleted.getUsername());
   }
 
   private static UserEntity entity(String id, String username) {

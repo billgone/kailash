@@ -1,6 +1,8 @@
 /* tslint:disable */
 /* eslint-disable */
 export * from './AcquireRequest';
+export * from './AgentMetricsRefreshResponse';
+export * from './AgentMetricsRefreshResult';
 export * from './AuditEventPage';
 export * from './AuditEventView';
 export * from './AuditStatsBucket';

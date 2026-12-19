@@ -3,6 +3,7 @@
 __version__ = "0.2.1"
 
 __all__ = [
+    "AgentMetricsControllerApi",
     "AuditControllerApi",
     "AuthControllerApi",
     "CategoryControllerApi",
@@ -26,6 +27,8 @@ __all__ = [
     "ApiAttributeError",
     "ApiException",
     "AcquireRequest",
+    "AgentMetricsRefreshResponse",
+    "AgentMetricsRefreshResult",
     "AuditEventPage",
     "AuditEventView",
     "AuditStatsBucket",
@@ -109,6 +112,7 @@ __all__ = [
     "UserResponse",
 ]
 
+from kailash_client.generated.api.agent_metrics_controller_api import AgentMetricsControllerApi as AgentMetricsControllerApi
 from kailash_client.generated.api.audit_controller_api import AuditControllerApi as AuditControllerApi
 from kailash_client.generated.api.auth_controller_api import AuthControllerApi as AuthControllerApi
 from kailash_client.generated.api.category_controller_api import CategoryControllerApi as CategoryControllerApi
@@ -134,6 +138,8 @@ from kailash_client.generated.exceptions import ApiAttributeError as ApiAttribut
 from kailash_client.generated.exceptions import ApiException as ApiException
 
 from kailash_client.generated.models.acquire_request import AcquireRequest as AcquireRequest
+from kailash_client.generated.models.agent_metrics_refresh_response import AgentMetricsRefreshResponse as AgentMetricsRefreshResponse
+from kailash_client.generated.models.agent_metrics_refresh_result import AgentMetricsRefreshResult as AgentMetricsRefreshResult
 from kailash_client.generated.models.audit_event_page import AuditEventPage as AuditEventPage
 from kailash_client.generated.models.audit_event_view import AuditEventView as AuditEventView
 from kailash_client.generated.models.audit_stats_bucket import AuditStatsBucket as AuditStatsBucket

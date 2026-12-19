@@ -39,6 +39,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
@@ -87,11 +88,14 @@ import tools.jackson.databind.node.ObjectNode;
 
 import static com.wxcount.kailash.engine.agent.repository.OperationEntity.OperationStatus;
 import static com.wxcount.kailash.engine.agent.repository.OperationEntity.OperationType;
+import static com.wxcount.kailash.engine.observability.ElapsedMillisMatchers.elapsedPhaseMillis;
+import static com.wxcount.kailash.engine.observability.ElapsedMillisMatchers.elapsedPhaseMillisAtLeast;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -100,6 +104,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AgentOperationServiceTest {
@@ -123,6 +128,7 @@ class AgentOperationServiceTest {
   private AuditService auditService;
   private AuditEventRepository auditEventRepository;
   private JsonRpcServer jsonRpcServer;
+  private KailashMetrics metrics;
   private AgentOperationService service;
 
   @BeforeEach
@@ -132,6 +138,7 @@ class AgentOperationServiceTest {
     auditService = mock(AuditService.class);
     auditEventRepository = mock(AuditEventRepository.class);
     jsonRpcServer = mock(JsonRpcServer.class);
+    metrics = mock(KailashMetrics.class);
     stubRepository();
     stubInvokeIncomplete();
     properties = new AgentOperationProperties();
@@ -190,6 +197,28 @@ class AgentOperationServiceTest {
             eq(resultJson),
             any(Instant.class));
     writeBeforeAck.verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("success"), elapsedPhaseMillis());
+  }
+
+  @Test
+  void journalFailureRecordsFailedDispatchWithoutResultTiming() {
+    IllegalStateException databaseDown = new IllegalStateException("database-down");
+    when(repository.save(any(OperationEntity.class))).thenThrow(databaseDown);
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isSameAs(databaseDown);
+
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("failure"), elapsedPhaseMillis());
+    verify(metrics, never())
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), anyString(), anyLong());
+    verifyNoInteractions(jsonRpcServer);
   }
 
   @Test
@@ -226,6 +255,10 @@ class AgentOperationServiceTest {
     assertThat(operation.getFinishedAt()).isNotNull();
 
     verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("failure"), elapsedPhaseMillis());
   }
 
   @Test
@@ -326,6 +359,10 @@ class AgentOperationServiceTest {
     OperationEntity operation = onlyOperation();
     assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
     assertThat(operation.getFinishedAt()).isNotNull();
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis());
   }
 
   @Test
@@ -356,6 +393,11 @@ class AgentOperationServiceTest {
     allowInterrupterExit.complete(null);
     assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.CANCELLED);
     assertDoesNotThrow(() -> interrupter.get(1, TimeUnit.SECONDS));
+
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis());
   }
 
   @Test
@@ -372,7 +414,8 @@ class AgentOperationServiceTest {
 
   @Test
   void waitTimeoutCancelsAndThrowsOperationTimeout() {
-    properties.setOperationTimeout(Duration.ofMillis(200));
+    Duration operationTimeout = Duration.ofMillis(200);
+    properties.setOperationTimeout(operationTimeout);
 
     assertThatThrownBy(
             () ->
@@ -383,6 +426,15 @@ class AgentOperationServiceTest {
         .hasCauseInstanceOf(TimeoutException.class);
 
     assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    verify(metrics)
+        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+
+    verify(metrics)
+        .recordAgentOperation(
+            eq("ACQUIRE"),
+            eq("result"),
+            eq("timeout"),
+            elapsedPhaseMillisAtLeast(operationTimeout.toMillis()));
   }
 
   @Test
@@ -2317,6 +2369,7 @@ class AgentOperationServiceTest {
             auditService,
             auditEventRepository,
             jsonRpcServer,
+            metrics,
             reconciler == null ? emptyProvider() : providerOf(reconciler),
             stripes == null ? emptyProvider() : providerOf(stripes));
   }

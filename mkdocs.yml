@@ -91,6 +91,7 @@ plugins:
             Compose Stack Reference: Compose 栈参考
             Instances & Enablement: 实例与开关
             Meta & Snapshot Stores: 元数据与快照存储
+            Metrics & Monitoring: 指标与监控
             Plugin Development: 插件开发
             Anatomy: 插件结构
             SPI Contract: SPI 契约
@@ -172,6 +173,7 @@ nav:
       - Compose Stack Reference: administration/compose-stack.md
       - Instances & Enablement: administration/instances-and-enablement.md
       - Meta & Snapshot Stores: administration/meta-and-snapshot-stores.md
+      - Metrics & Monitoring: administration/metrics.md
   - Plugin Development:
       - Anatomy: plugin-development/anatomy.md
       - SPI Contract: plugin-development/spi-contract.md

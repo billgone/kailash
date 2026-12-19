@@ -1,6 +1,8 @@
   # noqa: E501
 
 from kailash_client.generated.models.acquire_request import AcquireRequest
+from kailash_client.generated.models.agent_metrics_refresh_response import AgentMetricsRefreshResponse
+from kailash_client.generated.models.agent_metrics_refresh_result import AgentMetricsRefreshResult
 from kailash_client.generated.models.audit_event_page import AuditEventPage
 from kailash_client.generated.models.audit_event_view import AuditEventView
 from kailash_client.generated.models.audit_stats_bucket import AuditStatsBucket
@@ -85,6 +87,8 @@ from kailash_client.generated.models.user_response import UserResponse
 
 __all__ = [
     "AcquireRequest",
+    "AgentMetricsRefreshResponse",
+    "AgentMetricsRefreshResult",
     "AuditEventPage",
     "AuditEventView",
     "AuditStatsBucket",

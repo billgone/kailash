@@ -22,6 +22,7 @@ import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.PrintWriter;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +87,12 @@ class PostgresSlotDriverSnapshotTest {
     this.properties.setDumpBinary(PgDump18BinaryFixture.bootstrap());
     this.driver =
         new PostgresSlotDriver(
-            catalog, new InMemoryCredentialGroupStore(), properties, snapshotStore, h -> jdbc);
+            catalog,
+            new InMemoryCredentialGroupStore(),
+            properties,
+            snapshotStore,
+            h -> jdbc,
+            new SimpleMeterRegistry());
   }
 
   @AfterAll
@@ -632,14 +638,24 @@ class PostgresSlotDriverSnapshotTest {
     InstanceCatalog catalog = mock(InstanceCatalog.class);
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(handle);
     return new PostgresSlotDriver(
-        catalog, new InMemoryCredentialGroupStore(), properties, store, h -> jdbc);
+        catalog,
+        new InMemoryCredentialGroupStore(),
+        properties,
+        store,
+        h -> jdbc,
+        new SimpleMeterRegistry());
   }
 
   private PostgresSlotDriver newDriverWithJdbc(Function<InstanceHandle, JdbcTemplate> jdbcFactory) {
     InstanceCatalog catalog = mock(InstanceCatalog.class);
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(handle);
     return new PostgresSlotDriver(
-        catalog, new InMemoryCredentialGroupStore(), properties, snapshotStore, jdbcFactory);
+        catalog,
+        new InMemoryCredentialGroupStore(),
+        properties,
+        snapshotStore,
+        jdbcFactory,
+        new SimpleMeterRegistry());
   }
 
   private void insertInSingleDeferredTxn(String... insertSqls) throws SQLException {

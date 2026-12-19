@@ -17,6 +17,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditService;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import java.time.Instant;
@@ -138,6 +139,7 @@ class AgentReconcileFacadeTest {
             mock(AuditService.class),
             mock(AuditEventRepository.class),
             jsonRpcServer,
+            mock(KailashMetrics.class),
             emptyProvider(),
             emptyProvider());
     AgentReconcileFacade lateResultFacade = new AgentReconcileFacade(realService, directExecutor);

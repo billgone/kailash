@@ -1,3 +1,4 @@
+from kailash_client.generated.api.agent_metrics_controller_api import AgentMetricsControllerApi
 from kailash_client.generated.api.audit_controller_api import AuditControllerApi
 from kailash_client.generated.api.auth_controller_api import AuthControllerApi
 from kailash_client.generated.api.category_controller_api import CategoryControllerApi

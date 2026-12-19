@@ -13,6 +13,7 @@ import com.wxcount.kailash.agent.execute.AgentTokenClient;
 import com.wxcount.kailash.agentcore.kernel.AgentDriverRegistry;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
 import com.wxcount.kailash.agentcore.kernel.AgentKernel;
+import com.wxcount.kailash.agentcore.kernel.AgentMetricsSnapshotter;
 import com.wxcount.kailash.agentcore.kernel.AgentOperationExecutor;
 import com.wxcount.kailash.agentcore.kernel.AgentSnapshotReconciler;
 import com.wxcount.kailash.agentcore.kernel.AgentSpecModules;
@@ -24,6 +25,7 @@ import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SpecModule;
+import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -103,16 +105,24 @@ public class AgentBeanConfiguration {
     return new AgentSnapshotReconciler(properties.getSnapshot().getDir());
   }
 
+  @Bean(destroyMethod = "close")
+  AgentMetricsSnapshotter agentMetricsSnapshotter(
+      PrometheusMeterRegistry registry, ObjectMapper objectMapper) {
+    return new AgentMetricsSnapshotter(registry.getPrometheusRegistry(), objectMapper);
+  }
+
   @Bean
   JsonRpcDispatcher agentRpcDispatcher(
       AgentOperationExecutor executor,
       AgentSnapshotReconciler reconciler,
-      AgentStripeExecutor stripes) {
+      AgentStripeExecutor stripes,
+      AgentMetricsSnapshotter snapshotter) {
     JsonRpcDispatcher dispatcher = new JsonRpcDispatcher();
     executor.registerSlotHandlers(dispatcher);
     executor.registerReconcileHandler(dispatcher);
     reconciler.registerHandler(dispatcher, executor::busy);
     stripes.onIdle(() -> reconciler.reconcilePendingIfIdle(executor::busy));
+    snapshotter.registerHandler(dispatcher);
     return dispatcher;
   }
 

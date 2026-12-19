@@ -10,6 +10,7 @@ import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
 import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -33,7 +34,11 @@ class PgPluginAutoConfigurationTest {
     assertThatThrownBy(
             () ->
                 config.pgSlotDriver(
-                    catalog, new PgPluginProperties(), groupStoreProvider, snapshotStoreProvider))
+                    catalog,
+                    new PgPluginProperties(),
+                    groupStoreProvider,
+                    snapshotStoreProvider,
+                    new SimpleMeterRegistry()))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("CredentialGroupStore bean missing");
   }
@@ -51,7 +56,11 @@ class PgPluginAutoConfigurationTest {
     assertThatThrownBy(
             () ->
                 config.pgSlotDriver(
-                    catalog, new PgPluginProperties(), groupStoreProvider, snapshotStoreProvider))
+                    catalog,
+                    new PgPluginProperties(),
+                    groupStoreProvider,
+                    snapshotStoreProvider,
+                    new SimpleMeterRegistry()))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("SnapshotStore bean missing");
   }
@@ -68,7 +77,11 @@ class PgPluginAutoConfigurationTest {
 
     PostgresSlotDriver built =
         config.pgSlotDriver(
-            catalog, new PgPluginProperties(), groupStoreProvider, snapshotStoreProvider);
+            catalog,
+            new PgPluginProperties(),
+            groupStoreProvider,
+            snapshotStoreProvider,
+            new SimpleMeterRegistry());
 
     assertThat(built).isNotNull();
     assertThat(built.categoryId()).isEqualTo("postgresql");

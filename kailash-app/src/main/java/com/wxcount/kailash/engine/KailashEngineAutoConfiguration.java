@@ -8,8 +8,10 @@ import com.wxcount.common.json.Jackson;
 import com.wxcount.framework.web.RequestSizeLimitFilter;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.kailash.cdprelay.seam.RelayAuthorizer;
+import com.wxcount.kailash.engine.agent.AgentMetricsProperties;
 import com.wxcount.kailash.engine.agent.AgentOperationProperties;
 import com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties;
+import com.wxcount.kailash.engine.agent.service.AgentMetricsStore;
 import com.wxcount.kailash.engine.audit.AuditRetentionProperties;
 import com.wxcount.kailash.engine.auth.AuthProperties;
 import com.wxcount.kailash.engine.auth.controller.AgentScopeFilter;
@@ -19,6 +21,8 @@ import com.wxcount.kailash.engine.cdprelay.EngineRelayAuthorizer;
 import com.wxcount.kailash.engine.config.ObservabilityAuthFilter;
 import com.wxcount.kailash.engine.config.SecurityHeadersFilter;
 import com.wxcount.kailash.engine.config.SeedLimitProperties;
+import com.wxcount.kailash.engine.observability.ForwardingPrometheusScrapeEndpoint;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.placement.PlacementProperties;
 import com.wxcount.kailash.engine.slot.RouteReconcileProperties;
 import com.wxcount.kailash.engine.slot.SlotStatsProperties;
@@ -28,8 +32,12 @@ import com.wxcount.kailash.engine.slot.facade.Sleeper;
 import com.wxcount.kailash.engine.slot.facade.SlotFacade;
 import com.wxcount.kailash.sdk.relay.CdpRelayHooks;
 import com.wxcount.kailash.sdk.relay.CdpRelayHooksCatalog;
+import io.micrometer.prometheusmetrics.PrometheusConfig;
+import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import jakarta.servlet.DispatcherType;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Function;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -44,6 +52,8 @@ import tools.jackson.databind.ObjectMapper;
 
 @AutoConfiguration
 @EnableScheduling
+
+@SuppressWarnings("PMD.CouplingBetweenObjects")
 @ComponentScan("com.wxcount.kailash.engine")
 @EnableJpaRepositories({
   "com.wxcount.kailash.engine.slot.repository",
@@ -63,6 +73,7 @@ import tools.jackson.databind.ObjectMapper;
 })
 @EnableConfigurationProperties({
   AgentOperationProperties.class,
+  AgentMetricsProperties.class,
   SlotTimeoutProperties.class,
   SeedLimitProperties.class,
   SlotWaitProperties.class,
@@ -88,6 +99,12 @@ public class KailashEngineAutoConfiguration {
   @Bean
   public JsonRpcServer jsonRpcServer(Jackson jackson, AgentOperationProperties agentProperties) {
     return new JsonRpcServer(jackson, agentProperties.getPingSilence());
+  }
+
+  @Bean(destroyMethod = "shutdown")
+  public ExecutorService agentMetricsPullExecutor() {
+    return Executors.newThreadPerTaskExecutor(
+        Thread.ofVirtual().name("agent-metrics-pull-", 0).factory());
   }
 
   @Bean
@@ -153,5 +170,20 @@ public class KailashEngineAutoConfiguration {
   public Function<String, CdpRelayHooks> cdpRelayHooksResolver() {
     Map<String, CdpRelayHooks> hooksByCategory = CdpRelayHooksCatalog.loadByCategory();
     return hooksByCategory::get;
+  }
+
+  @Bean
+  ForwardingPrometheusScrapeEndpoint prometheusEndpoint(
+      PrometheusRegistry prometheusRegistry,
+      PrometheusConfig prometheusConfig,
+      AgentMetricsStore store,
+      KailashMetrics metrics,
+      AgentMetricsProperties properties) {
+    return new ForwardingPrometheusScrapeEndpoint(
+        prometheusRegistry,
+        prometheusConfig.prometheusProperties(),
+        store,
+        metrics,
+        properties.getStaleAfter());
   }
 }

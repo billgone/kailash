@@ -9,6 +9,7 @@ import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -25,7 +26,8 @@ public class PgPluginAutoConfiguration {
       InstanceCatalog catalog,
       PgPluginProperties properties,
       ObjectProvider<CredentialGroupStore> groupStoreProvider,
-      ObjectProvider<SnapshotStore> snapshotStoreProvider) {
+      ObjectProvider<SnapshotStore> snapshotStoreProvider,
+      MeterRegistry meterRegistry) {
     CredentialGroupStore groupStore = groupStoreProvider.getIfAvailable();
     if (groupStore == null) {
       throw new InternalErrorException(
@@ -42,6 +44,6 @@ public class PgPluginAutoConfiguration {
               + "FileSystemSnapshotStore (driver UT: construct the driver manually with an in-memory "
               + "SnapshotStore stub)");
     }
-    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore, meterRegistry);
   }
 }

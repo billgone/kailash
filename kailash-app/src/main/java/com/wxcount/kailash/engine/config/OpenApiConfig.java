@@ -81,7 +81,9 @@ public class OpenApiConfig {
 
           Map.entry("/api/slot-stats/samples", "com.wxcount.kailash.sdk.api.SlotStatsApi"),
           Map.entry("/api/slot-stats/hourly", "com.wxcount.kailash.sdk.api.SlotStatsApi"),
-          Map.entry("/api/usage/summary", "com.wxcount.kailash.sdk.api.UsageApi"));
+          Map.entry("/api/usage/summary", "com.wxcount.kailash.sdk.api.UsageApi"),
+
+          Map.entry("/api/agent-metrics/refresh", "com.wxcount.kailash.sdk.api.AgentMetricsApi"));
 
   private static final Set<String> UNTAGGED_OPERATIONS =
       Set.of("GET /api/slots", "GET /api/snapshots");

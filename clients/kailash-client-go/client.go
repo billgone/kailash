@@ -35,6 +35,8 @@ type APIClient struct {
 	cfg    *Configuration
 	common service
 
+	AgentMetricsControllerAPI *AgentMetricsControllerAPIService
+
 	AuditControllerAPI *AuditControllerAPIService
 
 	AuthControllerAPI *AuthControllerAPIService
@@ -75,6 +77,7 @@ func NewAPIClient(cfg *Configuration) *APIClient {
 	c.cfg = cfg
 	c.common.client = c
 
+	c.AgentMetricsControllerAPI = (*AgentMetricsControllerAPIService)(&c.common)
 	c.AuditControllerAPI = (*AuditControllerAPIService)(&c.common)
 	c.AuthControllerAPI = (*AuthControllerAPIService)(&c.common)
 	c.CategoryControllerAPI = (*CategoryControllerAPIService)(&c.common)

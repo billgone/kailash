@@ -26,6 +26,7 @@ import com.wxcount.ijsonrpc.JsonRpcException;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.kernel.AgentMetricsSnapshotter;
 import com.wxcount.kailash.agentcore.kernel.AgentSnapshotReconciler;
 import com.wxcount.kailash.agentcore.kernel.AgentStripeExecutor;
 import com.wxcount.kailash.engine.agent.AgentOperationProperties;
@@ -37,6 +38,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
+import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
@@ -56,6 +58,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Limit;
@@ -98,6 +101,9 @@ public class AgentOperationService {
 
   private record Finalization(boolean applied, String result) {}
 
+  private record DispatchedOperation(
+      OperationEntity sent, CompletableFuture<JsonRpcResponse> invocation) {}
+
   private final OperationRepository repository;
   private final SnapshotRepository snapshotRepository;
   private final AgentOperationProperties properties;
@@ -106,11 +112,13 @@ public class AgentOperationService {
   private final AuditService auditService;
   private final AuditEventRepository auditEventRepository;
   private final JsonRpcServer jsonRpcServer;
+  private final KailashMetrics metrics;
 
   private final ObjectProvider<AgentSnapshotReconciler> embeddedSnapshotReconciler;
 
   private final ObjectProvider<AgentStripeExecutor> embeddedStripes;
 
+  @SuppressWarnings("PMD.ExcessiveParameterList")
   public AgentOperationService(
       OperationRepository repository,
       SnapshotRepository snapshotRepository,
@@ -120,6 +128,7 @@ public class AgentOperationService {
       AuditService auditService,
       AuditEventRepository auditEventRepository,
       JsonRpcServer jsonRpcServer,
+      KailashMetrics metrics,
       ObjectProvider<AgentSnapshotReconciler> embeddedSnapshotReconciler,
       ObjectProvider<AgentStripeExecutor> embeddedStripes) {
     this.repository = repository;
@@ -130,6 +139,7 @@ public class AgentOperationService {
     this.auditService = auditService;
     this.auditEventRepository = auditEventRepository;
     this.jsonRpcServer = jsonRpcServer;
+    this.metrics = metrics;
     this.embeddedSnapshotReconciler = embeddedSnapshotReconciler;
     this.embeddedStripes = embeddedStripes;
   }
@@ -140,29 +150,48 @@ public class AgentOperationService {
     Duration timeout =
         properties.resolveOperationTimeout(
             operationType, operationType == OperationType.ACQUIRE && hasSnapshotRef(payloadJson));
+    DispatchedOperation dispatched =
+        timeAgentOperation(
+            operationType,
+            "dispatch",
+            () -> {
 
-    OperationEntity sent =
-        repository.save(newOperation(operationType, slotId, agentId, instanceName, payloadJson));
-    String operationId = sent.getId();
-    log.info(
-        "[agent-operation] dispatch, operationId={}, op={}, slotId={}, agentId={}, instanceName={}",
-        operationId,
-        operationType,
-        slotId,
-        agentId,
-        instanceName);
-
-    JsonRpcResponse response;
-    try {
-      response =
-          jsonRpcServer
-              .invoke(
+              OperationEntity sent =
+                  repository.save(
+                      newOperation(operationType, slotId, agentId, instanceName, payloadJson));
+              String operationId = sent.getId();
+              log.info(
+                  "[agent-operation] dispatch, operationId={}, op={}, slotId={}, agentId={}, instanceName={}",
+                  operationId,
+                  operationType,
+                  slotId,
                   agentId,
-                  rpcMethod(operationType),
-                  rpcParams(operationId, slotId, instanceName, payloadJson),
-                  timeout,
-                  operationId)
+                  instanceName);
+              CompletableFuture<JsonRpcResponse> invocation =
+                  jsonRpcServer.invoke(
+                      agentId,
+                      rpcMethod(operationType),
+                      rpcParams(operationId, slotId, instanceName, payloadJson),
+                      timeout,
+                      operationId);
+              return new DispatchedOperation(sent, invocation);
+            });
+    return timeAgentOperation(operationType, "result", () -> awaitResult(dispatched, timeout));
+  }
+
+  private String awaitResult(DispatchedOperation dispatched, Duration timeout) {
+    OperationEntity sent = dispatched.sent();
+    String operationId = sent.getId();
+    OperationType operationType = sent.getOp();
+    String agentId = sent.getAgentId();
+    try {
+      JsonRpcResponse response =
+          dispatched
+              .invocation()
               .get(timeout.toMillis() + GET_MARGIN_MILLIS, TimeUnit.MILLISECONDS);
+
+      boolean succeeded = response.error() == null;
+      return finalizeFromResponse(sent, timeout, succeeded, responseResultJson(response)).result();
     } catch (ExecutionException exception) {
       throw invokeFailed(operationId, agentId, operationType, timeout, exception);
     } catch (InterruptedException exception) {
@@ -173,9 +202,27 @@ public class AgentOperationService {
       markCancelled(operationId, operationType);
       throw timeoutException(operationId, operationType, timeout, exception);
     }
+  }
 
-    boolean succeeded = response.error() == null;
-    return finalizeFromResponse(sent, timeout, succeeded, responseResultJson(response)).result();
+  private <T> T timeAgentOperation(OperationType operationType, String phase, Supplier<T> action) {
+    long startNanos = System.nanoTime();
+    String outcome = "failure";
+    try {
+      T result = action.get();
+      outcome = "success";
+      return result;
+    } catch (ServiceUnavailableException exception) {
+      if (exception.getErrorCode() == AgentErrorCode.AGENT_OPERATION_TIMEOUT) {
+        outcome = "timeout";
+      }
+      throw exception;
+    } finally {
+      metrics.recordAgentOperation(
+          operationType.name(),
+          phase,
+          outcome,
+          TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+    }
   }
 
   public void recordLateResult(String agentId, String operationId, JsonRpcResponse response) {
@@ -251,6 +298,11 @@ public class AgentOperationService {
       }
     }
     return null;
+  }
+
+  public CompletableFuture<JsonRpcResponse> invokeAgentMetricsSnapshot(
+      String agentId, Duration timeout) {
+    return jsonRpcServer.invoke(agentId, AgentMetricsSnapshotter.METHOD, null, timeout);
   }
 
   public CompletableFuture<Boolean> pushSnapshotRefs(String agentId) {
@@ -1153,7 +1205,7 @@ public class AgentOperationService {
     return objectMapper.writeValueAsString(wrapper);
   }
 
-  private static IjsonrpcErrorCode rpcErrorCode(Throwable throwable) {
+  static IjsonrpcErrorCode rpcErrorCode(Throwable throwable) {
 
     Throwable current = throwable;
     for (int depth = 0; current != null && depth < 8; depth++) {

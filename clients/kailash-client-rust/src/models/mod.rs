@@ -1,5 +1,9 @@
 pub mod acquire_request;
 pub use self::acquire_request::AcquireRequest;
+pub mod agent_metrics_refresh_response;
+pub use self::agent_metrics_refresh_response::AgentMetricsRefreshResponse;
+pub mod agent_metrics_refresh_result;
+pub use self::agent_metrics_refresh_result::AgentMetricsRefreshResult;
 pub mod audit_event_page;
 pub use self::audit_event_page::AuditEventPage;
 pub mod audit_event_view;

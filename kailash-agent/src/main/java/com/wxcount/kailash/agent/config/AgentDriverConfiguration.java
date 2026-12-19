@@ -34,6 +34,7 @@ import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
 import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -68,8 +69,9 @@ public class AgentDriverConfiguration {
       InstanceCatalog catalog,
       PgPluginProperties properties,
       CredentialGroupStore groupStore,
-      SnapshotStore snapshotStore) {
-    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore);
+      SnapshotStore snapshotStore,
+      MeterRegistry meterRegistry) {
+    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore, meterRegistry);
   }
 
   @Bean

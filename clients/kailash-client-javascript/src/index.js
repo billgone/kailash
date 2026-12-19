@@ -1,5 +1,7 @@
 import ApiClient from './ApiClient';
 import AcquireRequest from './model/AcquireRequest';
+import AgentMetricsRefreshResponse from './model/AgentMetricsRefreshResponse';
+import AgentMetricsRefreshResult from './model/AgentMetricsRefreshResult';
 import AuditEventPage from './model/AuditEventPage';
 import AuditEventView from './model/AuditEventView';
 import AuditStatsBucket from './model/AuditStatsBucket';
@@ -81,6 +83,7 @@ import UpdateTenantRequest from './model/UpdateTenantRequest';
 import UsageSummaryPage from './model/UsageSummaryPage';
 import UsageSummaryView from './model/UsageSummaryView';
 import UserResponse from './model/UserResponse';
+import AgentMetricsControllerApi from './api/AgentMetricsControllerApi';
 import AuditControllerApi from './api/AuditControllerApi';
 import AuthControllerApi from './api/AuthControllerApi';
 import CategoryControllerApi from './api/CategoryControllerApi';
@@ -100,6 +103,10 @@ export {
     ApiClient,
 
     AcquireRequest,
+
+    AgentMetricsRefreshResponse,
+
+    AgentMetricsRefreshResult,
 
     AuditEventPage,
 
@@ -262,6 +269,8 @@ export {
     UsageSummaryView,
 
     UserResponse,
+
+    AgentMetricsControllerApi,
 
     AuditControllerApi,
 

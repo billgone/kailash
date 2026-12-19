@@ -11,6 +11,7 @@ import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.ijsonrpc.JsonRpcServerHandler;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
 import com.wxcount.kailash.sdk.auth.AuthContext;
@@ -47,6 +48,7 @@ public class AgentConnectionRegistry {
   private final JsonRpcServer jsonRpcServer;
   private final AgentRegistryFacade agentRegistryFacade;
   private final AgentReconcileFacade agentReconcileFacade;
+  private final AgentMetricsFacade agentMetricsFacade;
   private final ObjectMapper objectMapper;
   private final Validator validator;
   private final Map<String, AgentConnection> connections = new ConcurrentHashMap<>();
@@ -57,11 +59,13 @@ public class AgentConnectionRegistry {
       JsonRpcServer jsonRpcServer,
       AgentRegistryFacade agentRegistryFacade,
       AgentReconcileFacade agentReconcileFacade,
+      AgentMetricsFacade agentMetricsFacade,
       ObjectMapper objectMapper,
       Validator validator) {
     this.jsonRpcServer = jsonRpcServer;
     this.agentRegistryFacade = agentRegistryFacade;
     this.agentReconcileFacade = agentReconcileFacade;
+    this.agentMetricsFacade = agentMetricsFacade;
     this.objectMapper = objectMapper;
     this.validator = validator;
     jsonRpcServer.onNotify(this::routeNotify);
@@ -150,6 +154,8 @@ public class AgentConnectionRegistry {
           agentRegistryFacade.register(
               principal, decode(request.params(), AgentMessages.RegisterRequest.class));
 
+          agentMetricsFacade.onAgentRegistered(connectionKey);
+
           agentReconcileFacade.reconcileOnReconnect(connectionKey);
         }
         case NOTIFY_HEARTBEAT -> {
@@ -200,6 +206,16 @@ public class AgentConnectionRegistry {
 
   private void handleDisconnect(String connectionKey, CloseStatus status) {
     log.info("[agent-ws] agent disconnected, agentId={}, closeStatus={}", connectionKey, status);
+
+    try {
+      agentMetricsFacade.onAgentDisconnected(connectionKey);
+    } catch (Exception e) {
+      log.error(
+          "[agent-ws] agent metrics disconnect hook failed, agentId={}, closeStatus={}",
+          connectionKey,
+          status,
+          e);
+    }
     try {
       agentRegistryFacade.applyAgentDown(connectionKey, "ws closed: " + status);
     } catch (Exception e) {

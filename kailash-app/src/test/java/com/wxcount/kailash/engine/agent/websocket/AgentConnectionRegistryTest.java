@@ -10,6 +10,7 @@ import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.ijsonrpc.JsonRpcServerHandler;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
 import com.wxcount.kailash.sdk.auth.AuthContext;
@@ -49,6 +50,7 @@ class AgentConnectionRegistryTest {
   private final JsonRpcServer jsonRpcServer = mock(JsonRpcServer.class);
   private final AgentRegistryFacade agentRegistryFacade = mock(AgentRegistryFacade.class);
   private final AgentReconcileFacade agentReconcileFacade = mock(AgentReconcileFacade.class);
+  private final AgentMetricsFacade agentMetricsFacade = mock(AgentMetricsFacade.class);
 
   private final AtomicReference<BiConsumer<String, JsonRpcRequest>> notifySlot =
       new AtomicReference<>();
@@ -86,6 +88,7 @@ class AgentConnectionRegistryTest {
             jsonRpcServer,
             agentRegistryFacade,
             agentReconcileFacade,
+            agentMetricsFacade,
 
             JsonMapper.builder()
                 .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -230,8 +233,13 @@ class AgentConnectionRegistryTest {
     observing.afterConnectionClosed(oldSession, CloseStatus.GOING_AWAY);
     assertThat(registry.isConnected(AGENT_ID)).as("旧 session 迟到 close 不得摘新连接").isTrue();
 
+    verify(agentMetricsFacade, never()).onAgentDisconnected(AGENT_ID);
+
     observing.afterConnectionClosed(newSession, CloseStatus.NORMAL);
     assertThat(registry.isConnected(AGENT_ID)).isFalse();
+
+    disconnectSlot.get().accept(AGENT_ID, CloseStatus.NORMAL);
+    verify(agentMetricsFacade).onAgentDisconnected(AGENT_ID);
   }
 
   @Test
@@ -321,6 +329,7 @@ class AgentConnectionRegistryTest {
     notify("agent.register", registerParams());
 
     verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
+    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
     ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
     verify(session).close(status.capture());
     assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
@@ -335,6 +344,7 @@ class AgentConnectionRegistryTest {
     notify("agent.register", Map.of());
 
     verify(agentRegistryFacade, never()).register(any(), any());
+    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
     verify(session).close(any(CloseStatus.class));
   }
 
@@ -363,6 +373,7 @@ class AgentConnectionRegistryTest {
     notify("agent.register", registerParams());
 
     verify(agentRegistryFacade).register(eq(agentPrincipal()), any());
+    verify(agentMetricsFacade).onAgentRegistered(AGENT_ID);
     verify(agentReconcileFacade).reconcileOnReconnect(AGENT_ID);
     verify(session, never()).close(any(CloseStatus.class));
   }
@@ -413,6 +424,7 @@ class AgentConnectionRegistryTest {
   void disconnectCallback_flipsAgentDown() {
     disconnectSlot.get().accept(AGENT_ID, CloseStatus.GOING_AWAY);
 
+    verify(agentMetricsFacade).onAgentDisconnected(AGENT_ID);
     verify(agentRegistryFacade).applyAgentDown(AGENT_ID, "ws closed: " + CloseStatus.GOING_AWAY);
   }
 
@@ -425,6 +437,17 @@ class AgentConnectionRegistryTest {
     org.assertj.core.api.Assertions.assertThatCode(
             () -> disconnectSlot.get().accept(AGENT_ID, CloseStatus.NORMAL))
         .doesNotThrowAnyException();
+  }
+
+  @Test
+  void disconnectCallback_metricsFacadeFailure_stillFlipsAgentDown() {
+    doThrow(new IllegalStateException("metrics blew up"))
+        .when(agentMetricsFacade)
+        .onAgentDisconnected(AGENT_ID);
+
+    disconnectSlot.get().accept(AGENT_ID, CloseStatus.NORMAL);
+
+    verify(agentRegistryFacade).applyAgentDown(AGENT_ID, "ws closed: " + CloseStatus.NORMAL);
   }
 
   @Test

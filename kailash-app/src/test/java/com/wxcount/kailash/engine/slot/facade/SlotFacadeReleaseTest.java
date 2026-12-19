@@ -6,6 +6,7 @@ package com.wxcount.kailash.engine.slot.facade;
 
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.ForbiddenException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.kailash.cdprelay.seam.RelayLifecycle;
 import com.wxcount.kailash.engine.agent.repository.AgentRepository;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -35,6 +36,7 @@ import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -49,16 +51,23 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
+import static com.wxcount.kailash.engine.observability.ElapsedMillisMatchers.elapsedPhaseMillis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 class SlotFacadeReleaseTest {
@@ -68,6 +77,7 @@ class SlotFacadeReleaseTest {
   private SlotRepository slotStore;
   private SlotDriver driver;
   private RelayLifecycle relayLifecycle;
+  private KailashMetrics metrics;
   private SlotFacade facade;
 
   @BeforeAll
@@ -83,6 +93,7 @@ class SlotFacadeReleaseTest {
     AuthContext.set("1", "test-root", UserRole.ROOT);
     slotStore = LoopbackRepositories.slotRepository();
     driver = mock(SlotDriver.class);
+    metrics = mock(KailashMetrics.class);
     when(driver.categoryId()).thenReturn(CATEGORY);
     relayLifecycle = mock(RelayLifecycle.class);
     facade = buildFacade(d -> {});
@@ -120,7 +131,7 @@ class SlotFacadeReleaseTest {
             new SlotWaitProperties(),
             sleeper,
             self::get,
-            org.mockito.Mockito.mock(KailashMetrics.class),
+            metrics,
             new SlotTimeoutProperties(),
             org.mockito.Mockito.mock(ProviderSnapshotGuard.class));
     self.set(built);
@@ -144,6 +155,12 @@ class SlotFacadeReleaseTest {
     inOrder.verify(driver).deprovision(argThat(s -> s != null && slotId.equals(s.slotId())));
     verify(driver, times(1)).deprovision(argThat(s -> s != null && slotId.equals(s.slotId())));
     assertThat(slotStore.findById(slotId)).isEmpty();
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("driver"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("finalize"), eq("success"), elapsedPhaseMillis());
   }
 
   @Test
@@ -168,6 +185,11 @@ class SlotFacadeReleaseTest {
         .as("always-null invariant for non-transitional status")
         .isNull();
     verify(relayLifecycle).closeSlot(slotId, "slot returned");
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("driver"), eq("failure"), elapsedPhaseMillis());
+    verify(metrics, never()).recordSlotPhase(eq("release"), eq("finalize"), anyString(), anyLong());
   }
 
   @Test
@@ -197,12 +219,40 @@ class SlotFacadeReleaseTest {
   }
 
   @Test
+  @DisplayName(
+      "release finalize failure: placement/driver success samples + one finalize failure sample")
+  void release_finalizeFailure_recordsFinalizeFailureSample() {
+    String slotId = seedSlot("rel-2c", SlotStatus.PROVISIONED, "u1", null);
+    doAnswer(
+            inv -> {
+
+              slotStore.deleteById(slotId);
+              return null;
+            })
+        .when(driver)
+        .deprovision(any(ShellRequest.class));
+
+    assertThatThrownBy(() -> facade.release(slotId)).isInstanceOf(NotFoundException.class);
+
+    assertThat(slotStore.findById(slotId)).as("row already deleted").isEmpty();
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("driver"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("release"), eq("finalize"), eq("failure"), elapsedPhaseMillis());
+    verifyNoMoreInteractions(metrics);
+  }
+
+  @Test
   @DisplayName("release as non-owner USER: 403 on claim leg, slot kept")
   void release_nonOwnerUser_forbiddenAndSlotKept() {
     String slotId = seedSlot("rel-3", SlotStatus.ALLOCATED, "u3", null);
     AuthContext.set("2", "alice", UserRole.USER);
+    Sleeper sleeper = mock(Sleeper.class);
+    SlotFacade nonRetrying = buildFacade(sleeper);
 
-    assertThatThrownBy(() -> facade.release(slotId))
+    assertThatThrownBy(() -> nonRetrying.release(slotId))
         .isInstanceOf(ForbiddenException.class)
         .hasMessageContaining("belongs to another user");
 
@@ -210,6 +260,11 @@ class SlotFacadeReleaseTest {
 
     verify(driver, never()).deprovision( any( ShellRequest.class));
 
+    verify(metrics, times(1))
+        .recordSlotPhase(eq("release"), eq("placement"), eq("failure"), elapsedPhaseMillis());
+    verifyNoInteractions(sleeper);
+    verify(metrics, never()).recordSlotPhase(eq("release"), eq("driver"), anyString(), anyLong());
+    verify(metrics, never()).recordSlotPhase(eq("release"), eq("finalize"), anyString(), anyLong());
   }
 
   @Test
@@ -225,10 +280,12 @@ class SlotFacadeReleaseTest {
 
   @Test
   @DisplayName("release on transitional slot (PROVISIONING): 409 SLOT_TRANSITIONAL, row untouched")
-  void release_claimOnTransitionalSlot_throws409() {
+  void release_claimOnTransitionalSlot_throws409() throws InterruptedException {
     String slotId = seedSlot("rel-5", SlotStatus.PROVISIONING, "u1", SlotStatus.ALLOCATED);
+    Sleeper sleeper = mock(Sleeper.class);
+    SlotFacade retrying = buildFacade(sleeper);
 
-    assertThatThrownBy(() -> facade.release(slotId))
+    assertThatThrownBy(() -> retrying.release(slotId))
         .isInstanceOfSatisfying(
             ConflictException.class,
             e -> assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL));
@@ -239,6 +296,14 @@ class SlotFacadeReleaseTest {
 
     verify(driver, never()).deprovision( any( ShellRequest.class));
 
+    verify(metrics, times(3))
+        .recordSlotPhase(eq("release"), eq("placement"), eq("failure"), elapsedPhaseMillis());
+    verify(sleeper, times(2)).sleep(Duration.ofSeconds(5));
+
+    verify(metrics, never())
+        .recordSlotPhase(eq("release"), eq("placement"), eq("success"), anyLong());
+    verify(metrics, never()).recordSlotPhase(eq("release"), eq("driver"), anyString(), anyLong());
+    verify(metrics, never()).recordSlotPhase(eq("release"), eq("finalize"), anyString(), anyLong());
   }
 
   @Test
@@ -285,6 +350,46 @@ class SlotFacadeReleaseTest {
 
     verify(driver, never()).deprovision( any( ShellRequest.class));
 
+    verify(metrics, times(1))
+        .recordSlotPhase(eq("release"), eq("placement"), eq("failure"), elapsedPhaseMillis());
+    verifyNoMoreInteractions(metrics);
+  }
+
+  @Test
+  @DisplayName(
+      "release claim transitional: failure sample precedes backoff sleep, success sample follows it")
+  void release_claimTransitional_failureSampleBeforeBackoffSleepAndSuccessSampleAfter()
+      throws InterruptedException {
+    String slotId = seedSlot("rel-5d", SlotStatus.RELEASING, "1", SlotStatus.ALLOCATED);
+    AtomicBoolean rivalCommitted = new AtomicBoolean(false);
+    Sleeper sleeper = mock(Sleeper.class);
+    doAnswer(
+            inv -> {
+              if (!rivalCommitted.getAndSet(true)) {
+
+                SlotEntity row = slotStore.findById(slotId).orElseThrow();
+                row.setStatus(SlotStatus.ALLOCATED);
+                slotStore.save(row);
+              }
+              return null;
+            })
+        .when(sleeper)
+        .sleep(Duration.ofSeconds(5));
+    SlotFacade retrying = buildFacade(sleeper);
+
+    retrying.release(slotId);
+
+    InOrder inOrder = inOrder(metrics, sleeper);
+    inOrder
+        .verify(metrics)
+        .recordSlotPhase(eq("release"), eq("placement"), eq("failure"), elapsedPhaseMillis());
+    inOrder.verify(sleeper).sleep(Duration.ofSeconds(5));
+    inOrder
+        .verify(metrics)
+        .recordSlotPhase(eq("release"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics, times(2))
+        .recordSlotPhase(eq("release"), eq("placement"), anyString(), elapsedPhaseMillis());
+    assertThat(slotStore.findById(slotId)).as("row deleted after healed retry").isEmpty();
   }
 
   private String seedSlot(String slotId, SlotStatus status, String owner, SlotStatus prevStatus) {

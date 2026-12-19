@@ -50,6 +50,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
@@ -93,6 +94,29 @@ public class SlotFacade implements SlotApi {
     this.metrics = metrics;
     this.slotTimeoutProperties = slotTimeoutProperties;
     this.providerSnapshotGuard = providerSnapshotGuard;
+  }
+
+  private <T> T timeSlotPhase(String operation, String phase, Supplier<T> action) {
+    long startNanos = System.nanoTime();
+    String outcome = "failure";
+    try {
+      T result = action.get();
+      outcome = "success";
+      return result;
+    } finally {
+      metrics.recordSlotPhase(
+          operation, phase, outcome, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+    }
+  }
+
+  private void timeSlotPhase(String operation, String phase, Runnable action) {
+    timeSlotPhase(
+        operation,
+        phase,
+        () -> {
+          action.run();
+          return null;
+        });
   }
 
   public <T> T withInstanceReadLock(String category, String instanceName, Supplier<T> action) {
@@ -167,7 +191,12 @@ public class SlotFacade implements SlotApi {
     SlotEntity slot;
     try {
       slot =
-          self.getObject().acquireClaimInTransaction(request, owner, snapshot.affinity(), identity);
+          timeSlotPhase(
+              "acquire",
+              "placement",
+              () ->
+                  self.getObject()
+                      .acquireClaimInTransaction(request, owner, snapshot.affinity(), identity));
     } catch (DataIntegrityViolationException e) {
 
       if (!SlotService.isIdempotencyKeyViolation(e)) {
@@ -180,10 +209,14 @@ public class SlotFacade implements SlotApi {
       try {
 
         out =
-            withInstanceReadLock(
-                slot.getCategory(),
-                slot.getInstanceName(),
-                () -> slotService.driverAcquire(slot, snapshot.snapshotRef()));
+            timeSlotPhase(
+                "acquire",
+                "driver",
+                () ->
+                    withInstanceReadLock(
+                        slot.getCategory(),
+                        slot.getInstanceName(),
+                        () -> slotService.driverAcquire(slot, snapshot.snapshotRef())));
       } catch (UnsupportedOperationException e) {
 
         if (snapshot.snapshotRef() == null) {
@@ -193,9 +226,13 @@ public class SlotFacade implements SlotApi {
       }
       SeedSpec seed = request.spec().seed();
       boolean seeded = snapshot.snapshotRef() != null || (seed != null && !seed.isEmpty());
-      return self.getObject()
-          .acquireFinalizeInTransaction(
-              slot.getSlotId(), out, seeded, request.snapshotId(), startMillis, identity);
+      return timeSlotPhase(
+          "acquire",
+          "finalize",
+          () ->
+              self.getObject()
+                  .acquireFinalizeInTransaction(
+                      slot.getSlotId(), out, seeded, request.snapshotId(), startMillis, identity));
     } catch (RuntimeException e) {
 
       log.warn(
@@ -448,20 +485,29 @@ public class SlotFacade implements SlotApi {
     long startMillis = System.currentTimeMillis();
     SlotEntity slot = claimReleaseWithRetry(slotId);
     try {
-      deprovisionWithGuard(slot, () -> slotService.closeRelayBridge(slotId, triggerSource));
+      timeSlotPhase(
+          "release",
+          "driver",
+          () ->
+              deprovisionWithGuard(
+                  slot, () -> slotService.closeRelayBridge(slotId, triggerSource)));
     } catch (RuntimeException e) {
 
       self.getObject().releaseRevertInTransaction(slotId, e, triggerSource, startMillis);
       throw e;
     }
-    self.getObject().releaseFinalizeInTransaction(slotId, triggerSource, startMillis);
+    timeSlotPhase(
+        "release",
+        "finalize",
+        () -> self.getObject().releaseFinalizeInTransaction(slotId, triggerSource, startMillis));
   }
 
   private SlotEntity claimReleaseWithRetry(String slotId) {
     ConflictException last = null;
     for (int attempt = 1; attempt <= slotTimeoutProperties.getClaimRetryAttempts(); attempt++) {
       try {
-        return self.getObject().releaseClaimInTransaction(slotId);
+        return timeSlotPhase(
+            "release", "placement", () -> self.getObject().releaseClaimInTransaction(slotId));
       } catch (ConflictException e) {
         if (e.getErrorCode() != SlotErrorCode.SLOT_TRANSITIONAL) {
           throw e;

@@ -4,7 +4,10 @@
  */
 package com.wxcount.kailash.engine.auth.facade;
 
+import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.SystemException;
+import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.auth.AuthProperties;
@@ -26,8 +29,11 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -35,6 +41,7 @@ class UserFacadeTest {
 
   private UserManagementService userManagementService;
   private AuditService auditService;
+  private AgentMetricsFacade agentMetricsFacade;
   private UserFacade facade;
 
   @BeforeAll
@@ -47,7 +54,10 @@ class UserFacadeTest {
   void setUp() {
     userManagementService = mock(UserManagementService.class);
     auditService = mock(AuditService.class);
-    facade = new UserFacade(userManagementService, mock(AuthProperties.class), auditService);
+    agentMetricsFacade = mock(AgentMetricsFacade.class);
+    facade =
+        new UserFacade(
+            userManagementService, mock(AuthProperties.class), auditService, agentMetricsFacade);
     AuthContext.set("1", "root", UserRole.ROOT);
   }
 
@@ -61,7 +71,8 @@ class UserFacadeTest {
     UserManagementService userManagementService = mock(UserManagementService.class);
     AuditService auditService = mock(AuditService.class);
     UserFacade facade =
-        new UserFacade(userManagementService, mock(AuthProperties.class), auditService);
+        new UserFacade(
+            userManagementService, mock(AuthProperties.class), auditService, agentMetricsFacade);
 
     AuthContext.set("9", null, UserRole.USER);
 
@@ -102,7 +113,7 @@ class UserFacadeTest {
   private UserFacade externalFacade() {
     AuthProperties external = new AuthProperties();
     external.setMode("external");
-    return new UserFacade(userManagementService, external, auditService);
+    return new UserFacade(userManagementService, external, auditService, agentMetricsFacade);
   }
 
   private static void assertModeExternal(Runnable call) {
@@ -170,5 +181,44 @@ class UserFacadeTest {
     verify(auditService).record(captor.capture());
     assertThat(captor.getValue().detailJson())
         .isEqualTo("{\"username\":\"\",\"role\":\"USER\",\"tenantId\":\"\",\"agentPool\":\"\"}");
+  }
+
+  @Test
+  void delete_success_forgetsAgentMetricsState() {
+    when(userManagementService.delete("u9")).thenReturn(entity());
+
+    facade.delete("u9");
+
+    verify(agentMetricsFacade).forget("victim");
+  }
+
+  @Test
+  void delete_forgetFailure_propagatesError() {
+    when(userManagementService.delete("u9")).thenReturn(entity());
+    doThrow(
+            new InternalErrorException(
+                SystemErrorCode.ILLEGAL_STATE, "pull lock could not be acquired"))
+        .when(agentMetricsFacade)
+        .forget("victim");
+
+    assertThatThrownBy(() -> facade.delete("u9")).isInstanceOf(InternalErrorException.class);
+
+    verify(auditService, never()).record(any(AuditEventRecord.class));
+  }
+
+  @Test
+  void changePassword_neverForgetsAgentMetricsState() {
+    facade.changePassword("u9", "pw-87654321");
+
+    verify(agentMetricsFacade, never()).forget(anyString());
+  }
+
+  @Test
+  void externalMode_delete_neverForgetsAgentMetricsState() {
+    UserFacade externalFacade = externalFacade();
+
+    assertModeExternal(() -> externalFacade.delete("u9"));
+
+    verify(agentMetricsFacade, never()).forget(anyString());
   }
 }

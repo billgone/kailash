@@ -31,6 +31,8 @@ import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -43,7 +45,9 @@ import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.NonTransientDataAccessResourceException;
@@ -63,6 +67,8 @@ public class PostgresSlotDriver implements SlotDriver {
   private final CredentialGroupStore groupStore;
 
   private final PgPluginProperties properties;
+
+  private final MeterRegistry meterRegistry;
 
   private final InstanceCatalog catalog;
 
@@ -92,7 +98,8 @@ public class PostgresSlotDriver implements SlotDriver {
       InstanceCatalog catalog,
       CredentialGroupStore groupStore,
       PgPluginProperties properties,
-      SnapshotStore snapshotStore) {
+      SnapshotStore snapshotStore,
+      MeterRegistry meterRegistry) {
     this(
         catalog,
         groupStore,
@@ -101,24 +108,8 @@ public class PostgresSlotDriver implements SlotDriver {
         PgInstanceConnections::adminJdbcTemplate,
         PgInstanceConnections::probeJdbcTemplate,
         PostgresSlotDriver::driverManagerSeedConnection,
-        PgSnapshotManager.defaultSchemaDdlSource(properties));
-  }
-
-  public PostgresSlotDriver(
-      InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
-      PgPluginProperties properties,
-      SnapshotStore snapshotStore,
-      Function<InstanceHandle, JdbcTemplate> jdbcFactory) {
-    this(
-        catalog,
-        groupStore,
-        properties,
-        snapshotStore,
-        jdbcFactory,
-        jdbcFactory,
-        PostgresSlotDriver::driverManagerSeedConnection,
-        PgSnapshotManager.defaultSchemaDdlSource(properties));
+        PgSnapshotManager.defaultSchemaDdlSource(properties),
+        meterRegistry);
   }
 
   public PostgresSlotDriver(
@@ -127,7 +118,7 @@ public class PostgresSlotDriver implements SlotDriver {
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
-      SeedConnectionFactory seedConnections) {
+      MeterRegistry meterRegistry) {
     this(
         catalog,
         groupStore,
@@ -135,8 +126,9 @@ public class PostgresSlotDriver implements SlotDriver {
         snapshotStore,
         jdbcFactory,
         jdbcFactory,
-        seedConnections,
-        PgSnapshotManager.defaultSchemaDdlSource(properties));
+        PostgresSlotDriver::driverManagerSeedConnection,
+        PgSnapshotManager.defaultSchemaDdlSource(properties),
+        meterRegistry);
   }
 
   public PostgresSlotDriver(
@@ -146,10 +138,32 @@ public class PostgresSlotDriver implements SlotDriver {
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       SeedConnectionFactory seedConnections,
-      SchemaDdlSource schemaDdlSource) {
+      MeterRegistry meterRegistry) {
+    this(
+        catalog,
+        groupStore,
+        properties,
+        snapshotStore,
+        jdbcFactory,
+        jdbcFactory,
+        seedConnections,
+        PgSnapshotManager.defaultSchemaDdlSource(properties),
+        meterRegistry);
+  }
+
+  public PostgresSlotDriver(
+      InstanceCatalog catalog,
+      CredentialGroupStore groupStore,
+      PgPluginProperties properties,
+      SnapshotStore snapshotStore,
+      Function<InstanceHandle, JdbcTemplate> jdbcFactory,
+      SeedConnectionFactory seedConnections,
+      SchemaDdlSource schemaDdlSource,
+      MeterRegistry meterRegistry) {
     this.catalog = catalog;
     this.groupStore = groupStore;
     this.properties = properties;
+    this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, jdbcFactory);
     this.snapshotManager = new PgSnapshotManager(connections, snapshotStore, schemaDdlSource);
     this.seedConnections = seedConnections;
@@ -163,13 +177,43 @@ public class PostgresSlotDriver implements SlotDriver {
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       Function<InstanceHandle, JdbcTemplate> probeJdbcFactory,
       SeedConnectionFactory seedConnections,
-      SchemaDdlSource schemaDdlSource) {
+      SchemaDdlSource schemaDdlSource,
+      MeterRegistry meterRegistry) {
     this.catalog = catalog;
     this.groupStore = groupStore;
     this.properties = properties;
+    this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, probeJdbcFactory);
     this.snapshotManager = new PgSnapshotManager(connections, snapshotStore, schemaDdlSource);
     this.seedConnections = seedConnections;
+  }
+
+  private <T> T timeDriverPhase(String operation, String phase, Supplier<T> action) {
+    long startNanos = System.nanoTime();
+    String outcome = "failure";
+    try {
+      T result = action.get();
+      outcome = "success";
+      return result;
+    } finally {
+      Timer.builder("kailash.postgresql.driver")
+          .tag("operation", operation)
+          .tag("phase", phase)
+          .tag("outcome", outcome)
+          .register(meterRegistry)
+          .record(
+              TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), TimeUnit.MILLISECONDS);
+    }
+  }
+
+  private void timeDriverPhase(String operation, String phase, Runnable action) {
+    timeDriverPhase(
+        operation,
+        phase,
+        () -> {
+          action.run();
+          return null;
+        });
   }
 
   @Override
@@ -277,24 +321,34 @@ public class PostgresSlotDriver implements SlotDriver {
     synchronized (lock) {
 
       String schema =
-          SlotNameDeriver.derive(req.slotId(), suffix, c -> schemaExistsByCandidate(jdbc, c))
-              .replace('-', '_');
+          timeDriverPhase(
+              "acquire",
+              "schema",
+              () ->
+                  SlotNameDeriver.derive(
+                          req.slotId(), suffix, c -> schemaExistsByCandidate(jdbc, c))
+                      .replace('-', '_'));
       PgIdentifierValidator.validate(schema, "schema");
 
       String tenantId = req.tenantId();
       CredentialGroupRegistry.GroupMembership membership =
-          groups.joinGroup(
-              spec.requestedCredentials(),
-              () -> {
+          timeDriverPhase(
+              "acquire",
+              "credentials",
+              () ->
+                  groups.joinGroup(
+                      spec.requestedCredentials(),
+                      () -> {
 
-                String probe =
-                    SlotNameDeriver.derive(req.slotId(), null, c -> roleExistsByCandidate(jdbc, c));
-                return new SlotCredentials(
-                    ROLE_PREFIX + SlotNameDeriver.hexOf(probe),
-                    UUID.randomUUID().toString().replace("-", ""),
-                    null);
-              },
-              tenantId);
+                        String probe =
+                            SlotNameDeriver.derive(
+                                req.slotId(), null, c -> roleExistsByCandidate(jdbc, c));
+                        return new SlotCredentials(
+                            ROLE_PREFIX + SlotNameDeriver.hexOf(probe),
+                            UUID.randomUUID().toString().replace("-", ""),
+                            null);
+                      },
+                      tenantId));
       boolean newGroup = membership.newGroup();
 
       PgInstanceAddress address;
@@ -319,63 +373,90 @@ public class PostgresSlotDriver implements SlotDriver {
                 + spec.requestedCredentials().username());
       }
       try {
-        jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
-        jdbc.execute("CREATE SCHEMA \"" + schema + "\"");
+        timeDriverPhase(
+            "acquire",
+            "schema",
+            () -> {
+              jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
+              jdbc.execute("CREATE SCHEMA \"" + schema + "\"");
+            });
 
-        for (String ext : properties.getExtensions()) {
-          jdbc.execute(
-              "CREATE EXTENSION IF NOT EXISTS " + extensionLiteral(ext) + " WITH SCHEMA public");
+        if (!properties.getExtensions().isEmpty()) {
+          timeDriverPhase(
+              "acquire",
+              "extensions",
+              () -> {
+                for (String ext : properties.getExtensions()) {
+                  jdbc.execute(
+                      "CREATE EXTENSION IF NOT EXISTS "
+                          + extensionLiteral(ext)
+                          + " WITH SCHEMA public");
+                }
+              });
         }
         if (newGroup) {
+          timeDriverPhase(
+              "acquire",
+              "credentials",
+              () -> {
 
-          jdbc.execute(
-              "CREATE ROLE "
-                  + roleLiteral(membership.username())
-                  + " LOGIN PASSWORD "
-                  + passwordLiteral(membership.password()));
+                jdbc.execute(
+                    "CREATE ROLE "
+                        + roleLiteral(membership.username())
+                        + " LOGIN PASSWORD "
+                        + passwordLiteral(membership.password()));
 
-          jdbc.execute(
-              "GRANT " + roleLiteral(membership.username()) + " TO CURRENT_USER WITH SET TRUE");
+                jdbc.execute(
+                    "GRANT "
+                        + roleLiteral(membership.username())
+                        + " TO CURRENT_USER WITH SET TRUE");
+              });
         }
+        timeDriverPhase(
+            "acquire",
+            "privileges",
+            () -> {
 
-        jdbc.execute(
-            "GRANT USAGE, CREATE ON SCHEMA \""
-                + schema
-                + "\" TO "
-                + roleLiteral(membership.username()));
+              jdbc.execute(
+                  "GRANT USAGE, CREATE ON SCHEMA \""
+                      + schema
+                      + "\" TO "
+                      + roleLiteral(membership.username()));
 
-        if (Boolean.TRUE.equals(spec.createSchemaPrivilege())) {
-          jdbc.execute(
-              "GRANT CREATE ON DATABASE "
-                  + roleLiteral(currentDatabase(jdbc))
-                  + " TO "
-                  + roleLiteral(membership.username()));
+              if (Boolean.TRUE.equals(spec.createSchemaPrivilege())) {
+                jdbc.execute(
+                    "GRANT CREATE ON DATABASE "
+                        + roleLiteral(currentDatabase(jdbc))
+                        + " TO "
+                        + roleLiteral(membership.username()));
 
-          Boolean granted =
-              jdbc.queryForObject(
-                  "SELECT has_database_privilege(?, current_database(), 'CREATE')",
-                  Boolean.class,
-                  membership.username());
-          if (!Boolean.TRUE.equals(granted)) {
-            throw schemaGrantNotEffective(membership.username());
-          }
-        }
+                Boolean granted =
+                    jdbc.queryForObject(
+                        "SELECT has_database_privilege(?, current_database(), 'CREATE')",
+                        Boolean.class,
+                        membership.username());
+                if (!Boolean.TRUE.equals(granted)) {
+                  throw schemaGrantNotEffective(membership.username());
+                }
+              }
 
-        jdbc.execute(
-            "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
-                + schema
-                + "\" GRANT ALL ON TABLES TO "
-                + roleLiteral(membership.username()));
-        jdbc.execute(
-            "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
-                + schema
-                + "\" GRANT ALL ON SEQUENCES TO "
-                + roleLiteral(membership.username()));
+              jdbc.execute(
+                  "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
+                      + schema
+                      + "\" GRANT ALL ON TABLES TO "
+                      + roleLiteral(membership.username()));
+              jdbc.execute(
+                  "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
+                      + schema
+                      + "\" GRANT ALL ON SEQUENCES TO "
+                      + roleLiteral(membership.username()));
+            });
       } catch (DataAccessException e) {
         rollbackAcquire(jdbc, groups, schema, membership, tenantId, e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
-      groups.confirmJoin(membership.username(), tenantId);
+      timeDriverPhase(
+          "acquire", "credentials", () -> groups.confirmJoin(membership.username(), tenantId));
       log.info(
           "[pg-driver] acquire ok: slotId={}, instance={}, role={}, schema={}",
           req.slotId(),
@@ -459,7 +540,10 @@ public class PostgresSlotDriver implements SlotDriver {
     JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
     CredentialGroupRegistry groups = groupsFor(req.instance());
     try {
-      jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
+      timeDriverPhase(
+          "deprovision",
+          "schema",
+          () -> jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE"));
     } catch (DataAccessException e) {
       log.error("[pg-driver] deprovision failed, slotId={}, schema={}", req.slotId(), schema, e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
@@ -468,14 +552,16 @@ public class PostgresSlotDriver implements SlotDriver {
     synchronized (lock) {
       boolean groupEmpty;
       try {
-        groupEmpty = groups.leaveGroup(username, req.tenantId());
+        groupEmpty =
+            timeDriverPhase(
+                "deprovision", "credentials", () -> groups.leaveGroup(username, req.tenantId()));
       } catch (SystemException groupMissing) {
 
         log.info(
             "[pg-driver] deprovision group-row-missing recovery: group {} not in store (e.g. meta DB rebuilt while broker role remains), idempotent DROP ROLE IF EXISTS",
             username);
         try {
-          dropRoleIdempotently(jdbc, username);
+          timeDriverPhase("deprovision", "credentials", () -> dropRoleIdempotently(jdbc, username));
         } catch (DataAccessException e) {
           log.error(
               "[pg-driver] deprovision group-row-missing recovery DROP ROLE failed (orphan role may remain, manual cleanup needed): role={}",
@@ -493,7 +579,7 @@ public class PostgresSlotDriver implements SlotDriver {
       if (groupEmpty) {
         try {
 
-          dropRoleIdempotently(jdbc, username);
+          timeDriverPhase("deprovision", "credentials", () -> dropRoleIdempotently(jdbc, username));
         } catch (DataAccessException e) {
 
           log.error(

@@ -7,6 +7,7 @@ package com.wxcount.kailash.engine.observability;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.slot.service.CategoryService;
+import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
@@ -19,6 +20,46 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class KailashMetricsTest {
+
+  @Test
+  void recordAgentOperationUsesOperationPhaseAndOutcomeTags() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
+
+    metrics.recordAgentOperation("ACQUIRE", "dispatch", "success", 7);
+
+    Timer timer =
+        registry
+            .get("kailash.agent.operation")
+            .tags("op", "ACQUIRE", "phase", "dispatch", "outcome", "success")
+            .timer();
+    assertThat(timer.getId().getTags())
+        .extracting(Tag::getKey)
+        .containsExactlyInAnyOrder("op", "phase", "outcome");
+    assertThat(timer.count()).isEqualTo(1);
+    assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(7);
+  }
+
+  @Test
+  void recordSlotPhaseUsesClosedTagsAndIndependentMillisecondSamples() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
+
+    metrics.recordSlotPhase("acquire", "placement", "success", 12);
+    metrics.recordSlotPhase("acquire", "placement", "success", 30);
+
+    Timer timer =
+        registry
+            .get("kailash.slot.phase")
+            .tags("operation", "acquire", "phase", "placement", "outcome", "success")
+            .timer();
+    assertThat(timer.getId().getTags())
+        .extracting(Tag::getKey)
+        .containsExactlyInAnyOrder("operation", "phase", "outcome");
+    assertThat(timer.count()).isEqualTo(2);
+    assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(42);
+    assertThat(timer.max(TimeUnit.MILLISECONDS)).isEqualTo(30);
+  }
 
   @Test
   void recordBearerAuth_recordsCountAndDurationForEverySupportedOutcome() {

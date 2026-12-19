@@ -23,10 +23,13 @@ management:
         include: health,metrics,prometheus
 
   metrics:
+    tags:
+      kailash_source: engine
     distribution:
       slo:
         kailash.auth.bearer: 100us,250us,500us,1000us,2000us,5000us,10000us,25000us,50000us,100000us
         kailash.auth.bearer_cache.load.latency: 100us,250us,500us,1000us,2000us,5000us,10000us,25000us,50000us,100000us
+        kailash.postgresql.driver: 1ms,3ms,5ms,10ms,25ms,50ms,100ms,250ms,500ms,1s,3s,5s
 
   tracing:
     sampling:

@@ -24,6 +24,37 @@ components:
       required:
         - "spec"
       type: "object"
+    AgentMetricsRefreshResponse:
+      properties:
+        failed:
+          format: "int32"
+          type: "integer"
+        results:
+          items:
+            "$ref": "#/components/schemas/AgentMetricsRefreshResult"
+          type: "array"
+        skipped:
+          format: "int32"
+          type: "integer"
+        succeeded:
+          format: "int32"
+          type: "integer"
+      type: "object"
+    AgentMetricsRefreshResult:
+      properties:
+        agentId:
+          type: "string"
+        elapsedMs:
+          format: "int64"
+          type: "integer"
+        familyCount:
+          format: "int32"
+          type: "integer"
+        outcome:
+          type: "string"
+        reason:
+          type: "string"
+      type: "object"
     AuditEventPage:
       properties:
         items:
@@ -1742,6 +1773,27 @@ info:
   version: "0.10.5"
 openapi: "3.1.0"
 paths:
+  "/api/agent-metrics/refresh":
+    post:
+      operationId: "refresh"
+      parameters:
+        - in: "query"
+          name: "agentId"
+          required: false
+          schema:
+            type: "string"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                "$ref": "#/components/schemas/AgentMetricsRefreshResponse"
+          description: "OK"
+      tags:
+        - "agent-metrics-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.AgentMetricsApi"
   "/api/audit/events":
     delete:
       operationId: "auditPurge"

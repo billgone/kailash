@@ -5,6 +5,7 @@
 package com.wxcount.kailash.engine.auth.facade;
 
 import com.wxcount.common.exception.SystemException;
+import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.auth.AuthProperties;
@@ -34,14 +35,17 @@ public class UserFacade implements UserApi {
   private final UserManagementService userManagementService;
   private final AuthProperties properties;
   private final AuditService auditService;
+  private final AgentMetricsFacade agentMetricsFacade;
 
   public UserFacade(
       UserManagementService userManagementService,
       AuthProperties properties,
-      AuditService auditService) {
+      AuditService auditService,
+      AgentMetricsFacade agentMetricsFacade) {
     this.userManagementService = userManagementService;
     this.properties = properties;
     this.auditService = auditService;
+    this.agentMetricsFacade = agentMetricsFacade;
   }
 
   @Override
@@ -84,7 +88,8 @@ public class UserFacade implements UserApi {
   public void delete(String userId) {
     rejectExternalMode("deleteUser");
     Authz.requireRoot(AuthContext.get());
-    userManagementService.delete(userId);
+    UserEntity deleted = userManagementService.delete(userId);
+    agentMetricsFacade.forget(deleted.getUsername());
     auditService.record(
         AuditEventRecord.builder()
             .eventType(AuditEventType.USER_DELETE)

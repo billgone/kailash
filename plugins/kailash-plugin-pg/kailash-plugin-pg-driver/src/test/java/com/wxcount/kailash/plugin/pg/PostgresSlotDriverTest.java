@@ -28,11 +28,15 @@ import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import io.micrometer.core.instrument.Tag;
+import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
@@ -74,6 +78,8 @@ class PostgresSlotDriverTest {
 
   private static final String DATABASE = "kailash";
 
+  private static final long MAX_PHASE_MILLIS = 60_000L;
+
   private static final InstanceHandle INSTANCE_HANDLE =
       new InstanceHandle(
           INSTANCE_NAME,
@@ -110,6 +116,7 @@ class PostgresSlotDriverTest {
   private InstanceCatalog catalog;
   private PgPluginProperties properties;
   private PostgresSlotDriver driver;
+  private SimpleMeterRegistry meterRegistry;
 
   private ListAppender<ILoggingEvent> logEvents;
 
@@ -126,6 +133,25 @@ class PostgresSlotDriverTest {
         .thenReturn(Boolean.TRUE);
   }
 
+  private Timer phaseTimer(String operation, String phase, String outcome) {
+    return meterRegistry
+        .get("kailash.postgresql.driver")
+        .tags("operation", operation, "phase", phase, "outcome", outcome)
+        .timer();
+  }
+
+  private Timer findPhaseTimer(String operation, String phase, String outcome) {
+    return meterRegistry
+        .find("kailash.postgresql.driver")
+        .tags("operation", operation, "phase", phase, "outcome", outcome)
+        .timer();
+  }
+
+  private void assertSmallElapsedMillis(String operation, String phase, String outcome) {
+    assertThat((long) phaseTimer(operation, phase, outcome).totalTime(TimeUnit.MILLISECONDS))
+        .isBetween(0L, MAX_PHASE_MILLIS - 1);
+  }
+
   @BeforeEach
   void setUp() {
     jdbc = mock(JdbcTemplate.class);
@@ -137,13 +163,15 @@ class PostgresSlotDriverTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     properties = new PgPluginProperties();
+    meterRegistry = new SimpleMeterRegistry();
     driver =
         new PostgresSlotDriver(
             catalog,
             new InMemoryCredentialGroupStore(),
             properties,
             new InMemorySnapshotStore(),
-            handle -> jdbc);
+            handle -> jdbc,
+            meterRegistry);
     driverLogger = (Logger) LoggerFactory.getLogger(PostgresSlotDriver.class);
     logEvents = new ListAppender<>();
     logEvents.start();
@@ -180,7 +208,8 @@ class PostgresSlotDriverTest {
                     new InMemoryCredentialGroupStore(),
                     properties,
                     new InMemorySnapshotStore(),
-                    handle -> jdbc)
+                    handle -> jdbc,
+                    meterRegistry)
                 .maxCapacity())
         .isEqualTo(500);
   }
@@ -308,7 +337,8 @@ class PostgresSlotDriverTest {
             h -> {
               throw new BadRequestException(
                   KailashErrorCode.INVALID_ARGUMENT, "pg instance registration data corrupted");
-            });
+            },
+            meterRegistry);
 
     assertThatThrownBy(() -> broken.probeInstanceHealth(INSTANCE_HANDLE))
         .isInstanceOf(BadRequestException.class)
@@ -335,7 +365,8 @@ class PostgresSlotDriverTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema);
+            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            meterRegistry);
 
     assertThat(twoPoolDriver.probeInstanceHealth(INSTANCE_HANDLE).up()).isTrue();
 
@@ -355,7 +386,8 @@ class PostgresSlotDriverTest {
             handle -> {
               built.incrementAndGet();
               return jdbc;
-            });
+            },
+            meterRegistry);
 
     rotating.probeInstanceHealth(INSTANCE_HANDLE);
     rotating.probeInstanceHealth(INSTANCE_HANDLE);
@@ -521,6 +553,22 @@ class PostgresSlotDriverTest {
     assertThat(connection.parameters()).isNull();
 
     verify(jdbc, never()).execute(startsWith("GRANT CREATE ON DATABASE"));
+    assertThat(phaseTimer("acquire", "schema", "success").count()).isEqualTo(2);
+    assertThat(phaseTimer("acquire", "credentials", "success").count()).isEqualTo(3);
+    assertThat(phaseTimer("acquire", "extensions", "success").count()).isEqualTo(1);
+    assertThat(phaseTimer("acquire", "privileges", "success").count()).isEqualTo(1);
+    assertThat(findPhaseTimer("acquire", "pool", "success")).isNull();
+
+    assertSmallElapsedMillis("acquire", "schema", "success");
+    assertSmallElapsedMillis("acquire", "credentials", "success");
+    assertSmallElapsedMillis("acquire", "extensions", "success");
+    assertSmallElapsedMillis("acquire", "privileges", "success");
+    assertThat(meterRegistry.getMeters())
+        .allSatisfy(
+            meter ->
+                assertThat(meter.getId().getTags())
+                    .extracting(Tag::getKey)
+                    .containsExactlyInAnyOrder("operation", "phase", "outcome"));
   }
 
   @Test
@@ -580,6 +628,24 @@ class PostgresSlotDriverTest {
     verify(jdbc).execute("CREATE EXTENSION IF NOT EXISTS \"custom_ext\" WITH SCHEMA public");
     verify(jdbc, never()).execute(startsWith("CREATE EXTENSION IF NOT EXISTS \"ltree\""));
     verify(jdbc, never()).execute(startsWith("CREATE EXTENSION IF NOT EXISTS \"pg_trgm\""));
+  }
+
+  @Test
+  void acquire_extensionFailure_recordsOnlyEnteredPhaseOutcomes() {
+    Slot slot = newSlot(SLOT_ID, "placeholder");
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    doThrow(new DataAccessException("extension unavailable") {})
+        .when(jdbc)
+        .execute(startsWith("CREATE EXTENSION"));
+
+    assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
+        .isInstanceOf(InternalErrorException.class);
+
+    assertThat(phaseTimer("acquire", "schema", "success").count()).isEqualTo(2);
+    assertThat(phaseTimer("acquire", "credentials", "success").count()).isEqualTo(1);
+    assertThat(phaseTimer("acquire", "extensions", "failure").count()).isEqualTo(1);
+    assertThat(findPhaseTimer("acquire", "privileges", "success")).isNull();
+    assertThat(findPhaseTimer("acquire", "privileges", "failure")).isNull();
   }
 
   @Test
@@ -758,7 +824,8 @@ class PostgresSlotDriverTest {
             req -> {
               captured.add(req);
               return conn;
-            });
+            },
+            meterRegistry);
 
     slotCredDriver.provision(seedReq(slot), PgSpecTranslator.toSeedPayload(seed));
 
@@ -830,6 +897,12 @@ class PostgresSlotDriverTest {
             "DROP OWNED BY \"ku_" + DERIVED_HEX + "\" CASCADE",
             "RESET ROLE");
     ordered.verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
+    assertThat(phaseTimer("deprovision", "schema", "success").count()).isEqualTo(1);
+    assertThat(phaseTimer("deprovision", "credentials", "success").count()).isEqualTo(2);
+    assertThat(findPhaseTimer("deprovision", "pool", "success")).isNull();
+
+    assertSmallElapsedMillis("deprovision", "schema", "success");
+    assertSmallElapsedMillis("deprovision", "credentials", "success");
   }
 
   @Test
@@ -919,6 +992,9 @@ class PostgresSlotDriverTest {
         .isInstanceOf(InternalErrorException.class);
 
     verify(jdbc, never()).execute(startsWith("DROP ROLE"));
+    assertThat(phaseTimer("deprovision", "schema", "failure").count()).isEqualTo(1);
+    assertThat(findPhaseTimer("deprovision", "credentials", "success")).isNull();
+    assertThat(findPhaseTimer("deprovision", "credentials", "failure")).isNull();
 
     doNothing().when(jdbc).execute(startsWith("DROP SCHEMA"));
     driver.deprovision(shell(provisioned));
@@ -1077,7 +1153,8 @@ class PostgresSlotDriverTest {
             req -> {
               throw new IllegalStateException("seed connection not expected");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema);
+            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            meterRegistry);
 
     String ref = dumpStubDriver.snapshot(shell(slot));
 
@@ -1276,7 +1353,8 @@ class PostgresSlotDriverTest {
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
-            req -> conn);
+            req -> conn,
+            meterRegistry);
 
     assertThatThrownBy(
             () ->
@@ -1317,7 +1395,8 @@ class PostgresSlotDriverTest {
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
-            req -> conn);
+            req -> conn,
+            meterRegistry);
 
     assertThatThrownBy(
             () ->

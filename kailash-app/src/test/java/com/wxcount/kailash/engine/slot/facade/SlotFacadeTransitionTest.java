@@ -6,6 +6,8 @@ package com.wxcount.kailash.engine.slot.facade;
 
 import com.wxcount.common.exception.ForbiddenException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
+import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.kailash.cdprelay.seam.RelayLifecycle;
 import com.wxcount.kailash.engine.agent.repository.AgentRepository;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -49,6 +51,7 @@ import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.dto.Snapshot;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -63,10 +66,14 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.env.MockEnvironment;
 import tools.jackson.databind.json.JsonMapper;
 
+import static com.wxcount.kailash.engine.observability.ElapsedMillisMatchers.elapsedPhaseMillis;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -81,6 +88,8 @@ class SlotFacadeTransitionTest {
   private SnapshotRepository snapshotStore;
   private AuditService auditService;
   private SlotDriver driver;
+  private KailashMetrics metrics;
+  private InstanceService instanceService;
   private SlotFacade facade;
 
   @BeforeAll
@@ -98,8 +107,9 @@ class SlotFacadeTransitionTest {
     snapshotStore = LoopbackRepositories.snapshotRepository();
     auditService = mock(AuditService.class);
     driver = mock(SlotDriver.class);
+    metrics = mock(KailashMetrics.class);
     when(driver.categoryId()).thenReturn(CATEGORY);
-    InstanceService instanceService = mock(InstanceService.class);
+    instanceService = mock(InstanceService.class);
 
     when(instanceService.selectAndLock(any(), any(), any(), any(), any()))
         .thenReturn(ServiceTestStubs.placedOn(CATEGORY, "facade-it-instance"));
@@ -135,7 +145,7 @@ class SlotFacadeTransitionTest {
             new SlotWaitProperties(),
             d -> {},
             self::get,
-            mock(KailashMetrics.class),
+            metrics,
             new SlotTimeoutProperties(),
             org.mockito.Mockito.mock(ProviderSnapshotGuard.class));
     self.set(facade);
@@ -208,6 +218,12 @@ class SlotFacadeTransitionTest {
     assertThat(slot.status()).isEqualTo(SlotStatus.ALLOCATED);
     assertThat(slotStore.findById(slot.slotId()).orElseThrow().getStatus())
         .isEqualTo(SlotStatus.ALLOCATED);
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("driver"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("finalize"), eq("success"), elapsedPhaseMillis());
   }
 
   @Test
@@ -248,6 +264,60 @@ class SlotFacadeTransitionTest {
     AuditEventRecord audit = lastAudit();
     assertThat(audit.eventType()).isEqualTo(AuditEventType.ACQUIRE);
     assertThat(audit.outcome()).isEqualTo(AuditEventRecord.OUTCOME_FAILURE);
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("driver"), eq("failure"), elapsedPhaseMillis());
+    verify(metrics, never()).recordSlotPhase(eq("acquire"), eq("finalize"), anyString(), anyLong());
+  }
+
+  @Test
+  @DisplayName("acquire placement failure: one placement failure sample, no driver/finalize sample")
+  void acquire_placementFailure_recordsFailureSampleOnly() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("idx-f3b", null);
+    spec.setTimeoutSeconds(600);
+    when(instanceService.selectAndLock(any(), any(), any(), any(), any()))
+        .thenThrow(
+            new ServiceUnavailableException(
+                SlotErrorCode.NO_CAPACITY, "all capacity of category " + CATEGORY + " is in use"));
+
+    assertThatThrownBy(() -> facade.acquire(new AcquireRequest(spec)))
+        .isInstanceOfSatisfying(
+            ServiceUnavailableException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.NO_CAPACITY));
+
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("placement"), eq("failure"), elapsedPhaseMillis());
+    verify(metrics, never()).recordSlotPhase(eq("acquire"), eq("driver"), anyString(), anyLong());
+    verify(metrics, never()).recordSlotPhase(eq("acquire"), eq("finalize"), anyString(), anyLong());
+  }
+
+  @Test
+  @DisplayName(
+      "acquire finalize failure: placement/driver success samples + one finalize failure sample")
+  void acquire_finalizeFailure_recordsFinalizeFailureSample() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("idx-f3c", null);
+    spec.setTimeoutSeconds(600);
+    when(driver.acquire(any(ShellRequest.class)))
+        .thenAnswer(
+            inv -> {
+              slotStore.deleteById(inv.getArgument(0, ShellRequest.class).slotId());
+              return new AcquireResult(
+                  null,
+                  inv.getArgument(0, ShellRequest.class).resourceName(),
+                  new EngineTestConnection());
+            });
+
+    assertThatThrownBy(() -> facade.acquire(new AcquireRequest(spec)))
+        .isInstanceOf(NotFoundException.class);
+
+    assertThat(slotStore.findAll()).as("zero remnants after finalize failure + abort").isEmpty();
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("placement"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("driver"), eq("success"), elapsedPhaseMillis());
+    verify(metrics)
+        .recordSlotPhase(eq("acquire"), eq("finalize"), eq("failure"), elapsedPhaseMillis());
   }
 
   @Test

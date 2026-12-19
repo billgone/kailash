@@ -208,6 +208,9 @@
                                 <typeMapping>UsageSummaryPage=com.wxcount.kailash.sdk.dto.UsageSummaryPage</typeMapping>
                                 <typeMapping>LatestHour=com.wxcount.kailash.sdk.dto.UsageSummaryView.LatestHour</typeMapping>
                                 <typeMapping>CategoryDataVolume=com.wxcount.kailash.sdk.dto.UsageSummaryView.CategoryDataVolume</typeMapping>
+
+                                <typeMapping>AgentMetricsRefreshResponse=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResponse</typeMapping>
+                                <typeMapping>AgentMetricsRefreshResult=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResult</typeMapping>
                             </typeMappings>
                             <importMappings>
                                 <importMapping>AcquireRequest=com.wxcount.kailash.sdk.dto.AcquireRequest</importMapping>
@@ -257,6 +260,9 @@
                                 <importMapping>UsageSummaryPage=com.wxcount.kailash.sdk.dto.UsageSummaryPage</importMapping>
                                 <importMapping>LatestHour=com.wxcount.kailash.sdk.dto.UsageSummaryView.LatestHour</importMapping>
                                 <importMapping>CategoryDataVolume=com.wxcount.kailash.sdk.dto.UsageSummaryView.CategoryDataVolume</importMapping>
+
+                                <importMapping>AgentMetricsRefreshResponse=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResponse</importMapping>
+                                <importMapping>AgentMetricsRefreshResult=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResult</importMapping>
                             </importMappings>
                         </configuration>
                     </execution>

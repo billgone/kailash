@@ -114,6 +114,14 @@ category 发现对所有用户开放；enable/disable 热开关仅 ROOT（[实�
 | `POST` | `/api/categories/{category}/enable` | ROOT | 把 `enabled` 翻为 true。幂等；未知 → 404（`SLOT-1009`）。 |
 | `POST` | `/api/categories/{category}/disable` | ROOT | 把 `enabled` 翻为 false。幂等；未知 → 404；仍有活跃 slot → 409（`SLOT-1002`）。 |
 
+## agent 指标 { #agent-metrics }
+
+agent 指标转发的手动控制入口，机制见[指标与监控](administration/metrics.zh.md#manual-refresh-post-apiagent-metricsrefresh)。
+
+| Method | Path | 谁能调 | 说明 |
+| --- | --- | --- | --- |
+| `POST` | `/api/agent-metrics/refresh` | ROOT | 立即拉取全部在线远端 agent 的指标快照。每个 agent 一条结果（`success`、`failed` 或 `skipped`）；可选的 `agentId` query 参数把刷新收窄到单个 agent。 |
+
 ## 实例 { #instances }
 
 实例注册是算力进池的方式——实例在归属 agent 的 `agent.yml` 里声明，经 agent 注册通道到达控制面（[实例与开关](administration/instances-and-enablement.zh.md)）。列表里的凭证是脱敏的。
