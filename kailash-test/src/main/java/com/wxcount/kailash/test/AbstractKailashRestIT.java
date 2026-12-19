@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.test;
 
+import com.wxcount.common.cache.TypedCache;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.sdk.dto.CategoryInfo;
@@ -22,6 +23,7 @@ import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
@@ -159,6 +161,8 @@ public abstract class AbstractKailashRestIT {
     this.metaJdbc = new JdbcTemplate(metaDataSource);
   }
 
+  @Autowired private ApplicationContext applicationContext;
+
   @Autowired(required = false)
   void configureEmbeddedCatalog(
       org.springframework.beans.factory.ObjectProvider<DynamicAgentInstanceCatalog> provider) {
@@ -261,8 +265,11 @@ public abstract class AbstractKailashRestIT {
     metaJdbc.update("DELETE FROM ka_category_enablement");
     metaJdbc.update("DELETE FROM ka_credential_group");
     metaJdbc.update("DELETE FROM ka_token");
-    metaJdbc.update("DELETE FROM ka_token");
 
     metaJdbc.update("DELETE FROM ka_user WHERE username NOT IN ('root', 'it-runner')");
+
+    for (TypedCache<?, ?> cache : applicationContext.getBeansOfType(TypedCache.class).values()) {
+      cache.invalidateAll();
+    }
   }
 }
