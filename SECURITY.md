@@ -33,6 +33,10 @@ you in the release notes unless you prefer to stay anonymous.
   revocable via logout; password change revokes all sessions). `/actuator/health`
   and `/v3/api-docs` remain anonymous. `/actuator/metrics` and
   `/actuator/prometheus` require ROOT; USER and AGENT credentials receive 403.
+- With the Bearer identity cache enabled (the default), revocations made directly in the
+  database (bypassing the API) take effect only after the cached entry expires (up to the
+  token TTL, 12 hours by default); logout, password change, and account deletion via the
+  API take effect when their transaction commits.
 - Passwords are stored with BCrypt and validated against a minimum-length policy plus a
   common-password blacklist. Tokens and passwords never appear in logs.
 - Meta-database secrets (slot passwords/tokens, slot specs, operation payloads/results

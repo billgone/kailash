@@ -27,6 +27,21 @@ Every `/api/*` request is authenticated; the login endpoint itself,
   password change, deleting the user, or a profile update. You can turn the
   cache off with `kailash.auth.bearer-cache.enabled=false` if you ever need to.
 
+That cache has two boundaries. It is per-process: kailash currently supports
+single-instance deployments only, and cross-instance invalidation (a logout on
+instance A also expiring the token on instance B) is not implemented — one of the
+reasons multi-instance deployments are not supported yet. The cache also does not
+watch the database: if you revoke or edit tokens by writing directly to the meta
+database (bypassing the API), the running engine keeps serving the cached identity
+until the entry expires — at the latest when the token TTL (default 12h) ends;
+restarting the engine drops it. Logout, password change, account deletion, and
+profile updates through the API drop the cache entry as soon as their transaction
+commits. If you need frequent direct database edits, turn the cache off with the
+environment variable `KAILASH_AUTH_BEARER_CACHE_ENABLED=false`; in container
+deployments the service must be recreated for a new variable to take effect
+(`docker compose restart` does not recreate the container, so the new value never
+gets in).
+
 Both channels are enumeration-safe: a wrong password and a nonexistent user
 return the identical `401 AUTH-1002` and take the same time; an expired,
 revoked, or unknown Bearer token all return the identical

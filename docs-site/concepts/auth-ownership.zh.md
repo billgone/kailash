@@ -11,6 +11,8 @@
 - **Basic**——每个请求带 `Authorization: Basic ...`。脚本和 CI 用着方便；加固部署可以 `kailash.auth.basic-enabled=false` 把它关掉，毕竟它每次都发可逆凭证。
 - **登录换 Bearer**——`POST /api/auth/login` 带用户名密码，换回一枚 token，有效期为 `kailash.auth.token-ttl`（默认 **12h**）；之后请求带 `Authorization: Bearer ...`。落库的只有 token 的 SHA-256；`POST /api/auth/logout` 可提前吊销，过期 token 由周期清扫物理删除。服务端会在内存里缓存 token 对应的身份，`POST /api/auth/logout`、改密、删用户、改资料之后立即失效；需要时可以用 `kailash.auth.bearer-cache.enabled=false` 把缓存关掉。
 
+关于这个缓存有两点边界。它是进程内的：kailash 目前只支持单实例部署，跨实例失效（A 实例上 logout、B 实例上的同枚 token 也作废）没有实现——这也是多实例部署暂不支持的原因之一。缓存也不监听数据库：绕过应用直接改 meta 库里的 token（手工 SQL、数据修复脚本），运行中的引擎会继续使用缓存里的身份，直到条目过期——最长到 token 有效期（默认 12h）结束；重启引擎才会丢弃。经 API 的 logout、改密、删号、改资料在事务提交后立即失效缓存条目。需要频繁直改库时可以关掉缓存：环境变量 `KAILASH_AUTH_BEARER_CACHE_ENABLED=false`；容器部署要让新变量生效必须重建服务（`docker compose restart` 不会重建容器、新变量进不去）。
+
 两条通道都防枚举：密码错和用户不存在返回同一个 `401 AUTH-1002`，耗时也拉平；token 过期、被吊销、查无此 token 一律返回同一个 `401 AUTH-1003`。
 
 local 模式还允许无法设置 WebSocket 请求头的 CDP（Chrome DevTools Protocol）客户端使用 `?token=<bearer>` 查询参数，但**仅限 CDP 路径**：WebSocket 升级 `/api/slots/{slotId}/cdp` 与 `/cdp/json/version|list` 发现端点。其他需要认证的 REST 端点必须使用 `Authorization` 请求头，缺失时返回 401；不要将 token 放入这些端点的 URL。
