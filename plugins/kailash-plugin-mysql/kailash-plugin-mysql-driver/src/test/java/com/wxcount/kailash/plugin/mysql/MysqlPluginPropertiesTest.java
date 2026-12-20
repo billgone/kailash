@@ -27,10 +27,11 @@ class MysqlPluginPropertiesTest {
   void bindsDumpBinary() {
     MapConfigurationPropertySource source =
         new MapConfigurationPropertySource(
-            Map.of("kailash.plugin.mysql.dump-binary", "/opt/tools/mysql-client-9/bin/mysqldump"));
+            Map.of(
+                "kailash.plugin.mysql.dump-binary", "/opt/tools/mysql-client/9.7.2/bin/mysqldump"));
     MysqlPluginProperties p =
         new Binder(source).bindOrCreate("kailash.plugin.mysql", MysqlPluginProperties.class);
-    assertThat(p.getDumpBinary()).isEqualTo("/opt/tools/mysql-client-9/bin/mysqldump");
+    assertThat(p.getDumpBinary()).isEqualTo("/opt/tools/mysql-client/9.7.2/bin/mysqldump");
   }
 
   @Test

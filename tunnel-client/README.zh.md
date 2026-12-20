@@ -400,8 +400,10 @@ python3 tunnel-client/build-packages.py
 
 一次构建全部三个平台的包（六个交叉编译目标）。`--linux`、`--macos`、
 `--windows` 限定平台；`--version` 覆盖版本号（缺省读 `.mvn/maven.config`）。
-外部工具（Go、chisel fork、nfpm、zapp、resvg、rsrc）都按钉住的版本下载、
-对照 `tunnel-client/pins.env` 里的 SHA-256 校验——事先不需要装任何东西。
+构建工具由 kailash 仓的 `envtools` 供给：Go、nfpm、zapp、resvg、rsrc 钉在
+`tools/` 下的固定路径（在 kailash 仓跑一次 `venv/bin/python env.py` 供给，
+sha256 全程钉验；构建脚本只消费固定路径，缺件时 fail-fast 并指引跑 env.py），
+chisel fork 六平台二进制由构建脚本自己按钉值常量下载校验。
 构建 Linux 包额外要求构建机有 `systemd-analyze`（Debian 和 Ubuntu 的
 systemd 自带；容器里装 `systemd` 包）。没有 systemd 的机器用 `--windows`
 和 `--macos` 只构建另外两个平台。

@@ -6,27 +6,24 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
-from importlib.machinery import ModuleSpec
 import os
 from pathlib import Path
-import platform
 import re
-import shutil
 import struct
 import subprocess
 import sys
-import tarfile
 import tempfile
-from types import ModuleType
-from typing import Callable, Mapping, Protocol, cast
+from typing import Mapping
 import zlib
 
 ICONS_DIR: Path = Path(__file__).resolve().parent
 TUNNEL_ROOT: Path = ICONS_DIR.parents[1]
 REPO_ROOT: Path = ICONS_DIR.parents[2]
+sys.path.insert(0, str(REPO_ROOT))
+
+import envtools  # noqa: E402
+
 LOGO_PATH: Path = REPO_ROOT / "brand" / "kailash-logo-color.svg"
-PINS_PATH: Path = TUNNEL_ROOT / "pins.env"
 TEMPLATE_PATH: Path = ICONS_DIR / "tray-template.svg"
 STAGE_DIR: Path = TUNNEL_ROOT / "stage"
 ICON_OUTPUT_DIR: Path = TUNNEL_ROOT / "dist" / "build" / "icons"
@@ -42,31 +39,6 @@ ICNS_CHUNK_TYPES: dict[int, bytes] = {16: b"icp4", 32: b"icp5", 128: b"ic07", 25
 PATH_RE: re.Pattern[bytes] = re.compile(rb"<path\b[^>]*?/>", re.DOTALL)
 COMMENT_RE: re.Pattern[bytes] = re.compile(rb"<!--.*?-->", re.DOTALL)
 PNG_SIGNATURE: bytes = b"\x89PNG\r\n\x1a\n"
-
-class BuildPackages(Protocol):
-
-    def read_pins(self, path: Path) -> dict[str, str]: ...
-
-    def fetch(
-        self,
-        name: str,
-        url: str,
-        sha256: str,
-        stage_dir: Path,
-        *,
-        download: Callable[[str, Path], None] = ...,
-    ) -> Path: ...
-
-def load_build_packages() -> BuildPackages:
-
-    path: Path = TUNNEL_ROOT / "build-packages.py"
-    spec: ModuleSpec | None = importlib.util.spec_from_file_location("tunnel_client_build_packages", path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"无法加载构建工具模块：{path}")
-    module: ModuleType = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return cast(BuildPackages, module)
 
 def extract_logo_paths(source: bytes) -> tuple[bytes, ...]:
 
@@ -263,44 +235,6 @@ def validate_outputs(outputs: tuple[Path, ...]) -> None:
         else:
             raise ValueError(f"未知产物类型：{path}")
 
-def host_arch() -> str:
-
-    machine: str = platform.machine().lower()
-    aliases: dict[str, str] = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
-    if machine not in aliases:
-        raise RuntimeError(f"不支持的构建机架构：{platform.machine()}")
-    return aliases[machine]
-
-def resvg_asset(version: str, arch: str) -> tuple[str, str]:
-
-    release_arch: str = {"amd64": "x86_64", "arm64": "aarch64"}[arch]
-    cache_name: str = f"resvg-{version}-linux-{arch}.tar.gz"
-    url: str = f"https://github.com/linebender/resvg/releases/download/v{version}/resvg-linux-{release_arch}.tar.gz"
-    return cache_name, url
-
-def ensure_resvg(pins: Mapping[str, str], arch: str) -> Path:
-
-    version: str = pins["RESVG_VERSION"]
-    filename, url = resvg_asset(version, arch)
-    archive: Path = load_build_packages().fetch(
-        filename, url, pins[f"RESVG_LINUX_{arch.upper()}_SHA256"], STAGE_DIR
-    )
-
-    output_dir: Path = STAGE_DIR / f"resvg-{version}-linux-{arch}"
-    output_dir.mkdir(parents=True, exist_ok=True)
-    executable: Path = output_dir / "resvg"
-    with tarfile.open(archive, "r:gz") as bundle:
-        members: list[tarfile.TarInfo] = bundle.getmembers()
-        if len(members) != 1 or members[0].name != "resvg" or not members[0].isfile():
-            raise RuntimeError(f"resvg 归档内容不符合预期：{archive}")
-        source = bundle.extractfile(members[0])
-        if source is None:
-            raise RuntimeError(f"无法读取 resvg 归档成员：{archive}")
-        with source, executable.open("wb") as target:
-            shutil.copyfileobj(source, target)
-    executable.chmod(0o755)
-    return executable
-
 def render_png(resvg: Path, source: Path, destination: Path, size: int) -> None:
 
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -341,7 +275,7 @@ def output_paths() -> tuple[Path, ...]:
 
 def generation_inputs() -> tuple[Path, ...]:
 
-    return (LOGO_PATH, TEMPLATE_PATH, PINS_PATH, Path(__file__).resolve())
+    return (LOGO_PATH, TEMPLATE_PATH, Path(envtools.__file__).resolve(), Path(__file__).resolve())
 
 def outputs_current(inputs: tuple[Path, ...], outputs: tuple[Path, ...]) -> bool:
 
@@ -389,8 +323,7 @@ def main() -> None:
     if not args.force and outputs_current(generation_inputs(), output_paths()):
         print("图标产物已是最新，跳过生成")
         return
-    pins: dict[str, str] = load_build_packages().read_pins(PINS_PATH)
-    resvg: Path = ensure_resvg(pins, host_arch())
+    resvg: Path = envtools.resvg_bin()
     generate(resvg, args.force)
 
 if __name__ == "__main__":

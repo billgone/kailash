@@ -471,10 +471,14 @@ python3 tunnel-client/build-packages.py
 This builds the packages for all three platforms (six cross-compile
 targets) in one go. `--linux`, `--macos`, `--windows` limit the platforms;
 `--version` overrides the version string (by default it is read from
-`.mvn/maven.config`). All external tools (Go, the chisel fork, nfpm, zapp,
-resvg, rsrc) are downloaded at pinned versions and verified against the
-SHA-256 values in `tunnel-client/pins.env` — nothing else needs to be
-installed up front. Building the Linux packages additionally requires
+`.mvn/maven.config`). Build tools are supplied from the kailash repo's
+`envtools` module: Go, nfpm, zapp, resvg and rsrc live at pinned,
+SHA-256-verified fixed paths under `tools/` (provision them once with
+`venv/bin/python env.py` in the kailash repo — the build script consumes
+the fixed paths and fails fast with a pointer to `env.py` when one is
+missing), while the chisel fork binaries for all six targets are
+downloaded and verified by the build script itself against pinned
+SHA-256 constants. Building the Linux packages additionally requires
 `systemd-analyze` on the build machine (Debian and Ubuntu ship it as part
 of systemd; in a container, install the `systemd` package). On a machine
 without systemd, build only the other two platforms with `--windows` and

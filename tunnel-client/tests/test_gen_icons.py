@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import importlib.util
 from importlib.machinery import ModuleSpec
-import io
 import os
 from pathlib import Path
 import struct
 import sys
-import tarfile
 from types import ModuleType
 from typing import Callable, Protocol, cast
 import zlib
 
 import pytest
+
+import envtools
 
 ICONS_DIR: Path = Path(__file__).resolve().parents[1] / "packaging" / "icons"
 GEN_ICONS_PATH: Path = ICONS_DIR / "gen-icons.py"
@@ -34,10 +34,6 @@ class GenIcons(Protocol):
     def write_ico(self, images: dict[int, bytes], destination: Path) -> None: ...
 
     def write_icns(self, images: dict[int, bytes], destination: Path) -> None: ...
-
-    def resvg_asset(self, version: str, arch: str) -> tuple[str, str]: ...
-
-    def ensure_resvg(self, pins: dict[str, str], arch: str) -> Path: ...
 
     def output_paths(self) -> tuple[Path, ...]: ...
 
@@ -65,78 +61,58 @@ def make_png(width: int, height: int) -> bytes:
     pixels: bytes = (b"\x00" + b"\x00" * width * 4) * height
     return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) + png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b"")
 
-def test_resvg_asset_separates_versioned_cache_from_release_filename() -> None:
-
-    gen: GenIcons = cast(GenIcons, load_module())
-
-    assert gen.resvg_asset("0.51.0", "amd64") == (
-        "resvg-0.51.0-linux-amd64.tar.gz",
-        "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-x86_64.tar.gz",
-    )
-    assert gen.resvg_asset("0.51.0", "arm64") == (
-        "resvg-0.51.0-linux-arm64.tar.gz",
-        "https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-aarch64.tar.gz",
-    )
-
-class FakeBuildPackages:
-
-    def __init__(self, archive: Path) -> None:
-        self.archive: Path = archive
-        self.calls: list[tuple[str, str, str, Path]] = []
-
-    def read_pins(self, path: Path) -> dict[str, str]:
-
-        return {}
-
-    def fetch(
-        self,
-        name: str,
-        url: str,
-        sha256: str,
-        stage_dir: Path,
-        *,
-        download: Callable[[str, Path], None] | None = None,
-    ) -> Path:
-
-        self.calls.append((name, url, sha256, stage_dir))
-        return self.archive
-
-@pytest.mark.parametrize("arch", ["amd64", "arm64"])
-def test_ensure_resvg_extracts_both_host_architectures(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arch: str
+def test_main_uses_envtools_fixed_resvg_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
 
     module: ModuleType = load_module()
-    archive: Path = tmp_path / f"resvg-{arch}.tar.gz"
-    content: bytes = f"fake-resvg-{arch}".encode()
-    with tarfile.open(archive, "w:gz") as bundle:
-        member: tarfile.TarInfo = tarfile.TarInfo("resvg")
-        member.size = len(content)
-        member.mode = 0o755
-        bundle.addfile(member, io.BytesIO(content))
+    resvg: Path = tmp_path / "tools" / "resvg" / "0.51.0" / "resvg"
+    resvg.parent.mkdir(parents=True)
+    resvg.write_bytes(b"fake-resvg")
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
+
+    tray: Path = tmp_path / "tray"
+    icons: Path = tmp_path / "icons"
     stage: Path = tmp_path / "stage"
-    fake: FakeBuildPackages = FakeBuildPackages(archive)
+    monkeypatch.setattr(module, "TRAY_ASSETS_DIR", tray)
+    monkeypatch.setattr(module, "ICON_OUTPUT_DIR", icons)
     monkeypatch.setattr(module, "STAGE_DIR", stage)
-    monkeypatch.setattr(module, "load_build_packages", lambda: fake)
-    pins: dict[str, str] = {
-        "RESVG_VERSION": "0.51.0",
-        "RESVG_LINUX_AMD64_SHA256": "a" * 64,
-        "RESVG_LINUX_ARM64_SHA256": "b" * 64,
-    }
+    used: list[Path] = []
 
-    executable: Path = cast(GenIcons, module).ensure_resvg(pins, arch)
+    def fake_render(resvg_bin: Path, source: Path, destination: Path, size: int) -> None:
 
-    assert executable == stage / f"resvg-0.51.0-linux-{arch}" / "resvg"
-    assert executable.read_bytes() == content
-    assert executable.stat().st_mode & 0o111
-    assert fake.calls == [
-        (
-            f"resvg-0.51.0-linux-{arch}.tar.gz",
-            f"https://github.com/linebender/resvg/releases/download/v0.51.0/resvg-linux-{'x86_64' if arch == 'amd64' else 'aarch64'}.tar.gz",
-            pins[f"RESVG_LINUX_{arch.upper()}_SHA256"],
-            stage,
-        )
-    ]
+        used.append(resvg_bin)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_bytes(make_png(size, size))
+
+    monkeypatch.setattr(module, "render_png", fake_render)
+    monkeypatch.setattr(sys, "argv", ["gen-icons.py"])
+
+    cast(GenIcons, module).main()
+
+    assert used and all(path == resvg for path in used)
+    assert (icons / "kailash-tunnel-client.ico").is_file()
+    assert (icons / "kailash-tunnel-client.icns").is_file()
+
+def test_main_fails_fast_when_resvg_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    module: ModuleType = load_module()
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(module, "TRAY_ASSETS_DIR", tmp_path / "tray")
+    monkeypatch.setattr(module, "ICON_OUTPUT_DIR", tmp_path / "icons")
+    monkeypatch.setattr(module, "STAGE_DIR", tmp_path / "stage")
+
+    def fail_download(*_args: object, **_kwargs: object) -> None:
+
+        raise AssertionError("resvg 缺失应 fail-fast，不应触发下载")
+
+    monkeypatch.setattr(envtools, "with_proxy", fail_download)
+    monkeypatch.setattr(sys, "argv", ["gen-icons.py"])
+
+    with pytest.raises(SystemExit, match="env.py"):
+        cast(GenIcons, module).main()
 
 def prepare_outputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, tuple[Path, ...]]:
 
@@ -314,11 +290,10 @@ def test_main_skips_offline_when_outputs_are_current(monkeypatch: pytest.MonkeyP
 
     def unexpected(*args: object, **kwargs: object) -> None:
 
-        raise AssertionError("最新产物不应加载或下载 resvg")
+        raise AssertionError("最新产物不应消费 resvg")
 
     monkeypatch.setattr(module, "outputs_current", current)
-    monkeypatch.setattr(module, "load_build_packages", unexpected)
-    monkeypatch.setattr(module, "ensure_resvg", unexpected)
+    monkeypatch.setattr(module.envtools, "resvg_bin", unexpected)
     monkeypatch.setattr(sys, "argv", ["gen-icons.py"])
 
     cast(GenIcons, module).main()

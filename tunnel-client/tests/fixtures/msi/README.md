@@ -39,8 +39,8 @@ sha256 就变，基准也得重采。
 msiinfo 采基准。动手前先知道两件事：
 
 - 样本靠三样东西生成：`tunnel-client/build-packages.py` 的 `msi_package`
-  打包函数、脚本按 `pins.env` 的 `NFPM_VERSION` 钉版下载的 nfpm（第一次
-  会下载进副本自己的 `stage/`）、四个 exe（内容见上节：三个占位 + 一个
+  打包函数、nfpm 二进制（envtools 固定路径 `tools/nfpm/<NFPM_VERSION>/nfpm`，
+  副本里由 `env.py` 供给）、四个 exe（内容见上节：三个占位 + 一个
   现场编译的图标 stand-in）。VERSION=0.0.0、ARCH=amd64。做法：把三个占位
   exe 放进副本的 `tunnel-client/dist/build/windows-amd64/`（内容 =
   `MZ-placeholder-` 加各自文件名，字节定死），托盘 exe 用真 kailash 图标
@@ -102,7 +102,7 @@ sha256 = 6ff1737ac8a03617c3fb07a30b2d7e73e700c57ca33d96aaa6152c8d0f123375
 两条快捷方式——2026-12-16 起）、
 `tunnel-client/packaging/windows/` 下的三个 bat 脚本（`preinstall.bat`、
 `postinstall.bat`、`preremove.bat`）、nfpm 的版本
-（`pins.env` 里的 NFPM_VERSION）、四个 exe 的内容（三个占位 + 托盘
+（envtools.NFPM_VERSION）、四个 exe 的内容（三个占位 + 托盘
 stand-in 的图标 `.syso` 资源与源码，见上节）。逐个核对哪个变了；
 如果是有意的改动，重采样本的全部基准后再更新钉值和基准。
 

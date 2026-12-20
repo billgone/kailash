@@ -27,37 +27,14 @@ import tarfile
 
 import pytest
 
+import envtools
+
 if TYPE_CHECKING:
     import msi_reader as _msi_reader
 
 BUILD_PACKAGES_PATH: Path = Path(__file__).resolve().parents[1] / "build-packages.py"
 
 REPO_ROOT_FOR_TESTS: Path = Path(__file__).resolve().parents[2]
-
-REQUIRED_KEYS: tuple[str, ...] = (
-    "CHISEL_FORK_VERSION",
-    "CHISEL_FORK_DARWIN_AMD64_SHA256",
-    "CHISEL_FORK_DARWIN_ARM64_SHA256",
-    "CHISEL_FORK_LINUX_AMD64_SHA256",
-    "CHISEL_FORK_LINUX_ARM64_SHA256",
-    "CHISEL_FORK_WINDOWS_AMD64_SHA256",
-    "CHISEL_FORK_WINDOWS_ARM64_SHA256",
-    "GO_VERSION",
-    "GO_LINUX_AMD64_SHA256",
-    "GO_LINUX_ARM64_SHA256",
-    "NFPM_VERSION",
-    "NFPM_LINUX_AMD64_SHA256",
-    "NFPM_LINUX_ARM64_SHA256",
-    "ZAPP_VERSION",
-    "ZAPP_LINUX_AMD64_SHA256",
-    "ZAPP_LINUX_ARM64_SHA256",
-    "RESVG_VERSION",
-    "RESVG_LINUX_AMD64_SHA256",
-    "RESVG_LINUX_ARM64_SHA256",
-    "RSRC_VERSION",
-    "RSRC_LINUX_AMD64_SHA256",
-    "RSRC_LINUX_ARM64_SHA256",
-)
 
 class Downloader(Protocol):
 
@@ -77,14 +54,14 @@ class BuildPackages(Protocol):
 
     TARGETS: Sequence[Any]
 
+    CHISEL_FORK_VERSION: str
+    CHISEL_FORK_SHA256: Mapping[str, str]
     MSI_UPGRADE_CODES: Mapping[str, str]
     CHISEL_LICENSE_NAME: str
 
     MSI_PACKAGE_EXES: Sequence[str]
 
     MSI_CONFIG_DIR: Path
-
-    def read_pins(self, path: Path) -> dict[str, str]: ...
 
     def fetch(
         self,
@@ -98,30 +75,13 @@ class BuildPackages(Protocol):
 
     def host_arch(self) -> str: ...
 
-    def chisel_spec(self, target: Any, pins: Mapping[str, str]) -> tuple[str, str, str]: ...
+    def chisel_spec(self, target: Any) -> tuple[str, str, str]: ...
 
     def install_chisel(
         self,
         target: Any,
-        pins: Mapping[str, str],
         stage_dir: Path,
         out_dir: Path,
-        *,
-        download: Downloader,
-    ) -> Path: ...
-
-    def ensure_go_toolchain(
-        self,
-        pins: Mapping[str, str],
-        stage_dir: Path,
-        *,
-        download: Downloader,
-    ) -> Path: ...
-
-    def ensure_rsrc(
-        self,
-        pins: Mapping[str, str],
-        stage_dir: Path,
         *,
         download: Downloader,
     ) -> Path: ...
@@ -131,12 +91,9 @@ class BuildPackages(Protocol):
     def generate_windows_syso(
         self,
         goarch: str,
-        pins: Mapping[str, str],
         dist_dir: Path,
-        stage_dir: Path,
         *,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
     ) -> Path: ...
 
     def go_build_command(
@@ -154,7 +111,6 @@ class BuildPackages(Protocol):
 
     def compile_all(
         self,
-        pins: Mapping[str, str],
         version: str,
         *,
         commit: str = ...,
@@ -172,16 +128,6 @@ class BuildPackages(Protocol):
     TARBALL_EXECUTABLE_NAMES: Sequence[str]
     TARBALL_README_NAMES: Sequence[str]
     TARBALL_README_SOURCES: dict[str, Path]
-
-    def nfpm_spec(self, pins: Mapping[str, str]) -> tuple[str, str, str]: ...
-
-    def ensure_nfpm(
-        self,
-        pins: Mapping[str, str],
-        stage_dir: Path,
-        *,
-        download: Downloader = ...,
-    ) -> Path: ...
 
     def deb_output_name(self, package_name: str, version: str, arch: str) -> str: ...
 
@@ -215,13 +161,10 @@ class BuildPackages(Protocol):
 
     def package_all_debs(
         self,
-        pins: Mapping[str, str],
         version: str,
         *,
-        stage_dir: Path = ...,
         dist_dir: Path = ...,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
     ) -> list[Path]: ...
 
     def targz_output_name(self, version: str, arch: str) -> str: ...
@@ -253,15 +196,12 @@ class BuildPackages(Protocol):
     def msi_package(
         self,
         target: Any,
-        pins: Mapping[str, str],
         version: str,
         *,
-        stage_dir: Path = ...,
         dist_dir: Path = ...,
         output_dir: Path = ...,
         render_dir: Path = ...,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
     ) -> Path: ...
 
     PLATFORMS: Sequence[str]
@@ -273,7 +213,6 @@ class BuildPackages(Protocol):
     def compile_platforms(
         self,
         platforms: Sequence[str],
-        pins: Mapping[str, str],
         version: str,
         *,
         stage_dir: Path = ...,
@@ -334,18 +273,15 @@ class BuildPackages(Protocol):
     def package_platform(
         self,
         platform: str,
-        pins: Mapping[str, str],
         version: str,
         *,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
         output_dir: Path = ...,
     ) -> None: ...
 
     def build_selected_platforms(
         self,
         selected: Sequence[str],
-        pins: Mapping[str, str],
         version: str,
         *,
         commit: str = ...,
@@ -414,10 +350,6 @@ class FakeDownloader:
 def sha256(content: bytes) -> str:
 
     return hashlib.sha256(content).hexdigest()
-
-def valid_pins_text() -> str:
-
-    return "\n".join(f"{key}=value-{index}" for index, key in enumerate(REQUIRED_KEYS)) + "\n"
 
 def test_cache_hit_does_not_download(tmp_path: Path) -> None:
 
@@ -551,62 +483,6 @@ def test_fetch_rejects_absolute_name(tmp_path: Path) -> None:
     assert outside.read_bytes() == b"outside"
     assert downloader.calls == []
 
-def test_read_pins_accepts_comments_and_blank_lines(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "pins.env"
-    path.write_text("# tools\n\n" + valid_pins_text(), encoding="utf-8")
-
-    pins: dict[str, str] = build.read_pins(path)
-
-    assert set(pins) == set(REQUIRED_KEYS)
-    assert pins["GO_VERSION"] == "value-7"
-
-def test_read_pins_rejects_missing_key(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "pins.env"
-    lines: list[str] = valid_pins_text().splitlines()
-    path.write_text("\n".join(line for line in lines if not line.startswith("GO_VERSION=")), encoding="utf-8")
-
-    with pytest.raises(ValueError, match="GO_VERSION"):
-        build.read_pins(path)
-
-def test_read_pins_rejects_empty_value(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "pins.env"
-    path.write_text(valid_pins_text().replace("GO_VERSION=value-7", "GO_VERSION="), encoding="utf-8")
-
-    with pytest.raises(ValueError, match="GO_VERSION"):
-        build.read_pins(path)
-
-def test_read_pins_rejects_duplicate_key(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "pins.env"
-    path.write_text(valid_pins_text() + "GO_VERSION=other\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="GO_VERSION"):
-        build.read_pins(path)
-
-def test_read_pins_rejects_invalid_line(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "pins.env"
-    path.write_text(valid_pins_text() + "not an assignment\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="not an assignment"):
-        build.read_pins(path)
-
-def test_read_pins_rejects_missing_file(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    path: Path = tmp_path / "missing.env"
-
-    with pytest.raises(ValueError, match="missing.env"):
-        build.read_pins(path)
-
 CHISEL_FAKE_BYTES: bytes = b"fake-chisel-binary"
 
 RSRC_FAKE_BYTES: bytes = b"fake-rsrc-binary"
@@ -677,35 +553,33 @@ class UrlFakeDownloader:
                 return
         raise AssertionError(f"测试没有为 {url} 准备内容")
 
-def build_fake_pins(chisel_sha: str, go_sha: str, rsrc_sha: str) -> dict[str, str]:
+def stage_envtools_tool(repo_root: Path, relative: Path, payload: bytes) -> Path:
 
-    pins: dict[str, str] = {}
-    for key in REQUIRED_KEYS:
-        if key.startswith("CHISEL_FORK_") and key.endswith("_SHA256"):
-            pins[key] = chisel_sha
-        elif key.startswith("RSRC_") and key.endswith("_SHA256"):
-            pins[key] = rsrc_sha
-        elif key.endswith("_SHA256"):
-            pins[key] = go_sha
-        else:
-            pins[key] = f"value-{key}"
-    return pins
+    tool: Path = repo_root / relative
+    tool.parent.mkdir(parents=True, exist_ok=True)
+    tool.write_bytes(payload)
+    tool.chmod(0o755)
+    return tool
 
-def make_go_tarball(*members: str) -> bytes:
+def make_full_compile_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, Path]:
 
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        for name in members:
-            info = tarfile.TarInfo(name)
-            info.size = 8
-            info.mode = 0o755
-            tar.addfile(info, io.BytesIO(b"payload\n"))
-    return buffer.getvalue()
-
-GO_TARBALL_FAKE_BYTES: bytes = make_go_tarball("go/VERSION", "go/bin/go")
+    go_root: Path = tmp_path / "tools" / "go" / envtools.GO_VERSION / "go"
+    (go_root / "bin").mkdir(parents=True, exist_ok=True)
+    (go_root / "bin" / "go").write_bytes(b"fake-go-binary")
+    (go_root / "bin" / "go").chmod(0o755)
+    rsrc: Path = stage_envtools_tool(
+        tmp_path,
+        Path("tools") / "rsrc" / envtools.RSRC_VERSION / "rsrc",
+        RSRC_FAKE_BYTES,
+    )
+    assert rsrc.is_file()
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
+    return go_root, rsrc
 
 def full_compile_setup(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[BuildPackages, Path, Path, Path, UrlFakeDownloader, FakeRunner]:
 
     build: BuildPackages = cast(BuildPackages, load_module())
@@ -713,23 +587,26 @@ def full_compile_setup(
     dist: Path = tmp_path / "dist"
     go_src: Path = tmp_path / "go-src"
     downloader = UrlFakeDownloader(
-        [
-            ("https://go.dev/dl/", GO_TARBALL_FAKE_BYTES),
-            ("https://github.com/qiangyt/chisel/", CHISEL_FAKE_BYTES),
-            ("https://github.com/akavel/rsrc/", RSRC_FAKE_BYTES),
-        ]
+        [("https://github.com/qiangyt/chisel/", CHISEL_FAKE_BYTES)]
     )
+
+    monkeypatch.setattr(
+        build, "CHISEL_FORK_SHA256",
+        {key: sha256(CHISEL_FAKE_BYTES) for key in build.CHISEL_FORK_SHA256},
+    )
+    make_full_compile_env(tmp_path, monkeypatch)
 
     (dist / "icons").mkdir(parents=True, exist_ok=True)
     (dist / "icons" / "kailash-tunnel-client.ico").write_bytes(b"fake-ico")
     return build, stage, dist, go_src, downloader, FakeRunner()
 
-def test_compile_all_builds_cli_and_tray_for_six_targets(tmp_path: Path) -> None:
+def test_compile_all_builds_cli_and_tray_for_six_targets(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -764,12 +641,13 @@ def test_compile_all_builds_cli_and_tray_for_six_targets(tmp_path: Path) -> None
             expected_name = f"kailash-tunnel-client{suffix}"
         assert output == str(dist / f"{goos}-{goarch}" / expected_name)
 
-def test_compile_all_builds_clientw_only_for_windows(tmp_path: Path) -> None:
+def test_compile_all_builds_clientw_only_for_windows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -788,12 +666,13 @@ def test_compile_all_builds_clientw_only_for_windows(tmp_path: Path) -> None:
         str(dist / "windows-arm64" / "kailash-tunnel-clientw.exe"),
     }
 
-def test_windowsgui_flag_only_on_clientw_and_windows_tray(tmp_path: Path) -> None:
+def test_windowsgui_flag_only_on_clientw_and_windows_tray(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -813,12 +692,13 @@ def test_windowsgui_flag_only_on_clientw_and_windows_tray(tmp_path: Path) -> Non
         if ldflags.startswith("-H windowsgui"):
             assert output2.endswith(".exe")
 
-def test_cgo_disabled_and_ldflags_version_for_every_go_build(tmp_path: Path) -> None:
+def test_cgo_disabled_and_ldflags_version_for_every_go_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -841,13 +721,14 @@ def test_cgo_disabled_and_ldflags_version_for_every_go_build(tmp_path: Path) -> 
         stamps.add(stamp_match.group(1))
     assert len(stamps) == 1, f"一次构建应共用一枚时间戳，实际 {len(stamps)} 枚：{sorted(stamps)}"
 
-def test_icons_generated_once_before_first_go_build(tmp_path: Path) -> None:
+def test_icons_generated_once_before_first_go_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
     icons_script: Path = Path(__file__).resolve().parents[1] / "packaging" / "icons" / "gen-icons.py"
 
     build.compile_all(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -868,46 +749,46 @@ def test_icons_generated_once_before_first_go_build(tmp_path: Path) -> None:
     )
     assert first_go_build > 0
 
-def test_chisel_spec_urls_and_sha_keys_for_six_targets() -> None:
+def test_chisel_spec_urls_and_sha_values_for_six_targets() -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, "0" * 64)
-    pins["CHISEL_FORK_VERSION"] = "1.12.0-wx.2"
 
-    expected: dict[tuple[str, str], str] = {
-        ("linux", "amd64"): "CHISEL_FORK_LINUX_AMD64_SHA256",
-        ("linux", "arm64"): "CHISEL_FORK_LINUX_ARM64_SHA256",
-        ("darwin", "amd64"): "CHISEL_FORK_DARWIN_AMD64_SHA256",
-        ("darwin", "arm64"): "CHISEL_FORK_DARWIN_ARM64_SHA256",
-        ("windows", "amd64"): "CHISEL_FORK_WINDOWS_AMD64_SHA256",
-        ("windows", "arm64"): "CHISEL_FORK_WINDOWS_ARM64_SHA256",
-    }
     for target in build.TARGETS:
-        cache_name, url, sha_key = build.chisel_spec(target, pins)
-        assert (target.goos, target.goarch) in expected
-        assert sha_key == expected[(target.goos, target.goarch)]
+        cache_name, url, sha_value = build.chisel_spec(target)
+        assert sha_value == build.CHISEL_FORK_SHA256[f"{target.goos}-{target.goarch}"]
         suffix: str = ".exe" if target.goos == "windows" else ""
         assert url == (
-            "https://github.com/qiangyt/chisel/releases/download/v1.12.0-wx.2/"
+            f"https://github.com/qiangyt/chisel/releases/download/v{build.CHISEL_FORK_VERSION}/"
             f"chisel_{target.goos}_{target.goarch}{suffix}"
         )
-        assert cache_name == f"chisel-1.12.0-wx.2-{target.goos}-{target.goarch}"
-        assert pins[sha_key]
+        assert cache_name == f"chisel-{build.CHISEL_FORK_VERSION}-{target.goos}-{target.goarch}"
 
-def test_chisel_downloaded_verified_and_placed_with_exec_bit(tmp_path: Path) -> None:
+def test_chisel_fork_pins_match_envtools_single_source() -> None:
+
+    build: BuildPackages = cast(BuildPackages, load_module())
+
+    assert build.CHISEL_FORK_VERSION == envtools.CHISEL_FORK_VERSION
+    assert build.CHISEL_FORK_SHA256["linux-amd64"] == envtools.CHISEL_FORK_AMD64_SHA256
+    assert build.CHISEL_FORK_SHA256["linux-arm64"] == envtools.CHISEL_FORK_ARM64_SHA256
+
+def test_chisel_downloaded_verified_and_placed_with_exec_bit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
     stage: Path = tmp_path / "stage"
     out_dir: Path = tmp_path / "out"
     target = next(t for t in build.TARGETS if (t.goos, t.goarch) == ("linux", "amd64"))
-    pins: dict[str, str] = build_fake_pins(sha256(CHISEL_FAKE_BYTES), "0" * 64, "0" * 64)
-    pins["CHISEL_FORK_LINUX_AMD64_SHA256"] = sha256(CHISEL_FAKE_BYTES)
+    monkeypatch.setattr(
+        build, "CHISEL_FORK_SHA256",
+        dict(build.CHISEL_FORK_SHA256, **{"linux-amd64": sha256(CHISEL_FAKE_BYTES)}),
+    )
     downloader = UrlFakeDownloader(
         [("https://github.com/qiangyt/chisel/", CHISEL_FAKE_BYTES)]
     )
 
     result: Path = build.install_chisel(
-        target, pins, stage, out_dir, download=downloader
+        target, stage, out_dir, download=downloader
     )
 
     assert result == out_dir / "chisel"
@@ -926,83 +807,36 @@ def test_chisel_sha_mismatch_raises(goos: str, goarch: str, tmp_path: Path) -> N
     stage: Path = tmp_path / "stage"
     out_dir: Path = tmp_path / "out"
     target = next(t for t in build.TARGETS if (t.goos, t.goarch) == (goos, goarch))
-    pins: dict[str, str] = build_fake_pins(sha256(CHISEL_FAKE_BYTES), "0" * 64, "0" * 64)
     downloader = UrlFakeDownloader(
         [("https://github.com/qiangyt/chisel/", b"tampered")]
     )
 
     with pytest.raises(RuntimeError, match="chisel-"):
-        build.install_chisel(target, pins, stage, out_dir, download=downloader)
+        build.install_chisel(target, stage, out_dir, download=downloader)
 
     assert not out_dir.exists()
 
-def test_go_toolchain_downloaded_extracted_and_reused(tmp_path: Path) -> None:
+def test_compile_uses_envtools_fixed_go_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    tarball: bytes = make_go_tarball("go/VERSION", "go/bin/go")
-    pins: dict[str, str] = build_fake_pins("0" * 64, sha256(tarball), "0" * 64)
-    pins["GO_VERSION"] = "1.27.3"
-    downloader = UrlFakeDownloader([("https://go.dev/dl/", tarball)])
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
-    go_bin: Path = build.ensure_go_toolchain(pins, stage, download=downloader)
+    build.compile_platforms(
+        ["linux"],
+        VERSION_UNDER_TEST,
+        stage_dir=stage,
+        dist_dir=dist,
+        go_src_dir=go_src,
+        runner=runner,
+        download=downloader,
+    )
 
-    assert go_bin == stage / "go-toolchain-go1.27.3" / "go" / "bin" / "go"
-    assert go_bin.read_bytes() == b"payload\n"
-    assert downloader.calls == [f"https://go.dev/dl/go1.27.3.linux-{build.host_arch()}.tar.gz"]
-
-    go_bin_again: Path = build.ensure_go_toolchain(pins, stage, download=downloader)
-    assert go_bin_again == go_bin
-    assert len(downloader.calls) == 1
-
-def test_go_toolchain_reuses_cached_tarball_after_extraction_dir_removed(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    tarball: bytes = make_go_tarball("go/VERSION", "go/bin/go")
-    pins: dict[str, str] = build_fake_pins("0" * 64, sha256(tarball), "0" * 64)
-    pins["GO_VERSION"] = "1.27.3"
-    downloader = UrlFakeDownloader([("https://go.dev/dl/", tarball)])
-    build.ensure_go_toolchain(pins, stage, download=downloader)
-
-    shutil.rmtree(stage / "go-toolchain-go1.27.3")
-    go_bin: Path = build.ensure_go_toolchain(pins, stage, download=downloader)
-
-    assert go_bin.is_file()
-    assert len(downloader.calls) == 1
-
-def test_go_toolchain_rejects_symlink_member(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        info = tarfile.TarInfo("go/bin/go")
-        info.type = tarfile.SYMTYPE
-        info.linkname = "/etc/passwd"
-        tar.addfile(info)
-    pins: dict[str, str] = build_fake_pins("0" * 64, sha256(buffer.getvalue()), "0" * 64)
-    pins["GO_VERSION"] = "1.27.3"
-    downloader = UrlFakeDownloader([("https://go.dev/dl/", buffer.getvalue())])
-
-    with pytest.raises(RuntimeError, match="符号链接"):
-        build.ensure_go_toolchain(pins, stage, download=downloader)
-
-    assert not (stage / "go-toolchain-go1.27.3").exists()
-
-def test_go_toolchain_missing_go_binary_raises(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    tarball: bytes = make_go_tarball("go/VERSION")
-    pins: dict[str, str] = build_fake_pins("0" * 64, sha256(tarball), "0" * 64)
-    pins["GO_VERSION"] = "1.27.3"
-    downloader = UrlFakeDownloader([("https://go.dev/dl/", tarball)])
-
-    with pytest.raises(RuntimeError, match="go 二进制"):
-        build.ensure_go_toolchain(pins, stage, download=downloader)
-
-    assert not (stage / "go-toolchain-go1.27.3").exists()
+    go_builds: list[tuple[list[str], Path, dict[str, str]]] = runner.go_builds()
+    assert go_builds
+    expected_go_bin: Path = envtools.go_root() / "bin" / "go"
+    for argv, _cwd, _env in go_builds:
+        assert argv[0] == str(expected_go_bin)
 
 def test_syso_machine_reads_coff_machine_field() -> None:
 
@@ -1014,14 +848,13 @@ def test_syso_machine_reads_coff_machine_field() -> None:
     with pytest.raises(ValueError, match="COFF"):
         build.syso_machine(b"\x64")
 
-def test_windows_targets_run_rsrc_before_their_builds(tmp_path: Path) -> None:
+def test_windows_targets_run_rsrc_before_their_builds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(
-            sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)
-        ),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -1047,14 +880,13 @@ def test_windows_targets_run_rsrc_before_their_builds(tmp_path: Path) -> None:
         )
         assert runner.calls.index(call) < first_build_index
 
-def test_no_syso_residue_after_build(tmp_path: Path) -> None:
+def test_no_syso_residue_after_build(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_all(
-        build_fake_pins(
-            sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)
-        ),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -1065,16 +897,15 @@ def test_no_syso_residue_after_build(tmp_path: Path) -> None:
 
     assert list(go_src.glob("**/*.syso")) == []
 
-def test_syso_machine_mismatch_errors_and_leaves_no_residue(tmp_path: Path) -> None:
+def test_syso_machine_mismatch_errors_and_leaves_no_residue(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, _ = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, _ = full_compile_setup(tmp_path, monkeypatch)
     runner = FakeRunner(syso_machine_override=0x014C)
 
     with pytest.raises(RuntimeError, match="machine"):
         build.compile_all(
-            build_fake_pins(
-                sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)
-            ),
             VERSION_UNDER_TEST,
             stage_dir=stage,
             dist_dir=dist,
@@ -1085,16 +916,15 @@ def test_syso_machine_mismatch_errors_and_leaves_no_residue(tmp_path: Path) -> N
 
     assert list(go_src.glob("**/*.syso")) == []
 
-def test_missing_ico_fails_before_rsrc(tmp_path: Path) -> None:
+def test_missing_ico_fails_before_rsrc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
     (dist / "icons" / "kailash-tunnel-client.ico").unlink()
 
     with pytest.raises(RuntimeError, match="gen-icons"):
         build.compile_all(
-            build_fake_pins(
-                sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)
-            ),
             VERSION_UNDER_TEST,
             stage_dir=stage,
             dist_dir=dist,
@@ -1104,39 +934,6 @@ def test_missing_ico_fails_before_rsrc(tmp_path: Path) -> None:
         )
 
     assert runner.rsrc_calls() == []
-
-def test_ensure_rsrc_downloads_and_sets_exec_bit(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, sha256(RSRC_FAKE_BYTES))
-    pins["RSRC_VERSION"] = "0.10.2"
-    downloader = UrlFakeDownloader([("https://github.com/akavel/rsrc/", RSRC_FAKE_BYTES)])
-
-    binary: Path = build.ensure_rsrc(pins, stage, download=downloader)
-
-    assert binary == stage / f"rsrc-0.10.2-linux-{build.host_arch()}"
-    assert binary.read_bytes() == RSRC_FAKE_BYTES
-    assert binary.stat().st_mode & 0o111
-    assert downloader.calls == [
-        f"https://github.com/akavel/rsrc/releases/download/v0.10.2/rsrc_linux_{build.host_arch()}"
-    ]
-
-NFPM_FAKE_BYTES: bytes = b"fake-npm-tarball"
-
-VERSION_DEB: str = "0.10.4"
-
-BASE_SYMLINK_TARGET: str = "/usr/lib/kailash-tunnel-client/kailash-tunnel-client"
-
-BASE_SYMLINK_DISK_TARGET: str = "../lib/kailash-tunnel-client/kailash-tunnel-client"
-
-NFPM_ARCHIVE_MEMBERS: tuple[str, ...] = (
-    "nfpm",
-    "LICENSE.md",
-    "README.md",
-    "completions/nfpm.bash",
-    "manpages/nfpm.1.gz",
-)
 
 class FakeNFPMRunner:
 
@@ -1386,6 +1183,12 @@ def make_base_layout_deb(
         duplicate_member=duplicate_member,
     )
 
+VERSION_DEB: str = "0.10.4"
+
+BASE_SYMLINK_TARGET: str = "/usr/lib/kailash-tunnel-client/kailash-tunnel-client"
+
+BASE_SYMLINK_DISK_TARGET: str = "../lib/kailash-tunnel-client/kailash-tunnel-client"
+
 BASE_LAYOUT_ENTRIES: tuple[DebDataEntry, ...] = (
     DebDataDir(name="./etc/"),
     DebDataDir(name="./etc/logrotate.d/"),
@@ -1434,74 +1237,6 @@ def assert_extraction_matches_dpkg_deb_x(root: Path) -> None:
     link: Path = root / "usr/bin/kailash-tunnel-client"
     assert link.is_symlink()
     assert os.readlink(link) == BASE_SYMLINK_DISK_TARGET
-
-def make_nfpm_tarball() -> bytes:
-
-    return make_go_tarball(*NFPM_ARCHIVE_MEMBERS)
-
-def test_nfpm_spec_urls_and_sha_keys() -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    arch: str = build.host_arch()
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, "0" * 64)
-    pins["NFPM_VERSION"] = "2.49.2"
-    pins[f"NFPM_LINUX_{arch.upper()}_SHA256"] = "f" * 64
-
-    cache_name, url, sha_key = build.nfpm_spec(pins)
-
-    release_arch: str = {"amd64": "x86_64", "arm64": "arm64"}[arch]
-    assert cache_name == f"nfpm-2.49.2-linux-{arch}.tar.gz"
-    assert url == (
-        "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/"
-        f"nfpm_2.49.2_Linux_{release_arch}.tar.gz"
-    )
-    assert sha_key == f"NFPM_LINUX_{arch.upper()}_SHA256"
-
-def test_nfpm_spec_matches_host_arch_mapping() -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, "0" * 64)
-    pins["NFPM_VERSION"] = "2.49.2"
-
-    url: str = build.nfpm_spec(pins)[1]
-    expected_release_arch: str = {"amd64": "x86_64", "arm64": "arm64"}[build.host_arch()]
-    assert url.endswith(f"nfpm_2.49.2_Linux_{expected_release_arch}.tar.gz")
-
-def test_ensure_nfpm_downloads_extracts_and_reuses(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    tarball: bytes = make_nfpm_tarball()
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, sha256(tarball))
-    pins["NFPM_VERSION"] = "2.49.2"
-    pins[f"NFPM_LINUX_{build.host_arch().upper()}_SHA256"] = sha256(tarball)
-    downloader = UrlFakeDownloader([("https://github.com/goreleaser/nfpm/", tarball)])
-
-    nfpm_bin: Path = build.ensure_nfpm(pins, stage, download=downloader)
-
-    assert nfpm_bin == stage / f"nfpm-2.49.2-linux-{build.host_arch()}" / "nfpm"
-    assert nfpm_bin.read_bytes() == b"payload\n"
-    assert nfpm_bin.stat().st_mode & 0o111
-    assert len(downloader.calls) == 1
-
-    nfpm_bin_again: Path = build.ensure_nfpm(pins, stage, download=downloader)
-    assert nfpm_bin_again == nfpm_bin
-    assert len(downloader.calls) == 1
-
-def test_ensure_nfpm_missing_binary_raises_and_cleans_up(tmp_path: Path) -> None:
-
-    build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
-    tarball: bytes = make_go_tarball("LICENSE.md")
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, sha256(tarball))
-    pins["NFPM_VERSION"] = "2.49.2"
-    pins[f"NFPM_LINUX_{build.host_arch().upper()}_SHA256"] = sha256(tarball)
-    downloader = UrlFakeDownloader([("https://github.com/goreleaser/nfpm/", tarball)])
-
-    with pytest.raises(RuntimeError, match="找不到 nfpm"):
-        build.ensure_nfpm(pins, stage, download=downloader)
-
-    assert [path for path in stage.glob("nfpm-2.49.2-linux-*") if path.is_dir()] == []
 
 def test_deb_output_names_match_design() -> None:
 
@@ -2476,22 +2211,27 @@ def test_deb_verify_systemd_unit_extracts_and_verifies(
     assert verify_argv[2].startswith("--root=")
     assert verify_argv[3] == "/usr/lib/systemd/system/kailash-tunnel-client.service"
 
-def test_package_all_debs_builds_and_verifies_four_packages(tmp_path: Path) -> None:
+def test_package_all_debs_builds_and_verifies_four_packages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
-    stage: Path = tmp_path / "stage"
     dist: Path = tmp_path / "dist"
-    tarball: bytes = make_nfpm_tarball()
-    pins: dict[str, str] = build_fake_pins("0" * 64, "0" * 64, sha256(tarball))
-    pins["NFPM_VERSION"] = "2.49.2"
-    pins[f"NFPM_LINUX_{build.host_arch().upper()}_SHA256"] = sha256(tarball)
-    downloader = UrlFakeDownloader([("https://github.com/goreleaser/nfpm/", tarball)])
+    nfpm_bin: Path = stage_envtools_tool(
+        tmp_path, Path("tools") / "nfpm" / envtools.NFPM_VERSION / "nfpm", b"fake-nfpm-binary"
+    )
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
     runner = FakeNFPMRunner()
 
     outputs: list[Path] = build.package_all_debs(
-        pins, VERSION_DEB,
-        stage_dir=stage, dist_dir=dist, runner=runner, download=downloader,
+        VERSION_DEB, dist_dir=dist, runner=runner,
     )
+
+    assert nfpm_bin.is_file()
+    nfpm_invocations: list[list[str]] = [
+        call[0] for call in runner.calls if call[0][:1] == [str(nfpm_bin)]
+    ]
+    assert nfpm_invocations
 
     expected_names: list[str] = [
         f"kailash-tunnel-client_{VERSION_DEB}_amd64.deb",
@@ -2630,19 +2370,17 @@ def test_package_all_targzs_builds_both_architectures(tmp_path: Path) -> None:
         f"kailash-tunnel-client-{TARBALL_VERSION_UNDER_TEST}-linux-arm64.tar.gz",
     ]
 
-NFPM_TARBALL_FAKE_BYTES: bytes = make_go_tarball("nfpm")
-
 class MsiSetup:
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.build: BuildPackages = cast(BuildPackages, load_module())
-        self.stage: Path = tmp_path / "stage"
         self.dist: Path = tmp_path / "dist"
         self.output: Path = tmp_path / "packages"
         self.render: Path = tmp_path / "render"
-        self.downloader: UrlFakeDownloader = UrlFakeDownloader(
-            [("https://github.com/goreleaser/nfpm/", NFPM_TARBALL_FAKE_BYTES)]
+        self.nfpm_bin: Path = stage_envtools_tool(
+            tmp_path, Path("tools") / "nfpm" / envtools.NFPM_VERSION / "nfpm", b"fake-nfpm-binary"
         )
+        monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
         self.runner: FakeRunner = FakeRunner()
 
         for goarch in ("amd64", "arm64"):
@@ -2651,13 +2389,11 @@ class MsiSetup:
             for exe in self.build.MSI_PACKAGE_EXES:
                 (build_dir / exe).write_bytes(b"MZ")
 
-    def pins(self) -> dict[str, str]:
+def test_msi_upgrade_codes_are_fixed_per_arch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-        return build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(NFPM_TARBALL_FAKE_BYTES), "0" * 64)
-
-def test_msi_upgrade_codes_are_fixed_per_arch(tmp_path: Path) -> None:
-
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     codes: Mapping[str, str] = setup.build.MSI_UPGRADE_CODES
     assert set(codes) == {"amd64", "arm64"}
     for value in codes.values():
@@ -2670,9 +2406,11 @@ def test_msi_upgrade_codes_are_fixed_per_arch(tmp_path: Path) -> None:
     for value in codes.values():
         assert value not in text
 
-def test_msi_template_pins_file_versions_and_no_registry(tmp_path: Path) -> None:
+def test_msi_template_pins_file_versions_and_no_registry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     template: Path = Path(__file__).resolve().parents[1] / "packaging" / "windows" / "base.yaml"
     text: str = template.read_text(encoding="utf-8")
 
@@ -2684,9 +2422,11 @@ def test_msi_template_pins_file_versions_and_no_registry(tmp_path: Path) -> None
             raise AssertionError(f"base.yaml 第 {i + 1} 行出现 registry 键——登录自启只由 install --user 写")
     assert '  upgrade_code: "${MSI_UPGRADE_CODE}"' in text
 
-def test_msi_render_config_substitutes_upgrade_code_per_arch(tmp_path: Path) -> None:
+def test_msi_render_config_substitutes_upgrade_code_per_arch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     rendered_amd64: Path = setup.build.msi_render_config("amd64", render_dir=setup.render)
     rendered_arm64: Path = setup.build.msi_render_config("arm64", render_dir=setup.render)
 
@@ -2709,15 +2449,19 @@ def test_msi_render_config_substitutes_upgrade_code_per_arch(tmp_path: Path) -> 
 
         assert "${VERSION}" in text and "${ARCH}" in text
 
-def test_msi_render_config_rejects_unknown_arch(tmp_path: Path) -> None:
+def test_msi_render_config_rejects_unknown_arch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     with pytest.raises(RuntimeError, match="升级码"):
         setup.build.msi_render_config("x86", render_dir=setup.render)
 
-def test_msi_render_config_rejects_broken_template(tmp_path: Path) -> None:
+def test_msi_render_config_rejects_broken_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     template: Path = tmp_path / "broken.yaml"
     original: str = (
         Path(__file__).resolve().parents[1] / "packaging" / "windows" / "base.yaml"
@@ -2727,42 +2471,48 @@ def test_msi_render_config_rejects_broken_template(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="恰好 1 次"):
         setup.build.msi_render_config("amd64", template=template, render_dir=setup.render)
 
-def test_msi_package_rejects_non_windows_target(tmp_path: Path) -> None:
+def test_msi_package_rejects_non_windows_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     target = next(t for t in setup.build.TARGETS if (t.goos, t.goarch) == ("linux", "amd64"))
     with pytest.raises(ValueError, match="Windows"):
         setup.build.msi_package(
-            target, setup.pins(), VERSION_UNDER_TEST,
-            stage_dir=setup.stage, dist_dir=setup.dist, output_dir=setup.output,
-            render_dir=setup.render, runner=setup.runner, download=setup.downloader,
+            target, VERSION_UNDER_TEST,
+            dist_dir=setup.dist, output_dir=setup.output,
+            render_dir=setup.render, runner=setup.runner,
         )
     assert setup.runner.calls == []
 
-def test_msi_package_requires_built_exes(tmp_path: Path) -> None:
+def test_msi_package_requires_built_exes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
     (setup.dist / "windows-amd64" / "chisel.exe").unlink()
     target = next(t for t in setup.build.TARGETS if (t.goos, t.goarch) == ("windows", "amd64"))
 
     with pytest.raises(RuntimeError, match="chisel.exe"):
         setup.build.msi_package(
-            target, setup.pins(), VERSION_UNDER_TEST,
-            stage_dir=setup.stage, dist_dir=setup.dist, output_dir=setup.output,
-            render_dir=setup.render, runner=setup.runner, download=setup.downloader,
+            target, VERSION_UNDER_TEST,
+            dist_dir=setup.dist, output_dir=setup.output,
+            render_dir=setup.render, runner=setup.runner,
         )
     assert setup.runner.calls == []
 
-def test_msi_package_invokes_nfpm_per_arch_with_injected_env(tmp_path: Path) -> None:
+def test_msi_package_invokes_nfpm_per_arch_with_injected_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    setup = MsiSetup(tmp_path)
+    setup = MsiSetup(tmp_path, monkeypatch)
 
     for goarch in ("amd64", "arm64"):
         target = next(t for t in setup.build.TARGETS if (t.goos, t.goarch) == ("windows", goarch))
         out: Path = setup.build.msi_package(
-            target, setup.pins(), VERSION_UNDER_TEST,
-            stage_dir=setup.stage, dist_dir=setup.dist, output_dir=setup.output,
-            render_dir=setup.render, runner=setup.runner, download=setup.downloader,
+            target, VERSION_UNDER_TEST,
+            dist_dir=setup.dist, output_dir=setup.output,
+            render_dir=setup.render, runner=setup.runner,
         )
         expected_name: str = f"kailash-tunnel-client-{VERSION_UNDER_TEST}-win-{goarch}.msi"
         assert out == setup.output / expected_name
@@ -2773,6 +2523,7 @@ def test_msi_package_invokes_nfpm_per_arch_with_injected_env(tmp_path: Path) -> 
     assert len(nfpm_calls) == 2
     for goarch, (argv, cwd, env) in zip(("amd64", "arm64"), nfpm_calls):
 
+        assert argv[0] == str(setup.nfpm_bin)
         assert argv[1] == "package" and argv[2] == "-p" and argv[3] == "msi"
         rendered: str = argv[argv.index("-f") + 1]
         assert rendered.endswith(f"windows-{goarch}.nfpm.yaml")
@@ -2818,26 +2569,20 @@ class MacosPackaging(Protocol):
     def build_macos_dmg(
         self,
         target: Any,
-        pins: Mapping[str, str],
         version: str,
         app_path: Path,
         output_dir: Path,
-        stage_dir: Path,
         *,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
     ) -> Path: ...
 
     def build_macos_dmgs(
         self,
-        pins: Mapping[str, str],
         version: str,
         *,
         dist_dir: Path = ...,
         output_dir: Path = ...,
-        stage_dir: Path = ...,
         runner: CommandRunner = ...,
-        download: Downloader = ...,
     ) -> list[Path]: ...
 
     def host_arch(self) -> str: ...
@@ -2997,10 +2742,6 @@ def test_assembled_app_has_no_bundle_signature(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="签名"):
         build._assert_no_bundle_signature(app)
 
-ZAPP_TARBALL_FAKE_BYTES: bytes = make_go_tarball("zapp", "LICENSE")
-
-ZAPP_URL_PREFIX: str = "https://github.com/ironpark/zapp/releases/download/"
-
 class FakeZappRunner:
 
     def __init__(self) -> None:
@@ -3013,73 +2754,27 @@ class FakeZappRunner:
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_bytes(b"fake-dmg-payload")
 
-def macos_pins(module: MacosPackaging, tmp_path: Path, stage: Path, version: str) -> dict[str, str]:
-
-    pins: dict[str, str] = dict(
-        build_fake_pins(sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES))
-    )
-    pins["ZAPP_VERSION"] = version
-    pins["ZAPP_LINUX_AMD64_SHA256"] = sha256(ZAPP_TARBALL_FAKE_BYTES)
-    pins["ZAPP_LINUX_ARM64_SHA256"] = sha256(ZAPP_TARBALL_FAKE_BYTES)
-    return pins
-
-def test_ensure_zapp_downloads_verifies_and_extracts(tmp_path: Path) -> None:
+def test_build_macos_dmg_invokes_zapp_with_expected_flags(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     build: MacosPackaging = load_macos_module()
-    stage: Path = tmp_path / "stage"
-    pins: dict[str, str] = dict(
-        build_fake_pins("0" * 64, "0" * 64, "0" * 64)
-    )
-    pins["ZAPP_VERSION"] = "1.7.1"
-    pins["ZAPP_LINUX_AMD64_SHA256"] = sha256(ZAPP_TARBALL_FAKE_BYTES)
-    pins["ZAPP_LINUX_ARM64_SHA256"] = sha256(ZAPP_TARBALL_FAKE_BYTES)
-    downloader = UrlFakeDownloader([(ZAPP_URL_PREFIX, ZAPP_TARBALL_FAKE_BYTES)])
-
-    zapp_bin: Path = build.ensure_zapp(pins, stage, download=downloader)
-
-    asset_arch: str = {"amd64": "x86_64", "arm64": "arm64"}[build.host_arch()]
-    expected_url: str = f"{ZAPP_URL_PREFIX}v1.7.1/zapp_Linux_{asset_arch}.tar.gz"
-    assert downloader.calls == [expected_url]
-    assert zapp_bin == stage / "zapp-toolchain-1.7.1" / "zapp"
-    assert zapp_bin.is_file()
-    assert zapp_bin.stat().st_mode & 0o111
-
-    again: Path = build.ensure_zapp(pins, stage, download=downloader)
-    assert again == zapp_bin
-    assert downloader.calls == [expected_url]
-
-def test_ensure_zapp_missing_binary_raises(tmp_path: Path) -> None:
-
-    build: MacosPackaging = load_macos_module()
-    stage: Path = tmp_path / "stage"
-    pins: dict[str, str] = dict(build_fake_pins("0" * 64, "0" * 64, "0" * 64))
-    pins["ZAPP_VERSION"] = "1.7.1"
-    pins["ZAPP_LINUX_AMD64_SHA256"] = sha256(make_go_tarball("LICENSE"))
-    pins["ZAPP_LINUX_ARM64_SHA256"] = sha256(make_go_tarball("LICENSE"))
-    downloader = UrlFakeDownloader([(ZAPP_URL_PREFIX, make_go_tarball("LICENSE"))])
-
-    with pytest.raises(RuntimeError, match="zapp"):
-        build.ensure_zapp(pins, stage, download=downloader)
-
-def test_build_macos_dmg_invokes_zapp_with_expected_flags(tmp_path: Path) -> None:
-
-    build: MacosPackaging = load_macos_module()
-    stage: Path = tmp_path / "stage"
-    pins: dict[str, str] = macos_pins(build, tmp_path, stage, "1.7.1")
     app: Path = tmp_path / "bundle" / "Kailash Tunnel Client.app"
     app.mkdir(parents=True)
     output_dir: Path = tmp_path / "dist"
     runner = FakeZappRunner()
-    downloader = UrlFakeDownloader([(ZAPP_URL_PREFIX, ZAPP_TARBALL_FAKE_BYTES)])
+    zapp_bin: Path = stage_envtools_tool(
+        tmp_path, Path("tools") / "zapp" / envtools.ZAPP_VERSION / "zapp", b"fake-zapp-binary"
+    )
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
     target: Any = darwin_target(build, "arm64")
 
     dmg: Path = build.build_macos_dmg(
-        target, pins, "0.10.4", app, output_dir, stage, runner=runner, download=downloader
+        target, "0.10.4", app, output_dir, runner=runner,
     )
 
     assert dmg == output_dir / "kailash-tunnel-client-0.10.4-macos-arm64.dmg"
     assert dmg.read_bytes() == b"fake-dmg-payload"
-    zapp_bin: Path = stage / "zapp-toolchain-1.7.1" / "zapp"
     assert runner.calls == [
         [
             str(zapp_bin),
@@ -3094,37 +2789,41 @@ def test_build_macos_dmg_invokes_zapp_with_expected_flags(tmp_path: Path) -> Non
         ]
     ]
 
-def test_build_macos_dmg_missing_output_raises(tmp_path: Path) -> None:
+def test_build_macos_dmg_missing_output_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     build: MacosPackaging = load_macos_module()
-    stage: Path = tmp_path / "stage"
-    pins: dict[str, str] = macos_pins(build, tmp_path, stage, "1.7.1")
     app: Path = tmp_path / "bundle" / "Kailash Tunnel Client.app"
     app.mkdir(parents=True)
+    stage_envtools_tool(
+        tmp_path, Path("tools") / "zapp" / envtools.ZAPP_VERSION / "zapp", b"fake-zapp-binary"
+    )
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
 
     def silent_runner(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> None:
                 pass
 
-    downloader = UrlFakeDownloader([(ZAPP_URL_PREFIX, ZAPP_TARBALL_FAKE_BYTES)])
-
     with pytest.raises(RuntimeError, match="zapp"):
         build.build_macos_dmg(
             darwin_target(build, "amd64"),
-            pins,
             "0.10.4",
             app,
             tmp_path / "dist",
-            stage,
             runner=silent_runner,
-            download=downloader,
         )
 
-def test_build_macos_dmgs_covers_both_darwin_architectures(tmp_path: Path) -> None:
+def test_build_macos_dmgs_covers_both_darwin_architectures(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
     build: MacosPackaging = load_macos_module()
     dist_dir: Path = tmp_path / "dist-build"
     output_dir: Path = tmp_path / "dist"
-    stage: Path = tmp_path / "stage"
+    stage_envtools_tool(
+        tmp_path, Path("tools") / "zapp" / envtools.ZAPP_VERSION / "zapp", b"fake-zapp-binary"
+    )
+    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
     for target in build.TARGETS:
         if target.goos == "darwin":
             out: Path = dist_dir / target.dir_name
@@ -3134,18 +2833,13 @@ def test_build_macos_dmgs_covers_both_darwin_architectures(tmp_path: Path) -> No
     icons_dir: Path = dist_dir / "icons"
     icons_dir.mkdir()
     (icons_dir / "kailash-tunnel-client.icns").write_bytes(b"icns")
-    pins: dict[str, str] = macos_pins(build, tmp_path, stage, "1.7.1")
     runner = FakeZappRunner()
-    downloader = UrlFakeDownloader([(ZAPP_URL_PREFIX, ZAPP_TARBALL_FAKE_BYTES)])
 
     dmgs: list[Path] = build.build_macos_dmgs(
-        pins,
         "0.10.4",
         dist_dir=dist_dir,
         output_dir=output_dir,
-        stage_dir=stage,
         runner=runner,
-        download=downloader,
     )
 
     assert [path.name for path in dmgs] == [
@@ -3231,7 +2925,6 @@ def test_main_rejects_bad_version_before_any_build_step(
     monkeypatch.setattr(build, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build, "BUILD_DIST_DIR", build_dist_dir)
     calls: list[str] = []
-    monkeypatch.setattr(build, "read_pins", lambda *a, **k: calls.append("read_pins"))
     monkeypatch.setattr(
         build, "compile_platforms", lambda *a, **k: calls.append("compile")
     )
@@ -3253,11 +2946,10 @@ def test_main_accepts_valid_version_and_reaches_compile(
 ) -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
-    monkeypatch.setattr(build, "read_pins", lambda *a, **k: {})
     seen: dict[str, object] = {}
 
     def fake_compile(
-        platforms: object, pins: object, version: str, **_kw: object
+        platforms: object, version: str, **_kw: object
     ) -> None:
         seen["platforms"] = platforms
         seen["version"] = version
@@ -3409,12 +3101,6 @@ def test_main_stops_before_build_when_prerequisites_fail(
     monkeypatch.setattr(build, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build, "BUILD_DIST_DIR", build_dist_dir)
     calls: list[str] = []
-
-    def fake_read_pins(path: Path) -> dict[str, str]:
-        calls.append("read_pins")
-        return {}
-
-    monkeypatch.setattr(build, "read_pins", fake_read_pins)
     monkeypatch.setattr(build, "compile_platforms", lambda *a, **k: calls.append("compile"))
     monkeypatch.setattr(
         build, "build_selected_platforms", lambda *a, **k: calls.append("build")
@@ -3433,7 +3119,7 @@ def test_main_stops_before_build_when_prerequisites_fail(
         build.main(["--version", "0.0.1", "--linux"])
 
     assert seen == {"platforms": ["linux"], "compile_only": False}
-    assert calls == ["read_pins", "prerequisites"]
+    assert calls == ["prerequisites"]
     assert list(dist_dir.iterdir()) == []
     assert list(build_dist_dir.iterdir()) == []
 
@@ -3444,20 +3130,16 @@ def test_main_continues_to_build_when_prerequisites_pass(
     build: BuildPackages = cast(BuildPackages, load_module())
     calls: list[str] = []
 
-    def fake_read_pins(path: Path) -> dict[str, str]:
-        calls.append("read_pins")
-        return {}
-
     def fake_check(platforms: Sequence[str], *, compile_only: bool) -> None:
         calls.append("prerequisites")
 
     def fake_compile(
-        platforms: Sequence[str], pins: Mapping[str, str], version: str, **_kw: object
+        platforms: Sequence[str], version: str, **_kw: object
     ) -> None:
         calls.append("compile")
 
     def fake_build(
-        selected: Sequence[str], pins: Mapping[str, str], version: str, **_kw: object
+        selected: Sequence[str], version: str, **_kw: object
     ) -> list[str]:
         calls.append("build")
         return []
@@ -3465,7 +3147,6 @@ def test_main_continues_to_build_when_prerequisites_pass(
     def fake_finalize(selected: Sequence[str], version: str) -> None:
         calls.append("finalize")
 
-    monkeypatch.setattr(build, "read_pins", fake_read_pins)
     monkeypatch.setattr(build, "assert_prerequisites", fake_check)
     monkeypatch.setattr(build, "compile_platforms", fake_compile)
     monkeypatch.setattr(build, "build_selected_platforms", fake_build)
@@ -3473,7 +3154,7 @@ def test_main_continues_to_build_when_prerequisites_pass(
 
     build.main(["--version", "0.0.1", "--linux"])
 
-    assert calls == ["read_pins", "prerequisites", "build", "finalize"]
+    assert calls == ["prerequisites", "build", "finalize"]
 
 def test_main_passes_compile_only_flag_to_prerequisites(
     monkeypatch: pytest.MonkeyPatch,
@@ -3483,22 +3164,18 @@ def test_main_passes_compile_only_flag_to_prerequisites(
     calls: list[str] = []
     seen: dict[str, object] = {}
 
-    def fake_read_pins(path: Path) -> dict[str, str]:
-        calls.append("read_pins")
-        return {}
-
     def fake_check(platforms: Sequence[str], *, compile_only: bool) -> None:
         seen["platforms"] = list(platforms)
         seen["compile_only"] = compile_only
         calls.append("prerequisites")
 
     def fake_compile(
-        platforms: Sequence[str], pins: Mapping[str, str], version: str, **_kw: object
+        platforms: Sequence[str], version: str, **_kw: object
     ) -> None:
         calls.append("compile")
 
     def fake_build(
-        selected: Sequence[str], pins: Mapping[str, str], version: str, **_kw: object
+        selected: Sequence[str], version: str, **_kw: object
     ) -> list[str]:
         calls.append("build")
         return []
@@ -3506,7 +3183,6 @@ def test_main_passes_compile_only_flag_to_prerequisites(
     def fake_finalize(selected: Sequence[str], version: str) -> None:
         calls.append("finalize")
 
-    monkeypatch.setattr(build, "read_pins", fake_read_pins)
     monkeypatch.setattr(build, "assert_prerequisites", fake_check)
     monkeypatch.setattr(build, "compile_platforms", fake_compile)
     monkeypatch.setattr(build, "build_selected_platforms", fake_build)
@@ -3516,7 +3192,7 @@ def test_main_passes_compile_only_flag_to_prerequisites(
 
     assert seen["platforms"] == ["linux"]
     assert seen["compile_only"] is True
-    assert calls == ["read_pins", "prerequisites", "compile"]
+    assert calls == ["prerequisites", "compile"]
 
 def make_fingerprint_tree(tmp_path: Path) -> tuple[Path, Path]:
 
@@ -3533,7 +3209,7 @@ def make_fingerprint_tree(tmp_path: Path) -> tuple[Path, Path]:
         directory.mkdir(parents=True)
     (tunnel / "build-packages.py").write_text("# build script\n", encoding="utf-8")
     (tunnel / "msi_reader.py").write_text("# msi reader\n", encoding="utf-8")
-    (tunnel / "pins.env").write_text("GO_VERSION=1.27.3\n", encoding="utf-8")
+    (repo / "envtools.py").write_text("GO_VERSION = \"1.27.3\"\n", encoding="utf-8")
     (tunnel / "packaging" / "icons" / "gen-icons.py").write_text("# icons\n", encoding="utf-8")
     (tunnel / "packaging" / "icons" / "tray-template.svg").write_text("<svg/>", encoding="utf-8")
     (tunnel / "packaging" / "linux" / "base.yaml").write_text("linux: base\n", encoding="utf-8")
@@ -3562,7 +3238,9 @@ def test_platform_fingerprint_is_deterministic(tmp_path: Path) -> None:
     assert f"version={MAIN_VERSION_UNDER_TEST}" in first
     assert first.splitlines()[-1].startswith("TOTAL  ")
 
-def test_platform_fingerprint_changes_when_pins_value_changes(tmp_path: Path) -> None:
+def test_platform_fingerprint_changes_when_envtools_value_changes(
+    tmp_path: Path,
+) -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
     tunnel, repo = make_fingerprint_tree(tmp_path)
@@ -3570,8 +3248,8 @@ def test_platform_fingerprint_changes_when_pins_value_changes(tmp_path: Path) ->
         "linux", MAIN_VERSION_UNDER_TEST, tunnel_root=tunnel, repo_root=repo
     )
 
-    pins_path: Path = tunnel / "pins.env"
-    pins_path.write_text("GO_VERSION=1.28.0\n", encoding="utf-8")
+    envtools_path: Path = repo / "envtools.py"
+    envtools_path.write_text('GO_VERSION = "1.28.0"\n', encoding="utf-8")
     after: str = build.compute_platform_fingerprint(
         "linux", MAIN_VERSION_UNDER_TEST, tunnel_root=tunnel, repo_root=repo
     )
@@ -3733,7 +3411,7 @@ def test_skip_when_fingerprint_matches_and_all_artifacts_present(
     monkeypatch.setattr(build, "package_platform", lambda *a, **k: calls.append("package"))
 
     built: list[str] = build.build_selected_platforms(
-        ["linux"], {}, MAIN_VERSION_UNDER_TEST, dist_dir=dist
+        ["linux"], MAIN_VERSION_UNDER_TEST, dist_dir=dist
     )
 
     assert built == []
@@ -3755,7 +3433,7 @@ def test_rebuilds_when_one_artifact_missing(
     monkeypatch.setattr(build, "package_platform", lambda *a, **k: calls.append("package"))
 
     built: list[str] = build.build_selected_platforms(
-        ["linux"], {}, MAIN_VERSION_UNDER_TEST, dist_dir=dist
+        ["linux"], MAIN_VERSION_UNDER_TEST, dist_dir=dist
     )
 
     assert built == ["linux"]
@@ -3775,7 +3453,7 @@ def test_rebuilds_when_fingerprint_file_missing(
     monkeypatch.setattr(build, "package_platform", lambda *a, **k: calls.append("package"))
 
     built: list[str] = build.build_selected_platforms(
-        ["macos"], {}, MAIN_VERSION_UNDER_TEST, dist_dir=dist
+        ["macos"], MAIN_VERSION_UNDER_TEST, dist_dir=dist
     )
 
     assert built == ["macos"]
@@ -3858,15 +3536,14 @@ def test_selected_platforms_defaults_to_all() -> None:
         "windows",
     ]
 
-def test_compile_platforms_builds_only_selected_platform(tmp_path: Path) -> None:
+def test_compile_platforms_builds_only_selected_platform(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
 
-    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path)
+    build, stage, dist, go_src, downloader, runner = full_compile_setup(tmp_path, monkeypatch)
 
     build.compile_platforms(
         ["linux"],
-        build_fake_pins(
-            sha256(CHISEL_FAKE_BYTES), sha256(GO_TARBALL_FAKE_BYTES), sha256(RSRC_FAKE_BYTES)
-        ),
         VERSION_UNDER_TEST,
         stage_dir=stage,
         dist_dir=dist,
@@ -4723,7 +4400,7 @@ def test_package_platform_linux_asserts_cli_version(
     monkeypatch.setattr(build, "assert_built_cli_version", failing_cli_assertion)
 
     with pytest.raises(RuntimeError, match="version"):
-        build.package_platform("linux", {}, MAIN_VERSION_UNDER_TEST, output_dir=dist)
+        build.package_platform("linux", MAIN_VERSION_UNDER_TEST, output_dir=dist)
 
     assert tracked == ["targz", "debs", "cli-assert"]
 
@@ -4738,7 +4415,6 @@ def test_package_platform_windows_verifies_each_msi(
 
     def fake_msi_package(
         target: Any,
-        pins: Mapping[str, str],
         version: str,
         *,
         output_dir: Path,
@@ -4761,7 +4437,7 @@ def test_package_platform_windows_verifies_each_msi(
     monkeypatch.setattr(build, "msi_package", fake_msi_package)
     monkeypatch.setattr(build, "msi_verify_package", fake_verify)
 
-    build.package_platform("windows", {}, MAIN_VERSION_UNDER_TEST, output_dir=dist)
+    build.package_platform("windows", MAIN_VERSION_UNDER_TEST, output_dir=dist)
 
     assert packaged == ["amd64", "arm64"]
     assert len(verified) == 2
@@ -4776,4 +4452,4 @@ def test_package_platform_unknown_platform_raises() -> None:
 
     build: BuildPackages = cast(BuildPackages, load_module())
     with pytest.raises(RuntimeError, match="未知平台"):
-        build.package_platform("freebsd", {}, MAIN_VERSION_UNDER_TEST)
+        build.package_platform("freebsd", MAIN_VERSION_UNDER_TEST)

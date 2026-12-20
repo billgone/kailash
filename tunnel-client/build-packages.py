@@ -31,39 +31,14 @@ from pathlib import Path, PurePosixPath
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Callable, Mapping, Sequence
 
-REQUIRED_PIN_KEYS: frozenset[str] = frozenset(
-    {
-        "CHISEL_FORK_VERSION",
-        "CHISEL_FORK_DARWIN_AMD64_SHA256",
-        "CHISEL_FORK_DARWIN_ARM64_SHA256",
-        "CHISEL_FORK_LINUX_AMD64_SHA256",
-        "CHISEL_FORK_LINUX_ARM64_SHA256",
-        "CHISEL_FORK_WINDOWS_AMD64_SHA256",
-        "CHISEL_FORK_WINDOWS_ARM64_SHA256",
-        "GO_VERSION",
-        "GO_LINUX_AMD64_SHA256",
-        "GO_LINUX_ARM64_SHA256",
-        "NFPM_VERSION",
-        "NFPM_LINUX_AMD64_SHA256",
-        "NFPM_LINUX_ARM64_SHA256",
-        "ZAPP_VERSION",
-        "ZAPP_LINUX_AMD64_SHA256",
-        "ZAPP_LINUX_ARM64_SHA256",
-        "RESVG_VERSION",
-        "RESVG_LINUX_AMD64_SHA256",
-        "RESVG_LINUX_ARM64_SHA256",
-        "RSRC_VERSION",
-        "RSRC_LINUX_AMD64_SHA256",
-        "RSRC_LINUX_ARM64_SHA256",
-    }
-)
-
-PIN_KEY_RE: re.Pattern[str] = re.compile(r"[A-Z][A-Z0-9_]*")
 DownloadFunc = Callable[[str, Path], None]
 
 TUNNEL_ROOT: Path = Path(__file__).resolve().parent
 REPO_ROOT: Path = TUNNEL_ROOT.parent
-PINS_PATH: Path = TUNNEL_ROOT / "pins.env"
+sys.path.insert(0, str(REPO_ROOT))
+
+import envtools  # noqa: E402
+
 STAGE_DIR: Path = TUNNEL_ROOT / "stage"
 BUILD_DIST_DIR: Path = TUNNEL_ROOT / "dist" / "build"
 
@@ -75,11 +50,26 @@ MAVEN_CONFIG_PATH: Path = REPO_ROOT / ".mvn" / "maven.config"
 BRAND_LOGO_PATH: Path = REPO_ROOT / "brand" / "kailash-logo-color.svg"
 LICENSE_PATH: Path = REPO_ROOT / "LICENSE"
 
+CHISEL_FORK_VERSION: str = "1.12.0-wx.2"
+CHISEL_FORK_DARWIN_AMD64_SHA256: str = "032313fa497ccd91b3b90292782e1835713be50099933c9a193092519e7d2df7"
+CHISEL_FORK_DARWIN_ARM64_SHA256: str = "8c1df717ee81363d22ee24342b40db3dbff9e3d152341de20255d6be1a00ec53"
+CHISEL_FORK_LINUX_AMD64_SHA256: str = "58236b516869dec75daff60cc3e9cd850d50b40817d51d6631044f96a56cfe9b"
+CHISEL_FORK_LINUX_ARM64_SHA256: str = "0efb423774dd11c6e5d97969dee0549232ed3ebb5f9fd1b171ec8dd5f0e53960"
+CHISEL_FORK_WINDOWS_AMD64_SHA256: str = "001e83cae777fee65fbf436cbc98d2b325345d9f6d5c060c1926fd5e3a4686b4"
+CHISEL_FORK_WINDOWS_ARM64_SHA256: str = "b6f50eb556d33a65013a88d7d062bdaebd74392fc087118ed240ee1316e708f7"
+
+CHISEL_FORK_SHA256: Mapping[str, str] = {
+    "linux-amd64": CHISEL_FORK_LINUX_AMD64_SHA256,
+    "linux-arm64": CHISEL_FORK_LINUX_ARM64_SHA256,
+    "darwin-amd64": CHISEL_FORK_DARWIN_AMD64_SHA256,
+    "darwin-arm64": CHISEL_FORK_DARWIN_ARM64_SHA256,
+    "windows-amd64": CHISEL_FORK_WINDOWS_AMD64_SHA256,
+    "windows-arm64": CHISEL_FORK_WINDOWS_ARM64_SHA256,
+}
+
 CHISEL_URL_TEMPLATE: str = (
     "https://github.com/qiangyt/chisel/releases/download/v{version}/chisel_{goos}_{goarch}{suffix}"
 )
-GO_URL_TEMPLATE: str = "https://go.dev/dl/go{version}.linux-{arch}.tar.gz"
-RSRC_URL_TEMPLATE: str = "https://github.com/akavel/rsrc/releases/download/v{version}/rsrc_linux_{arch}"
 
 ICON_FILE_NAME: str = "kailash-tunnel-client.ico"
 
@@ -118,33 +108,6 @@ TARGETS: tuple[BuildTarget, ...] = (
 PLATFORMS: tuple[str, ...] = ("linux", "macos", "windows")
 
 CommandRunner = Callable[[Sequence[str], Path, Mapping[str, str]], None]
-
-def read_pins(path: Path) -> dict[str, str]:
-
-    if not path.is_file():
-        raise ValueError(f"pins 文件不存在：{path}")
-
-    values: dict[str, str] = {}
-    lines: list[str] = path.read_text(encoding="utf-8").splitlines()
-    for line_number, raw_line in enumerate(lines, 1):
-        line: str = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        key, separator, value = line.partition("=")
-        key = key.strip()
-        value = value.strip()
-        if not separator or PIN_KEY_RE.fullmatch(key) is None:
-            raise ValueError(f"pins 文件 {path} 第 {line_number} 行格式错误：{raw_line!r}")
-        if not value:
-            raise ValueError(f"pins 文件 {path} 第 {line_number} 行键 {key} 的值为空")
-        if key in values:
-            raise ValueError(f"pins 文件 {path} 第 {line_number} 行键 {key} 重复")
-        values[key] = value
-
-    missing: list[str] = sorted(REQUIRED_PIN_KEYS - values.keys())
-    if missing:
-        raise ValueError(f"pins 文件 {path} 缺少必需键：{', '.join(missing)}")
-    return values
 
 def _file_sha256(path: Path) -> str:
 
@@ -217,28 +180,26 @@ def host_arch() -> str:
         raise RuntimeError(f"不支持的构建机架构：{platform.machine()}")
     return aliases[machine]
 
-def chisel_spec(target: BuildTarget, pins: Mapping[str, str]) -> tuple[str, str, str]:
+def chisel_spec(target: BuildTarget) -> tuple[str, str, str]:
 
-    version: str = pins["CHISEL_FORK_VERSION"]
     suffix: str = target.exe_suffix
-    cache_name: str = f"chisel-{version}-{target.dir_name}"
+    cache_name: str = f"chisel-{CHISEL_FORK_VERSION}-{target.dir_name}"
     url: str = CHISEL_URL_TEMPLATE.format(
-        version=version, goos=target.goos, goarch=target.goarch, suffix=suffix
+        version=CHISEL_FORK_VERSION, goos=target.goos, goarch=target.goarch, suffix=suffix
     )
-    sha_key: str = f"CHISEL_FORK_{target.goos.upper()}_{target.goarch.upper()}_SHA256"
-    return cache_name, url, sha_key
+    sha_value: str = CHISEL_FORK_SHA256[f"{target.goos}-{target.goarch}"]
+    return cache_name, url, sha_value
 
 def install_chisel(
     target: BuildTarget,
-    pins: Mapping[str, str],
     stage_dir: Path,
     out_dir: Path,
     *,
     download: DownloadFunc = download_url,
 ) -> Path:
 
-    cache_name, url, sha_key = chisel_spec(target, pins)
-    cached: Path = fetch(cache_name, url, pins[sha_key], stage_dir, download=download)
+    cache_name, url, sha256 = chisel_spec(target)
+    cached: Path = fetch(cache_name, url, sha256, stage_dir, download=download)
     out_dir.mkdir(parents=True, exist_ok=True)
     destination: Path = out_dir / f"chisel{target.exe_suffix}"
     shutil.copyfile(cached, destination)
@@ -256,52 +217,6 @@ def _reject_special_member_type(member: tarfile.TarInfo, archive: Path) -> None:
     if member.islnk() or member.isdev() or member.isfifo():
         raise RuntimeError(f"{archive} 包含硬链接/设备/先进先出成员：{member.name}")
 
-def _extract_tar_members(archive: Path, destination: Path) -> None:
-
-    with tarfile.open(archive, "r:gz") as tar:
-        members: list[tarfile.TarInfo] = tar.getmembers()
-        for member in members:
-            _reject_unsafe_member_name(member.name, archive)
-            if member.issym():
-                raise RuntimeError(f"{archive} 包含符号链接成员：{member.name}")
-            _reject_special_member_type(member, archive)
-        tar.extractall(destination, members=members)
-
-def ensure_go_toolchain(
-    pins: Mapping[str, str],
-    stage_dir: Path,
-    *,
-    download: DownloadFunc = download_url,
-) -> Path:
-
-    version: str = pins["GO_VERSION"]
-    arch: str = host_arch()
-    cache_name: str = f"go{version}-linux-{arch}.tar.gz"
-    url: str = GO_URL_TEMPLATE.format(version=version, arch=arch)
-    sha_key: str = f"GO_LINUX_{arch.upper()}_SHA256"
-    archive: Path = fetch(cache_name, url, pins[sha_key], stage_dir, download=download)
-
-    extract_dir: Path = stage_dir / f"go-toolchain-go{version}"
-    go_bin: Path = extract_dir / "go" / "bin" / "go"
-    if go_bin.is_file():
-        return go_bin
-
-    temporary_dir: Path = stage_dir / f".go-toolchain-go{version}.tmp"
-    if temporary_dir.exists():
-        shutil.rmtree(temporary_dir)
-    temporary_dir.mkdir(parents=True)
-    try:
-        _extract_tar_members(archive, temporary_dir)
-        extracted_bin: Path = temporary_dir / "go" / "bin" / "go"
-        if not extracted_bin.is_file():
-            raise RuntimeError(f"Go 工具链解压后找不到 go 二进制：{extracted_bin}")
-        extracted_bin.chmod(0o755)
-        temporary_dir.rename(extract_dir)
-    finally:
-        if temporary_dir.exists():
-            shutil.rmtree(temporary_dir, ignore_errors=True)
-    return go_bin
-
 def run_command(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> None:
 
     result: subprocess.CompletedProcess[str] = subprocess.run(
@@ -313,22 +228,6 @@ def run_command(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> None:
             f"cwd={cwd}\nstdout={result.stdout}\nstderr={result.stderr}"
         )
 
-def ensure_rsrc(
-    pins: Mapping[str, str],
-    stage_dir: Path,
-    *,
-    download: DownloadFunc = download_url,
-) -> Path:
-
-    version: str = pins["RSRC_VERSION"]
-    arch: str = host_arch()
-    cache_name: str = f"rsrc-{version}-linux-{arch}"
-    url: str = RSRC_URL_TEMPLATE.format(version=version, arch=arch)
-    sha_key: str = f"RSRC_LINUX_{arch.upper()}_SHA256"
-    binary: Path = fetch(cache_name, url, pins[sha_key], stage_dir, download=download)
-    binary.chmod(0o755)
-    return binary
-
 def syso_machine(data: bytes) -> int:
 
     if len(data) < 2:
@@ -337,12 +236,9 @@ def syso_machine(data: bytes) -> int:
 
 def generate_windows_syso(
     goarch: str,
-    pins: Mapping[str, str],
     dist_dir: Path,
-    stage_dir: Path,
     *,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
 ) -> Path:
 
     icon_path: Path = dist_dir / "icons" / ICON_FILE_NAME
@@ -350,7 +246,7 @@ def generate_windows_syso(
         raise RuntimeError(
             f"找不到 {icon_path}；图标由 gen-icons.py 在编译前生成，缺它说明图标步骤没跑"
         )
-    rsrc_bin: Path = ensure_rsrc(pins, stage_dir, download=download)
+    rsrc_bin: Path = envtools.rsrc_bin()
     syso_path: Path = dist_dir / f"resources_windows_{goarch}.syso"
     runner(
         [str(rsrc_bin), "-arch", goarch, "-ico", str(icon_path), "-o", str(syso_path)],
@@ -426,7 +322,6 @@ def generate_icons(runner: CommandRunner = run_command) -> None:
 
 def compile_target(
     target: BuildTarget,
-    pins: Mapping[str, str],
     version: str,
     go_bin: Path,
     go_src_dir: Path,
@@ -442,7 +337,7 @@ def compile_target(
     out_dir: Path = dist_dir / target.dir_name
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    install_chisel(target, pins, stage_dir, out_dir, download=download)
+    install_chisel(target, stage_dir, out_dir, download=download)
 
     def go_build(package: str, output: Path, *, windowsgui: bool) -> None:
 
@@ -462,7 +357,7 @@ def compile_target(
     try:
         if target.is_windows:
             syso_path: Path = generate_windows_syso(
-                target.goarch, pins, dist_dir, stage_dir, runner=runner, download=download
+                target.goarch, dist_dir, runner=runner
             )
             cli_package_dir: Path = go_src_dir / "cmd" / "kailash-tunnel-client"
             ui_package_dir: Path = go_src_dir / "cmd" / "kailash-tunnel-client-ui"
@@ -503,7 +398,6 @@ def target_platform(target: BuildTarget) -> str:
 
 def compile_platforms(
     platforms: Sequence[str],
-    pins: Mapping[str, str],
     version: str,
     *,
     commit: str = "",
@@ -517,14 +411,13 @@ def compile_platforms(
 
     stamp: str = build_stamp if build_stamp is not None else build_stamp_now()
     generate_icons(runner)
-    go_bin: Path = ensure_go_toolchain(pins, stage_dir, download=download)
+    go_bin: Path = envtools.go_root() / "bin" / "go"
     wanted: frozenset[str] = frozenset(platforms)
     for target in TARGETS:
         if target_platform(target) not in wanted:
             continue
         compile_target(
             target,
-            pins,
             version,
             go_bin,
             go_src_dir,
@@ -537,7 +430,6 @@ def compile_platforms(
         )
 
 def compile_all(
-    pins: Mapping[str, str],
     version: str,
     *,
     commit: str = "",
@@ -551,7 +443,6 @@ def compile_all(
 
     compile_platforms(
         PLATFORMS,
-        pins,
         version,
         commit=commit,
         build_stamp=build_stamp,
@@ -652,61 +543,18 @@ def assemble_macos_app(
     _assert_no_bundle_signature(app_path)
     return app_path
 
-ZAPP_URL_TEMPLATE: str = (
-    "https://github.com/ironpark/zapp/releases/download/v{version}/zapp_Linux_{arch}.tar.gz"
-)
-ZAPP_ASSET_ARCH: dict[str, str] = {"amd64": "x86_64", "arm64": "arm64"}
-
 DMG_FILE_NAME_TEMPLATE: str = "kailash-tunnel-client-{version}-macos-{goarch}.dmg"
-
-def ensure_zapp(
-    pins: Mapping[str, str],
-    stage_dir: Path,
-    *,
-    download: DownloadFunc = download_url,
-) -> Path:
-
-    version: str = pins["ZAPP_VERSION"]
-    arch: str = host_arch()
-    cache_name: str = f"zapp-{version}-linux-{ZAPP_ASSET_ARCH[arch]}.tar.gz"
-    url: str = ZAPP_URL_TEMPLATE.format(version=version, arch=ZAPP_ASSET_ARCH[arch])
-    sha_key: str = f"ZAPP_LINUX_{arch.upper()}_SHA256"
-    archive: Path = fetch(cache_name, url, pins[sha_key], stage_dir, download=download)
-
-    extract_dir: Path = stage_dir / f"zapp-toolchain-{version}"
-    zapp_bin: Path = extract_dir / "zapp"
-    if zapp_bin.is_file():
-        return zapp_bin
-
-    temporary_dir: Path = stage_dir / f".zapp-toolchain-{version}.tmp"
-    if temporary_dir.exists():
-        shutil.rmtree(temporary_dir)
-    temporary_dir.mkdir(parents=True)
-    try:
-        _extract_tar_members(archive, temporary_dir)
-        extracted_bin: Path = temporary_dir / "zapp"
-        if not extracted_bin.is_file():
-            raise RuntimeError(f"zapp 压缩包解压后找不到 zapp 二进制：{extract_dir}")
-        extracted_bin.chmod(0o755)
-        temporary_dir.rename(extract_dir)
-    finally:
-        if temporary_dir.exists():
-            shutil.rmtree(temporary_dir, ignore_errors=True)
-    return zapp_bin
 
 def build_macos_dmg(
     target: BuildTarget,
-    pins: Mapping[str, str],
     version: str,
     app_path: Path,
     output_dir: Path,
-    stage_dir: Path,
     *,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
 ) -> Path:
 
-    zapp_bin: Path = ensure_zapp(pins, stage_dir, download=download)
+    zapp_bin: Path = envtools.zapp_bin()
     output_dir.mkdir(parents=True, exist_ok=True)
     dmg_path: Path = output_dir / DMG_FILE_NAME_TEMPLATE.format(
         version=version, goarch=target.goarch
@@ -728,14 +576,11 @@ def build_macos_dmg(
     return dmg_path
 
 def build_macos_dmgs(
-    pins: Mapping[str, str],
     version: str,
     *,
     dist_dir: Path = BUILD_DIST_DIR,
     output_dir: Path = DIST_DIR,
-    stage_dir: Path = STAGE_DIR,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
 ) -> list[Path]:
 
     outputs: list[Path] = []
@@ -753,31 +598,20 @@ def build_macos_dmgs(
         outputs.append(
             build_macos_dmg(
                 target,
-                pins,
                 version,
                 app_path,
                 output_dir,
-                stage_dir,
                 runner=runner,
-                download=download,
             )
         )
     return outputs
 
 PACKAGING_LINUX_DIR: Path = TUNNEL_ROOT / "packaging" / "linux"
-NFPM_URL_TEMPLATE: str = (
-    "https://github.com/goreleaser/nfpm/releases/download/v{version}/"
-    "nfpm_{version}_Linux_{asset_arch}.tar.gz"
-)
-
-NFPM_ASSET_ARCH: dict[str, str] = {"amd64": "x86_64", "arm64": "arm64"}
 
 DEB_PACKAGES: tuple[tuple[str, str], ...] = (
     ("base.yaml", "kailash-tunnel-client"),
     ("ui.yaml", "kailash-tunnel-client-ui"),
 )
-
-NFPM_BINARY_NAME: str = "nfpm"
 
 DEB_BASE_EXPECTED_FILES: dict[str, str] = {
     "usr/lib/kailash-tunnel-client/kailash-tunnel-client": "-rwxr-xr-x",
@@ -802,48 +636,6 @@ DEB_UI_EXPECTED_FILES: dict[str, str] = {
 HOST_SYSTEMD_UNIT_DIR: Path = Path("/usr/lib/systemd/system")
 
 CommandOutputFunc = Callable[[Sequence[str], Path, Mapping[str, str]], str]
-
-def nfpm_spec(pins: Mapping[str, str]) -> tuple[str, str, str]:
-
-    version: str = pins["NFPM_VERSION"]
-    arch: str = host_arch()
-    cache_name: str = f"nfpm-{version}-linux-{arch}.tar.gz"
-    url: str = NFPM_URL_TEMPLATE.format(version=version, asset_arch=NFPM_ASSET_ARCH[arch])
-    sha_key: str = f"NFPM_LINUX_{arch.upper()}_SHA256"
-    return cache_name, url, sha_key
-
-def ensure_nfpm(
-    pins: Mapping[str, str],
-    stage_dir: Path,
-    *,
-    download: DownloadFunc = download_url,
-) -> Path:
-
-    version: str = pins["NFPM_VERSION"]
-    arch: str = host_arch()
-    cache_name, url, sha_key = nfpm_spec(pins)
-    archive: Path = fetch(cache_name, url, pins[sha_key], stage_dir, download=download)
-
-    extract_dir: Path = stage_dir / f"nfpm-{version}-linux-{arch}"
-    nfpm_bin: Path = extract_dir / NFPM_BINARY_NAME
-    if nfpm_bin.is_file():
-        return nfpm_bin
-
-    temporary_dir: Path = stage_dir / f".nfpm-{version}-linux-{arch}.tmp"
-    if temporary_dir.exists():
-        shutil.rmtree(temporary_dir)
-    temporary_dir.mkdir(parents=True)
-    try:
-        _extract_tar_members(archive, temporary_dir)
-        extracted_bin: Path = temporary_dir / NFPM_BINARY_NAME
-        if not extracted_bin.is_file():
-            raise RuntimeError(f"nfpm 归档解压后找不到 {NFPM_BINARY_NAME} 二进制：{archive}")
-        extracted_bin.chmod(0o755)
-        temporary_dir.rename(extract_dir)
-    finally:
-        if temporary_dir.exists():
-            shutil.rmtree(temporary_dir, ignore_errors=True)
-    return nfpm_bin
 
 def command_output(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> str:
 
@@ -1233,16 +1025,13 @@ def package_deb(
     return output
 
 def package_all_debs(
-    pins: Mapping[str, str],
     version: str,
     *,
-    stage_dir: Path = STAGE_DIR,
     dist_dir: Path = DIST_DIR,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
 ) -> list[Path]:
 
-    nfpm_bin: Path = ensure_nfpm(pins, stage_dir, download=download)
+    nfpm_bin: Path = envtools.nfpm_bin()
     outputs: list[Path] = []
     for target in TARGETS:
         if target.goos != "linux":
@@ -1467,15 +1256,12 @@ def msi_output_name(version: str, arch: str) -> str:
 
 def msi_package(
     target: BuildTarget,
-    pins: Mapping[str, str],
     version: str,
     *,
-    stage_dir: Path = STAGE_DIR,
     dist_dir: Path = BUILD_DIST_DIR,
     output_dir: Path = DIST_DIR,
     render_dir: Path = MSI_RENDER_DIR,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
 ) -> Path:
 
     if not target.is_windows:
@@ -1488,7 +1274,7 @@ def msi_package(
         raise RuntimeError(
             f"{build_dir} 缺少打包输入（先跑编译，--compile-only）：{', '.join(missing)}"
         )
-    nfpm_bin: Path = ensure_nfpm(pins, stage_dir, download=download)
+    nfpm_bin: Path = envtools.nfpm_bin()
     rendered: Path = msi_render_config(target.goarch, render_dir=render_dir)
     env: dict[str, str] = dict(os.environ)
     env["VERSION"] = version
@@ -1836,7 +1622,7 @@ def platform_input_files(
     inputs: list[Path] = [
         tunnel_root / "build-packages.py",
         tunnel_root / "msi_reader.py",
-        tunnel_root / "pins.env",
+        repo_root / "envtools.py",
         repo_root / "brand" / "kailash-logo-color.svg",
     ]
     inputs.extend(_directory_input_files(tunnel_root / "packaging" / "icons"))
@@ -1945,24 +1731,22 @@ def assert_app_plist_versions(version: str) -> None:
 
 def package_platform(
     platform: str,
-    pins: Mapping[str, str],
     version: str,
     *,
     runner: CommandRunner = run_command,
-    download: DownloadFunc = download_url,
     output_dir: Path = DIST_DIR,
 ) -> None:
 
     if platform == "linux":
         package_all_targzs(version, output_dir=output_dir)
-        package_all_debs(pins, version, dist_dir=output_dir, runner=runner, download=download)
+        package_all_debs(version, dist_dir=output_dir, runner=runner)
         assert_built_cli_version(version)
     elif platform == "windows":
         for target in TARGETS:
             if target.goos != "windows":
                 continue
             msi: Path = msi_package(
-                target, pins, version, output_dir=output_dir, runner=runner, download=download
+                target, version, output_dir=output_dir, runner=runner
             )
             msi_verify_package(
                 msi,
@@ -1971,14 +1755,13 @@ def package_platform(
                 license_path=LICENSE_PATH,
             )
     elif platform == "macos":
-        build_macos_dmgs(pins, version, output_dir=output_dir, runner=runner, download=download)
+        build_macos_dmgs(version, output_dir=output_dir, runner=runner)
         assert_app_plist_versions(version)
     else:
         raise RuntimeError(f"未知平台：{platform}（已知：{', '.join(PLATFORMS)}）")
 
 def build_selected_platforms(
     selected: Sequence[str],
-    pins: Mapping[str, str],
     version: str,
     *,
     commit: str = "",
@@ -2002,7 +1785,6 @@ def build_selected_platforms(
         return []
     compile_platforms(
         [name for name, _text in to_build],
-        pins,
         version,
         commit=commit,
         runner=runner,
@@ -2011,7 +1793,7 @@ def build_selected_platforms(
     built: list[str] = []
     for platform, fingerprint_text in to_build:
         package_platform(
-            platform, pins, version, runner=runner, download=download, output_dir=dist_dir,
+            platform, version, runner=runner, output_dir=dist_dir,
         )
         fingerprint_file_path(platform, dist_dir).write_text(fingerprint_text, encoding="utf-8")
         built.append(platform)
@@ -2138,20 +1920,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     version: str = args.version if args.version else read_maven_version(MAVEN_CONFIG_PATH)
 
     _assert_version_shape(version, f"--version 的值 {version!r}")
-    pins: dict[str, str] = read_pins(PINS_PATH)
     platforms: list[str] = selected_platforms(args)
     commit: str = args.commit
 
     assert_prerequisites(platforms, compile_only=args.compile_only)
 
     if args.compile_only:
-        compile_platforms(platforms, pins, version, commit=commit)
+        compile_platforms(platforms, version, commit=commit)
         print(
             f"{'+'.join(platforms)} 平台的编译完成（版本 {version}），产物在 {BUILD_DIST_DIR}/"
         )
         return
 
-    build_selected_platforms(platforms, pins, version, commit=commit)
+    build_selected_platforms(platforms, version, commit=commit)
     finalize_outputs(platforms, version)
     print(f"构建完成（版本 {version}），产物在 {DIST_DIR}/")
 

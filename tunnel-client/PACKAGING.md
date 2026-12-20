@@ -43,9 +43,11 @@ python3 tunnel-client/build-packages.py
     （`debian:12-slim` 装完 `python3` 之后仍然没有它）。
   - 不带 systemd 的机器打不了 Linux 的包，只能用 `--windows`、`--macos` 打
     另外两个平台的。
-- 其余外部工具（Go、nfpm、zapp、resvg、rsrc、chisel fork）不需要预装：构建
-  脚本按 `tunnel-client/pins.env` 的版本钉点自己下载、校验、缓存在
-  `tunnel-client/stage/`（见第二节）。
+- 外部工具不需要预装，供给分两路（2026-12-20 收编，见第二节）：Go、nfpm、
+  zapp、resvg、rsrc 取 kailash 仓 `envtools.py` 的固定路径
+  （`tools/<工具>/<版本>/`，env.py 一次供给钉验，缺失 fail-fast 指引跑 env.py）；
+  chisel fork 六平台二进制仍由构建脚本按模块常量钉值下载校验、缓存在
+  `tunnel-client/stage/`。
 - 只在 Debian 12 和 Ubuntu 26.04 这两种系统上验证过（见下节）；别的发行版
   不承诺。
 
@@ -105,12 +107,12 @@ S0 用开发机真实仓的既有缓存。
 ### 主流程
 
 ```text
-1. 读 pins.env（缺键、空值、重复键、格式错都报错）
-2. 取版本号：--version 给了就用它；否则读 .mvn/maven.config
-3. 对选中的每个平台算输入指纹；指纹与上次相同且该平台全部产物都在 → 跳过
-4. 需要构建的平台：下载校验 chisel → 生成图标 →（Windows 再生成 .syso 资源）
-   → 交叉编译 CLI 和托盘 → 打包 → 自动核对内容与版本
-5. 收尾：完整构建写 SHA256SUMS.txt（覆盖 10 个产物），然后核对产物齐全
+1. 取版本号：--version 给了就用它；否则读 .mvn/maven.config（X.Y.Z 闸门把关）
+2. 对选中的每个平台算输入指纹；指纹与上次相同且该平台全部产物都在 → 跳过
+3. 需要构建的平台：Go 工具链取 envtools 固定路径 → 下载校验 chisel → 生成图标
+   （resvg 取 envtools 固定路径）→（Windows 再生成 .syso 资源，rsrc 同）
+   → 交叉编译 CLI 和托盘 → 打包（nfpm/zapp 取 envtools 固定路径）→ 自动核对内容与版本
+4. 收尾：完整构建写 SHA256SUMS.txt（覆盖 10 个产物），然后核对产物齐全
 ```
 
 ### 版本号：一处注入，五处断言一致
@@ -126,7 +128,8 @@ S0 用开发机真实仓的既有缓存。
 ldflags 进二进制的 version 输出，换了 commit 不能复用旧产物；构建时间戳
 刻意不进指纹，进了「输入没变」永远不成立、跳过机制失效）、
 `build-packages.py`、`msi_reader.py`（它在全部三个平台的
-指纹清单里——改它一个文件，三个平台都会重建）、`pins.env`、`packaging/icons/`
+指纹清单里——改它一个文件，三个平台都会重建）、`envtools.py`（工具钉点
+唯一真源，顶替退役 pins.env 的位置）、`packaging/icons/`
 与 `packaging/<平台>/` 的全部文件、`go-src/` 下的非测试 `.go` 加 `go.mod`、
 `go.sum`、`brand/kailash-logo-color.svg`（Linux 和 Windows 另加仓根
 `LICENSE`——许可正文装进 deb 的 copyright，MSI 的许可框文字也从它现算）。
@@ -138,23 +141,24 @@ ldflags 进二进制的 version 输出，换了 commit 不能复用旧产物；�
 只选部分平台时**不写** `SHA256SUMS.txt`——它只覆盖完整构建的 10 个产物，
 写半份清单会让发布方误以为发布物齐全。
 
-## 二、外部工具钉版：pins.env
+## 二、外部工具供给：envtools 固定路径 + chisel 常量钉值
 
-`tunnel-client/pins.env` 是构建用到的全部外部工具的唯一版本来源，共 22 键。
-构建时逐个下载、按 sha256 校验、缓存在 `tunnel-client/stage/`（缓存命中也
-重新校验，不符就删掉重下）：
+原 `tunnel-client/pins.env`（22 键）已于 2026-12-20 退役，钉点收编进 kailash 仓
+`envtools.py`（仓内唯一真源），供给形态分两路：
 
-| 工具 | 键 | 用途 |
+| 工具 | 供给 | 用途 |
 |---|---|---|
-| chisel fork `qiangyt/chisel` 1.12.0-wx.2 | `CHISEL_FORK_VERSION` + 六个平台的 `CHISEL_FORK_<OS>_<ARCH>_SHA256` | 隧道核心，六个目标各自下载校验 |
-| Go 1.27.3 | `GO_VERSION` + `GO_LINUX_<ARCH>_SHA256` | 交叉编译 CLI 和托盘 |
-| nfpm 2.49.2 | `NFPM_VERSION` + 两个 sha256 | 打 .deb 和 .msi |
-| zapp 1.7.1 | `ZAPP_VERSION` + 两个 sha256 | 生成 .dmg |
-| resvg 0.51.0 | `RESVG_VERSION` + 两个 sha256 | SVG 渲染（图标生成） |
-| rsrc 0.10.2 | `RSRC_VERSION` + 两个 sha256 | 生成 Windows 图标资源（.syso） |
+| Go 1.27.3 | `envtools.go_root()`（tools/go/<版本>/go，env.py 下载解包钉验） | 交叉编译 CLI 和托盘 |
+| nfpm 2.49.2 | `envtools.nfpm_bin()` | 打 .deb 和 .msi |
+| zapp 1.7.1 | `envtools.zapp_bin()` | 生成 .dmg |
+| resvg 0.51.0 | `envtools.resvg_bin()`（gen-icons 消费） | SVG 渲染（图标生成） |
+| rsrc 0.10.2 | `envtools.rsrc_bin()` | 生成 Windows 图标资源（.syso） |
+| chisel fork `qiangyt/chisel` 1.12.0-wx.2 | `build-packages.py` 模块常量 `CHISEL_FORK_VERSION` + 六平台 `CHISEL_FORK_<OS>_<ARCH>_SHA256`，构建时下载校验、缓存在 `stage/`（缓存命中也重新校验） | 隧道核心，六个目标各一枚；linux 两枚与 envtools 重叠，测试钉住一致 |
 
-配套测试 `tunnel-client/tests/test_pins.py` 校验键齐全、哈希格式、版本号不带
-`v` 前缀。
+envtools 五件缺失时 getter 自带 fail-fast（指引跑 `venv/bin/python env.py`）；
+前提是 kailash 仓 venv（wxinfra 经 gitea2 pypi 分发，env.py 创建）——打包脚本
+`import envtools` 走仓 venv 的 Python。配套测试 `tunnel-client/tests/test_build_packages.py`
+钉住 chisel 钉值与 envtools 的逐字一致（双写形态，改任何一处必须同步另一处）。
 
 ## 三、11 个发布产物
 
@@ -171,7 +175,7 @@ ldflags 进二进制的 version 输出，换了 commit 不能复用旧产物；�
 | 11 | `SHA256SUMS.txt` | `write_checksums`（完整构建时写） | `sha256sum -c SHA256SUMS.txt` 在 `dist/` 里通过 |
 
 `dist/` 里还有两个不是发布产物的子目录，都不入库，发布时只上传表里的 11 个文件：
-`build/` 是中间产物（编译出的可执行文件、按 `pins.env` 下载并校验的 chisel、图标，
+`build/` 是中间产物（编译出的可执行文件、按模块常量钉值下载校验的 chisel、图标，
 见第四、五节）；`msi/` 是每次构建 Windows 时把 `packaging/windows/base.yaml`
 按版本和架构填好之后的两份 `windows-<arch>.nfpm.yaml`，nfpm 读的是渲染后的
 这一份（2026-12-14 补）。
@@ -223,7 +227,7 @@ Linux 构建机上没有 Windows，MSI 装不装得上归真实机器验收；�
 
 ```text
 brand/kailash-logo-color.svg
-  └─ packaging/icons/gen-icons.py（resvg 按 pins.env 钉版渲染）
+  └─ packaging/icons/gen-icons.py（resvg 取 envtools 固定路径渲染）
        ├─ 托盘 PNG ×6：绿/黄/红三态 × 16px/32px
        │    → go-src/internal/tray/assets/（托盘程序 go:embed 编入）
        │    彩色版等比缩到 74% 放左上，右下角加带白边的状态圆点
@@ -245,14 +249,14 @@ python3 tunnel-client/packaging/icons/gen-icons.py --force  # 强制重生成
 时整个包编译不过。渲染出的每张 PNG 落盘前校验结构（签名、块 CRC、尺寸、
 RGBA）；`.ico`/`.icns` 由已校验的 PNG 封装，写盘走临时文件原子替换。
 
-**Windows 图标嵌入（rsrc）**：编译 Windows 目标之前，rsrc（按 pins.env
-钉版）从 `.ico` 生成 `.syso` 资源文件放进 CLI 和托盘两个 Go 包目录，Go
+**Windows 图标嵌入（rsrc）**：编译 Windows 目标之前，rsrc（envtools 固定
+路径）从 `.ico` 生成 `.syso` 资源文件放进 CLI 和托盘两个 Go 包目录，Go
 链接器把它编进可执行文件；三个 exe 共用同一份资源（各 7 个 RT_ICON +
 1 个 RT_GROUP_ICON）。`.syso` 不入库、编完立刻删（两份架构不能混）。
 
 ## 五、六个目标的交叉编译
 
-`CGO_ENABLED=0`，Go 版本按 `pins.env`，版本号经 `-ldflags "-X
+`CGO_ENABLED=0`，Go 版本按 envtools 固定 GOROOT（`envtools.GO_VERSION`），版本号经 `-ldflags "-X
 main.version=<版本>"` 注入；2026-12-15 起同一串 ldflags 再注入两枚可追溯性
 字段：`-X main.commit=<--commit 的值>`（脚本的可选参数，不传为空串——本机
 构建不传，公开仓发布工作流以后传 GITHUB_SHA）和
@@ -268,20 +272,21 @@ CLI 的 `version` 命令第一行仍是版本号，之后每行一个非空字�
 
 Windows 的托盘和 `clientw` 带 `-H windowsgui`（避免计划任务/托盘启动时
 弹出控制台窗口）；终端里用的 CLI 保持字符界面。每个目标的 chisel 从 fork
-release 下载、按 `pins.env` 校验后放进产物目录。
+release 下载、按 `build-packages.py` 的模块常量钉值校验后放进产物目录。
 
 ## 六、发布
 
 原生包由公开仓的 GitHub Actions 构建并发布：`release-tunnel-client.yml`
-工作流按 tag 检出、只装一个系统包 `p7zip-full`（DMG 列目录核对用，其余
-工具由构建脚本按 `pins.env` 自己下载）、跑 `python3 tunnel-client/build-packages.py`、
+工作流按 tag 检出、只装一个系统包 `p7zip-full`（DMG 列目录核对用）、跑
+`python3 tunnel-client/build-packages.py`、
 核对 11 个文件齐全并重算 sha256 后上传到该 tag 的 GitHub Release；
 `ci.yml` 里的 go job 在每次推送和 PR 时跑测试与六目标交叉编译。日常发版
 仍是 kailash 仓的 `publish.py` 流水线，原生包的发布是公开仓里的独立手动
 触发工作流（`workflow_dispatch`，带 `dry_run`）。
 
-升级 chisel fork 时四处一起改：`build-image.py`、`scripts/oss-release.py`、
-`tunnel-client/pins.env`、`tunnel-client/go-src/go.mod` 的 replace 行——
+升级 chisel fork 时四处一起改：`envtools.py`（linux 双 sha）、
+`scripts/oss-release.py`、`tunnel-client/build-packages.py`（六平台 sha）、
+`tunnel-client/go-src/go.mod` 的 replace 行——
 用 kailash 仓的 `venv/bin/python update-deps.py --apply
 chisel-fork=<带 v 的版本>` 一次改齐（该脚本仅内部仓持有）。
 
@@ -290,11 +295,11 @@ chisel-fork=<带 v 的版本>` 一次改齐（该脚本仅内部仓持有）。
 | 旧稿说法 | 现在的事实 |
 |---|---|
 | 构建入口 `build-packages.sh` | 已退役删除；唯一入口是 `build-packages.py` |
-| chisel 用上游 jpillora/chisel 1.12.0 | 用 fork `qiangyt/chisel` 1.12.0-wx.2（带 `--dial-allow` 拨号白名单），pins.env 六个 sha256 钉验 |
+| chisel 用上游 jpillora/chisel 1.12.0 | 用 fork `qiangyt/chisel` 1.12.0-wx.2（带 `--dial-allow` 拨号白名单），build-packages.py 六平台 sha256 常量钉验 |
 | Windows 注册 NSSM 系统服务 | 不用 NSSM、不注册任何系统服务；后台常驻是每用户的 Windows 计划任务 |
 | macOS 出 `.pkg`（pkgbuild） | macOS 出 `.app` + `.dmg`，`.app` 装进 DMG 不单独发布 |
 | Windows `.msi` 用 WiX v5 | MSI 用 nfpm 生成，和 `.deb` 同一个工具 |
-| 版本单一源 = wxinfra env tools.py | 原生包的版本与校验单一源 = `tunnel-client/pins.env`（Go、nfpm、zapp、resvg、rsrc 同在此钉版）；wxinfra env tools.py 的 `CHISEL_VERSION` 是 env 工具安装（上游 chisel）的钉点，docker 镜像面的 fork 钉点在 kailash 仓 `build-image.py` 的常量里，三者互不相干 |
+| 版本单一源 = wxinfra env tools.py | 原生包的工具钉点单一源 = kailash 仓 `envtools.py`（Go、nfpm、zapp、resvg、rsrc，2026-12-20 起收编），chisel fork 六平台钉值在 `build-packages.py` 常量（linux 两枚与 envtools 重叠、测试钉住一致）；wxinfra env tools.py 的 chisel 钉点是 env 工具安装（上游 chisel）的钉点，docker 镜像面的 fork 钉点在 envtools.py，三者互不相干 |
 | macOS「内网分发」 | 原生包由公开仓 GitHub Actions 发布到 GitHub Releases |
 
 设计全文：`docs/superpowers/specs/2026-12-12-tunnel-client-cross-platform-design.md`；

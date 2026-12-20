@@ -15,10 +15,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 public final class PgDump18BinaryFixture {
 
@@ -34,6 +42,10 @@ public final class PgDump18BinaryFixture {
   private static final String UNPACKED_LIB_DIR = "usr/lib/x86_64-linux-gnu";
 
   private static final String WRAPPER_NAME = "pg-dump-18.sh";
+
+  private static final String MD5SUMS_CONTROL_FILE = "md5sums";
+
+  private static final Pattern MD5SUMS_LINE = Pattern.compile("([0-9a-fA-F]{32})  (.+)");
 
   private static final int DOWNLOAD_TIMEOUT_MS = 120_000;
 
@@ -142,8 +154,11 @@ public final class PgDump18BinaryFixture {
       throws IOException, InterruptedException {
     String[] debs = resolveLatestDebs(variant);
     Files.createDirectories(dir);
-    unpack(dir, download(dir, debs[0]));
-    unpack(dir, download(dir, debs[1]));
+    for (String debName : debs) {
+      Path deb = download(dir, debName);
+      unpack(dir, deb);
+      verifyDebContent(dir, deb);
+    }
   }
 
   private static String[] resolveLatestDebs(String variant) throws IOException {
@@ -165,14 +180,14 @@ public final class PgDump18BinaryFixture {
   }
 
   private static String pickLatest(String listing, String pkg, String variant) {
-    java.util.regex.Pattern pattern =
-        java.util.regex.Pattern.compile(
+    Pattern pattern =
+        Pattern.compile(
             "\\b(libpq5|postgresql-client-18)_"
                 + CLIENT_MAJOR
                 + "\\.(\\d+)-(\\d+)\\."
-                + java.util.regex.Pattern.quote(variant)
+                + Pattern.quote(variant)
                 + "\\+(\\d+)_amd64\\.deb");
-    java.util.regex.Matcher matcher = pattern.matcher(listing);
+    Matcher matcher = pattern.matcher(listing);
     String best = null;
     int[] bestVersion = null;
     while (matcher.find()) {
@@ -272,31 +287,155 @@ public final class PgDump18BinaryFixture {
   }
 
   private static void unpack(Path dir, Path deb) throws IOException, InterruptedException {
+    runDpkgDeb(List.of("-x", deb.toString(), dir.toString()), deb, "unpack");
+  }
+
+  private static void runDpkgDeb(List<String> args, Path deb, String purpose)
+      throws IOException, InterruptedException {
     Path dpkgDeb = Path.of("/usr/bin/dpkg-deb");
     if (!Files.isExecutable(dpkgDeb)) {
       throw new IOException(
-          "dpkg-deb not available at /usr/bin/dpkg-deb (needed to unpack "
+          "dpkg-deb not available at /usr/bin/dpkg-deb (needed to "
+              + purpose
+              + " "
               + deb.getFileName()
               + ")");
     }
-    Process process =
-        new ProcessBuilder(List.of(dpkgDeb.toString(), "-x", deb.toString(), dir.toString()))
-            .redirectErrorStream(true)
-            .start();
+    List<String> command = new ArrayList<>(List.of(dpkgDeb.toString()));
+    command.addAll(args);
+    Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
     boolean finished = process.waitFor(120, TimeUnit.SECONDS);
     String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
     if (!finished) {
       process.destroyForcibly();
-      throw new IOException("dpkg-deb -x timed out for " + deb.getFileName());
+      throw new IOException("dpkg-deb " + purpose + " timed out for " + deb.getFileName());
     }
     if (process.exitValue() != 0) {
       throw new IOException(
-          "dpkg-deb -x failed for "
+          "dpkg-deb "
+              + purpose
+              + " failed for "
               + deb.getFileName()
               + " (exit "
               + process.exitValue()
               + "): "
               + output.trim());
+    }
+  }
+
+  private static void verifyDebContent(Path dir, Path deb)
+      throws IOException, InterruptedException {
+    Path controlDir = Files.createTempDirectory("pg-dump-18-md5sums-");
+    Throwable primary = null;
+    try {
+      runDpkgDeb(List.of("-e", deb.toString(), controlDir.toString()), deb, "control extract");
+      Path md5sums = controlDir.resolve(MD5SUMS_CONTROL_FILE);
+      if (!Files.isRegularFile(md5sums)) {
+        throw new IOException(
+            "deb "
+                + deb.getFileName()
+                + " has no DEBIAN/"
+                + MD5SUMS_CONTROL_FILE
+                + " control file — unexpected package layout, refusing the unpacked tree; inspect "
+                + deb);
+      }
+      try {
+        verifyAgainstMd5sums(dir, Files.readAllLines(md5sums, StandardCharsets.UTF_8));
+      } catch (IOException e) {
+
+        throw new IOException(
+            "integrity check failed for " + deb.getFileName() + ": " + e.getMessage(), e);
+      }
+    } catch (IOException | InterruptedException | RuntimeException e) {
+      primary = e;
+      throw e;
+    } finally {
+      try {
+        deleteRecursively(controlDir);
+      } catch (IOException | RuntimeException cleanupFailure) {
+        if (primary != null) {
+          primary.addSuppressed(cleanupFailure);
+        } else {
+          throw cleanupFailure;
+        }
+      }
+    }
+  }
+
+  static void verifyAgainstMd5sums(Path dir, List<String> lines) throws IOException {
+    for (String line : lines) {
+      if (line.isBlank()) {
+        continue;
+      }
+      Matcher matcher = MD5SUMS_LINE.matcher(line);
+      if (!matcher.matches()) {
+        throw new IOException(
+            "malformed md5sums line (expected '<32-hex md5>  <relative path>'): " + line);
+      }
+      String expected = matcher.group(1);
+      String relative = matcher.group(2);
+      if (escapesDir(relative)) {
+        throw new IOException("md5sums line escapes unpack dir (rejected): " + line);
+      }
+      Path file = dir.resolve(relative);
+      if (!Files.isRegularFile(file)) {
+        throw new IOException(
+            "md5sums lists "
+                + relative
+                + " but it is missing under "
+                + dir
+                + " (incomplete unpack?)");
+      }
+      String actual = md5Hex(file);
+      if (!actual.equalsIgnoreCase(expected)) {
+        throw new IOException(
+            "md5 mismatch for "
+                + relative
+                + " under "
+                + dir
+                + ": expected "
+                + expected
+                + ", got "
+                + actual
+                + " (corrupted download or unpack?)");
+      }
+    }
+  }
+
+  private static boolean escapesDir(String relative) {
+    if (relative.startsWith("/")) {
+      return true;
+    }
+    for (String segment : relative.split("/")) {
+      if ("..".equals(segment)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static String md5Hex(Path file) throws IOException {
+    MessageDigest digest;
+    try {
+      digest = MessageDigest.getInstance("MD5");
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("JVM lacks the mandatory MD5 algorithm", e);
+    }
+    try (InputStream in = Files.newInputStream(file)) {
+      byte[] buffer = new byte[8192];
+      int read;
+      while ((read = in.read(buffer)) != -1) {
+        digest.update(buffer, 0, read);
+      }
+    }
+    return HexFormat.of().formatHex(digest.digest());
+  }
+
+  private static void deleteRecursively(Path root) throws IOException {
+    try (Stream<Path> paths = Files.walk(root)) {
+      for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) {
+        Files.delete(path);
+      }
     }
   }
 

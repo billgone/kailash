@@ -144,7 +144,7 @@ jobs:
 
       - name: Read pinned Go version
         id: pins
-        run: echo "go=$(sed -n 's/^GO_VERSION=//p' tunnel-client/pins.env)" >> "$GITHUB_OUTPUT"
+        run: echo "go=$(sed -n 's/^GO_VERSION:[[:space:]]str = "\(.*\)"$/\1/p' envtools.py)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
           go-version: ${{ steps.pins.outputs.go }}
