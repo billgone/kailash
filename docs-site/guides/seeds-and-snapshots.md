@@ -99,7 +99,8 @@ of at most 69 MiB returns the seed-limit `400`; an envelope over its effective
 limit returns `400`; a body over 69 MiB returns `413` before seed validation. The
 shared wxcount default remains 64 MiB. Requests with a body must send
 Content-Length; a body sent with Transfer-Encoding: chunked is rejected with 411
-before this check runs.
+before this check runs. A body declared far above the 69 MiB cap may surface as
+a connection reset instead of the `413` response.
 
 ### Plugin migration { #seed-plugin-migration }
 

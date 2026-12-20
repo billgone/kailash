@@ -230,7 +230,7 @@ curl -sS -u <user>:<password> -X POST http://<host>:18080/api/slots \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
 
-带请求体的请求必须带 Content-Length。chunked 上传（Transfer-Encoding: chunked，例如 curl -T -）在进入处理逻辑之前被拒绝，返回 411；curl -d、curl --data-binary @file.json 没问题。单请求上限 69 MiB（超出返回 413）。
+带请求体的请求必须带 Content-Length。chunked 上传（Transfer-Encoding: chunked，例如 curl -T -）在进入处理逻辑之前被拒绝，返回 411；curl -d、curl --data-binary @file.json 没问题。单请求上限 69 MiB（超出返回 413）。明显超过上限的请求体可能表现为连接被重置而非 413 响应。
 
 各 category 的字段从 `describe_category` 或 docs site 的 category 页拿。完整端点参考：
 [api-reference](https://qiangyt.github.io/kailash/api-reference/)。不依赖任何 client 直接驱动 API、

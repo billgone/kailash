@@ -107,7 +107,7 @@ class KailashApiClientTest {
   }
 
   @Test
-  @DisplayName("acquire 请求带 Content-Length 且无 Transfer-Encoding（非 chunked，服务端即将拒 411）")
+  @DisplayName("acquire 请求带 Content-Length 且无 Transfer-Encoding（非 chunked，服务端拒绝 chunked 请求体，回 411）")
   void acquireRequestCarriesContentLength() throws Exception {
     recordedContentLength.set(null);
     recordedTransferEncoding.set(null);
@@ -119,7 +119,9 @@ class KailashApiClientTest {
     new SlotControllerApi(apiClient)
         .acquire(new AcquireRequest(ClientTestSlotSpec.of("client-test")));
 
-    assertThat(recordedTransferEncoding.get()).as("acquire 请求不得是 chunked（服务端将回 411）").isNull();
+    assertThat(recordedTransferEncoding.get())
+        .as("acquire 请求不得是 chunked（服务端拒绝 chunked 请求体，回 411）")
+        .isNull();
     assertThat(recordedContentLength.get())
         .as("Content-Length 头应等于服务端实收请求体字节数")
         .isNotNull()

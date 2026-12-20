@@ -39,7 +39,8 @@ debugging, though they aren't part of public OpenAPI.
   `411` (`SYS-3007`, message `Content-Length header is required; chunked request
   bodies are not supported`). The per-request cap is **69 MiB** (seeds:
   [Seeds & Snapshots](guides/seeds-and-snapshots.md)); a declared `Content-Length`
-  above it returns `413`.
+  above it returns `413`. Bodies far above the cap may surface as a connection
+  reset rather than the `413` response.
 - **Transitional states** — an endpoint answered with `409 SLOT-1017`
   (`SLOT_TRANSITIONAL`) means another operation's driver I/O is in flight on
   the same slot; the

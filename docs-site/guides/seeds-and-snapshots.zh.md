@@ -83,6 +83,7 @@ seed 与非 seed 部分不会被 body Filter 提前拦截。seed 超过 64 MiB�
 返回 seed 限额的 `400`；非 seed 部分超过有效上限返回 `400`；请求体超过 69 MiB 时在 seed
 校验之前返回 `413`。wxcount 公共默认仍为 64 MiB。带请求体的请求必须带 Content-Length；
 以 chunked（Transfer-Encoding: chunked）发送的请求体在这一步之前就被拒绝，返回 411。
+明显超过上限（69 MiB）的请求体可能表现为连接被重置而非 `413` 响应。
 
 ### 插件迁移 { #seed-plugin-migration }
 

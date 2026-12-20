@@ -15,7 +15,8 @@
   发送的请求体在进入处理逻辑之前被拒绝，返回 `411`（`SYS-3007`，message 为
   `Content-Length header is required; chunked request bodies are not supported`）。
   单请求上限 **69 MiB**（seed 见 [seed 与快照](guides/seeds-and-snapshots.zh.md)）；
-  声明的 `Content-Length` 超过上限返回 `413`。
+  声明的 `Content-Length` 超过上限返回 `413`。明显超过上限的请求体可能表现为
+  连接被重置而非 `413` 响应。
 - **过渡态**——端点答 `409 SLOT-1017`（`SLOT_TRANSITIONAL`）意味着同一 slot 上另一个操作的 driver IO 正在进行；语义是**稍后重试**，会自愈。见 [slot 与生命周期](concepts/slots-lifecycle.zh.md#why-you-sometimes-get-409-slot_transitional)。
 
 ## slot { #slots }

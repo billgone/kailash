@@ -251,7 +251,7 @@ curl -sS -u <user>:<password> -X POST http://<host>:18080/api/slots \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
 
-Every request with a body must carry Content-Length. Chunked uploads (Transfer-Encoding: chunked, e.g. curl -T -) are rejected with 411 before the handler runs; curl -d and curl --data-binary @file.json are fine. The per-request cap is 69 MiB (413).
+Every request with a body must carry Content-Length. Chunked uploads (Transfer-Encoding: chunked, e.g. curl -T -) are rejected with 411 before the handler runs; curl -d and curl --data-binary @file.json are fine. The per-request cap is 69 MiB (413). Bodies far above the 69 MiB cap may surface as a connection reset rather than the 413 response.
 
 Per-category fields come from `describe_category` or the docs site category pages. Full endpoint
 reference: [api-reference](https://qiangyt.github.io/kailash/api-reference/). Driving the API
