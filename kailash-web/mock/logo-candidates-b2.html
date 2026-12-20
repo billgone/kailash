@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>kailash logo — 重画候选 第 2 批（05/08 延伸 · 圣山壮丽色）</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; background: #1d2026; color: #dce0e5; padding: 28px 32px 40px; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  .head h1 { font-size: 20px; font-weight: 600; letter-spacing: .01em; }
+  .head span { font-size: 12px; opacity: .55; }
+  .palette { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; font-size: 11px; opacity: .75; }
+  .sw { display: inline-flex; align-items: center; gap: 5px; }
+  .sw i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .card { background: #252931; border-radius: 12px; overflow: hidden; margin-bottom: 18px; }
+  .meta { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: #2c313b; }
+  .meta .id { font: 600 13px ui-monospace, Menlo, Consolas, monospace; color: #3aa3ff; background: rgba(58,163,255,.12); padding: 3px 8px; border-radius: 6px; }
+  .meta .tag { font: 600 10px ui-monospace, Menlo, Consolas, monospace; color: #f6b54a; background: rgba(246,181,74,.12); padding: 3px 7px; border-radius: 6px; }
+  .meta .name { font-size: 14px; font-weight: 600; }
+  .meta .en { font-size: 12px; font-weight: 400; opacity: .55; margin-left: 6px; }
+  .meta .desc { font-size: 12px; opacity: .55; margin-left: 12px; }
+  .themes { display: flex; }
+  .panel { flex: 1; display: flex; align-items: center; gap: 22px; padding: 18px 22px; min-height: 124px; }
+  .panel.dark  { --bg: #282c33; --snow: #fff8ea; --gold: #f6b54a; --gold-hi: #ffd486; --amber: #e08a2e; --copper: #bf6a33;
+                 --azure: #3aa3ff; --azure-hi: #7cc9ff; --azure-lo: #1f7fe0; --deep: #2b6fb8; --slate: #3f5677;
+                 --lake: #2fc3c9; --lake-lo: #1a9fb0; --ink: #dce0e5; background: var(--bg); }
+  .panel.light { --bg: #fafafa; --snow: #ffffff; --gold: #e79a24; --gold-hi: #f3b751; --amber: #cf7a22; --copper: #a95a2a;
+                 --azure: #1f8fff; --azure-hi: #5fb8ff; --azure-lo: #0f6fd6; --deep: #16528f; --slate: #3d5878;
+                 --lake: #17a9b8; --lake-lo: #0e8b9c; --ink: #242529; background: var(--bg); color: var(--ink); }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .cell .label { font: 10px ui-monospace, Menlo, Consolas, monospace; opacity: .42; }
+  .sep { width: 1px; align-self: stretch; background: currentColor; opacity: .12; }
+  .lockup { display: flex; align-items: center; gap: 10px; }
+  .lockup .word { font-size: 21px; font-weight: 600; letter-spacing: .02em; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>Kailash logo 重画候选 · 第 2 批（05 等高线 / 08 槽位方块 延伸 · 圣山壮丽色）</h1>
+</div>
+<div class="palette">
+  <span>取色自 Kailash 实景照片：</span>
+  <span class="sw"><i style="background:#fff8ea;border:1px solid #8884"></i>雪峰白 #fff8ea</span>
+  <span class="sw"><i style="background:#f6b54a"></i>日出金 #f6b54a</span>
+  <span class="sw"><i style="background:#3aa3ff"></i>晴空蓝 #3aa3ff</span>
+  <span class="sw"><i style="background:#2b6fb8"></i>岩影蓝 #2b6fb8</span>
+  <span class="sw"><i style="background:#2fc3c9"></i>圣湖青 #2fc3c9</span>
+  <span>左暗底 #282c33 / 右亮底 #fafafa，16 / 24 / 48 / 96 px + 字标组合</span>
+</div>
+<div id="cards"></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+
+  <symbol id="c11" viewBox="0 0 24 24">
+    <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20" fill="none" style="stroke:var(--azure-lo)" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20" fill="none" style="stroke:var(--azure)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20" fill="none" style="stroke:var(--gold)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8
+             Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z"
+          style="fill:var(--snow);stroke:var(--gold)" stroke-width="0.95" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c12" viewBox="0 0 24 24">
+    <linearGradient id="g12" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#e08a2e"/>
+    </linearGradient>
+    <path d="M12 2.6 L21.4 20.4 H2.6 Z" style="fill:var(--slate);stroke:var(--slate)" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M6.61 12.8 H17.39 L19.5 16.8 H4.5 Z" style="fill:var(--azure)"/>
+    <path d="M9.1 8.1 H14.9 L17.39 12.8 H6.61 Z" fill="url(#g12)"/>
+    <path d="M9.1 8.1 L12 2.6 L14.9 8.1 Q14.1 8.9 13.4 8.1 Q12.7 8.9 12 8.2 Q11.3 8.9 10.6 8.1 Q9.8 8.9 9.1 8.1 Z"
+          style="fill:var(--snow);stroke:var(--gold)" stroke-width="0.9" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c13" viewBox="0 0 24 24">
+    <path d="M3.2 14.4 L11.4 4.4 Q12 3.4 12.6 4.4 L20.8 14.4" fill="none" style="stroke:var(--azure)" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M6.6 14.4 L11.7 8.2 Q12 7.6 12.3 8.2 L17.4 14.4" fill="none" style="stroke:var(--gold)" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9.4 8.8 Q10.3 6.6 11.4 4.4 Q12 3.4 12.6 4.4 Q13.7 6.6 14.6 8.8
+             Q13.6 9.4 12.8 8.7 Q12 9.4 11.2 8.7 Q10.4 9.5 9.4 8.8 Z"
+          style="fill:var(--snow);stroke:var(--gold)" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M4 17.6 Q5.7 16.8 7.4 17.6 Q9.1 18.4 10.8 17.6 Q12.5 16.8 14.2 17.6 Q15.9 18.4 17.6 17.6 Q19.3 16.8 20.6 17.4"
+          fill="none" style="stroke:var(--lake)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M6.8 20.4 Q8.3 19.7 9.8 20.4 Q11.3 21.1 12.8 20.4 Q14.3 19.7 15.8 20.4 Q16.8 20.9 17.6 20.4"
+          fill="none" style="stroke:var(--lake-lo)" stroke-width="1.35" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="c14" viewBox="0 0 24 24">
+    <linearGradient id="g14" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#183f78"/><stop offset="0.55" stop-color="#16579f"/><stop offset="1" stop-color="#1f7fe0"/>
+    </linearGradient>
+    <circle cx="12" cy="12" r="10.3" fill="url(#g14)"/>
+    <path d="M5.2 17.4 L11.3 7.1 Q12 5.8 12.7 7.1 L18.8 17.4" fill="none" style="stroke:var(--gold-hi)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7.8 17.4 L11.65 10.4 Q12 9.7 12.35 10.4 L16.2 17.4" fill="none" style="stroke:var(--gold)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M10.4 17.4 L11.85 14 Q12 13.5 12.15 14 L13.6 17.4" fill="none" style="stroke:var(--snow)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M10.3 9.6 Q11.0 7.8 11.6 6.6 Q12 5.8 12.4 6.6 Q13.0 7.8 13.7 9.6
+             Q13.0 10.1 12.4 9.5 Q12 10.1 11.6 9.5 Q11.0 10.2 10.3 9.6 Z"
+          style="fill:var(--snow);stroke:var(--gold)" stroke-width="0.75" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c15" viewBox="0 0 24 24">
+    <linearGradient id="g15" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a4"/><stop offset="0.5" stop-color="#f0a23c"/><stop offset="1" stop-color="#2f8ae8"/>
+    </linearGradient>
+    <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20" fill="none" stroke="url(#g15)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20" fill="none" stroke="url(#g15)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20" fill="none" stroke="url(#g15)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8
+             Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z"
+          style="fill:var(--snow);stroke:var(--gold)" stroke-width="0.9" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c16" viewBox="0 0 24 24">
+    <rect x="10.4" y="2.2" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="6.3" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="10.4" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="14.5" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="2.2" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="6.3" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="14.5" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="18.6" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="2.2" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="6.3" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="10.4" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="14.5" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="18.6" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="2.2" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="6.3" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="10.4" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="14.5" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="18.6" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+  </symbol>
+
+  <symbol id="c17" viewBox="0 0 24 24">
+    <rect x="10.4" y="2.2" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="6.3" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="10.4" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="14.5" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="2.2" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="6.3" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-hi)"/>
+    <rect x="14.5" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="18.6" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="2.2" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="6.3" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="10.4" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="14.5" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="18.6" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="2.2" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--lake)"/>
+    <rect x="6.3" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--lake)"/>
+    <rect x="10.4" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--lake)"/>
+    <rect x="14.5" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--lake)"/>
+    <rect x="18.6" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--lake)"/>
+  </symbol>
+
+  <symbol id="c18" viewBox="0 0 24 24">
+    <linearGradient id="g18" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c2a57"/><stop offset="1" stop-color="#155a9e"/>
+    </linearGradient>
+    <rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.4" fill="url(#g18)"/>
+    <circle cx="5.7" cy="4.1" r="0.65" style="fill:var(--gold-hi)"/>
+    <circle cx="17.9" cy="3.9" r="0.5" style="fill:var(--snow)"/>
+    <circle cx="7.6" cy="7.3" r="0.42" style="fill:var(--gold-hi)"/>
+    <rect x="10.7" y="4.5" width="2.6" height="2.6" rx="0.7" style="fill:var(--snow)"/>
+    <rect x="7.6" y="7.6" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold-hi)"/>
+    <rect x="10.7" y="7.6" width="2.6" height="2.6" rx="0.7" style="fill:var(--snow)"/>
+    <rect x="13.8" y="7.6" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold-hi)"/>
+    <rect x="4.5" y="10.7" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold)"/>
+    <rect x="7.6" y="10.7" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold)"/>
+    <rect x="10.7" y="10.7" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold)"/>
+    <rect x="13.8" y="10.7" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold)"/>
+    <rect x="16.9" y="10.7" width="2.6" height="2.6" rx="0.7" style="fill:var(--gold)"/>
+    <rect x="4.5" y="13.8" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure)"/>
+    <rect x="7.6" y="13.8" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure)"/>
+    <rect x="10.7" y="13.8" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure)"/>
+    <rect x="13.8" y="13.8" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure)"/>
+    <rect x="16.9" y="13.8" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure)"/>
+    <rect x="4.5" y="16.9" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure-lo)"/>
+    <rect x="7.6" y="16.9" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure-lo)"/>
+    <rect x="10.7" y="16.9" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure-lo)"/>
+    <rect x="13.8" y="16.9" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure-lo)"/>
+    <rect x="16.9" y="16.9" width="2.6" height="2.6" rx="0.7" style="fill:var(--azure-lo)"/>
+  </symbol>
+
+  <symbol id="c19" viewBox="0 0 24 24">
+    <linearGradient id="g19" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe3a8"/><stop offset="1" stop-color="#f0a238"/>
+    </linearGradient>
+    <circle cx="12" cy="13.2" r="9.6" fill="url(#g19)"/>
+    <rect x="10.4" y="2.2" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="6.3" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="10.4" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="14.5" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="2.2" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="6.3" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="14.5" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="18.6" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="2.2" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="6.3" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="10.4" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="14.5" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="18.6" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="2.2" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="6.3" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="10.4" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="14.5" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="18.6" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+  </symbol>
+
+  <symbol id="c20" viewBox="0 0 24 24">
+    <rect x="10.4" y="2.2" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="6.3" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="10.4" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--slate)" stroke-width="0.45"/>
+    <rect x="14.5" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="2.2" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="6.3" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold-hi)"/>
+    <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="14.5" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="18.6" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure)"/>
+    <rect x="2.2" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="6.3" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--gold)"/>
+    <rect x="10.4" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--amber)"/>
+    <rect x="14.5" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="18.6" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--azure-lo)"/>
+    <rect x="2.2" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--amber)"/>
+    <rect x="6.3" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--copper)"/>
+    <rect x="10.4" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--amber)"/>
+    <rect x="14.5" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+    <rect x="18.6" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--deep)"/>
+  </symbol>
+
+</defs></svg>
+
+<script>
+const candidates = [
+  ["c11", "05 系", "金顶等高线", "Golden contours", "05 直接换色：外蓝 → 中晴空蓝 → 内日出金 → 金边雪帽"],
+  ["c12", "05 系", "层岩神峰", "Strata peak", "等高面填实成岩层色带：岩影蓝 / 晴空蓝 / 日出金 / 雪顶"],
+  ["c13", "05 系", "圣湖等高线", "Lake contours", "等高线峰 + 金边雪帽 + 圣湖青波纹（湖面两行）"],
+  ["c14", "05 系", "等高线圆章", "Contour badge", "夜空深蓝渐变圆章内嵌金白等高线 + 雪顶"],
+  ["c15", "05 系", "晚霞等高线", "Alpenglow contours", "整组等高线竖向渐变：雪顶金 → 日落橙 → 岩影蓝"],
+  ["c16", "08 系", "金格神峰", "Golden grid peak", "08 换海拔色带：白格雪顶 / 金格日出 / 蓝天 / 深蓝底"],
+  ["c17", "08 系", "圣湖格峰", "Lake grid peak", "格峰 + 金色肩部 + 蓝坡 + 圣湖青底排"],
+  ["c18", "08 系", "夜空格峰", "Night-grid badge", "深靛圆角徽章 + 星点 + 金蓝格峰"],
+  ["c19", "08 系", "日出格峰", "Sunrise silhouette", "金色日轮前叠深蓝剪影格峰 + 白格雪顶"],
+  ["c20", "08 系", "光暗格峰", "Sunlit & shadow grid", "左坡日出金/琥珀/铜、右坡晴空蓝/岩影蓝，中脊受光，雪顶"]
+];
+const sizes = [16, 24, 48, 96];
+const host = document.getElementById("cards");
+for (const [id, tag, name, en, desc] of candidates) {
+  const card = document.createElement("section");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="meta">
+      <span class="id">${id.slice(1)}</span>
+      <span class="tag">${tag}</span>
+      <span class="name">${name}<span class="en">${en}</span></span>
+      <span class="desc">${desc}</span>
+    </div>
+    <div class="themes">
+      ${["dark", "light"].map(theme => `
+        <div class="panel ${theme}">
+          ${sizes.map(s => `<div class="cell"><svg width="${s}" height="${s}" viewBox="0 0 24 24"><use href="#${id}"/></svg><div class="label">${s}</div></div>`).join("")}
+          <div class="sep"></div>
+          <div class="lockup">
+            <svg width="40" height="40" viewBox="0 0 24 24"><use href="#${id}"/></svg>
+            <span class="word">Kailash</span>
+          </div>
+        </div>`).join("")}
+    </div>`;
+  host.appendChild(card);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>kailash logo — 重画候选 第 1 批</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; background: #1d2026; color: #dce0e5; padding: 28px 32px 40px; }
+  .head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 20px; }
+  .head h1 { font-size: 20px; font-weight: 600; letter-spacing: .01em; }
+  .head span { font-size: 12px; opacity: .55; }
+  .card { background: #252931; border-radius: 12px; overflow: hidden; margin-bottom: 18px; }
+  .meta { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: #2c313b; }
+  .meta .id { font: 600 13px ui-monospace, Menlo, Consolas, monospace; color: #3aa3ff; background: rgba(58,163,255,.12); padding: 3px 8px; border-radius: 6px; }
+  .meta .name { font-size: 14px; font-weight: 600; }
+  .meta .en { font-size: 12px; font-weight: 400; opacity: .55; margin-left: 6px; }
+  .meta .desc { font-size: 12px; opacity: .55; margin-left: 12px; }
+  .themes { display: flex; }
+  .panel { flex: 1; display: flex; align-items: center; gap: 22px; padding: 18px 22px; min-height: 124px; }
+  .panel.dark  { --bg: #282c33; --line: #3aa3ff; --line-hi: #7cc4ff; --line-lo: #1f8fff; --line-deep: #0f66c9;
+                 --snow: #ffffff; --cloud: #e3eefb; --ink: #dce0e5;
+                 background: var(--bg); }
+  .panel.light { --bg: #fafafa; --line: #1f8fff; --line-hi: #66b8ff; --line-lo: #0f7ae6; --line-deep: #0a5cbf;
+                 --snow: #ffffff; --cloud: #d7e4f3; --ink: #242529;
+                 background: var(--bg); color: var(--ink); }
+  .cell { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+  .cell .label { font: 10px ui-monospace, Menlo, Consolas, monospace; opacity: .42; }
+  .sep { width: 1px; align-self: stretch; background: currentColor; opacity: .12; }
+  .lockup { display: flex; align-items: center; gap: 10px; }
+  .lockup .word { font-size: 21px; font-weight: 600; letter-spacing: .02em; }
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>Kailash logo 重画候选 · 第 1 批</h1>
+  <span>每行：16 / 24 / 48 / 96 px + 图标与字标组合 · 左暗底 #282c33 / 右亮底 #fafafa</span>
+</div>
+<div id="cards"></div>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+
+  <symbol id="c01" viewBox="0 0 24 24">
+    <path d="M12 2.4 L2.2 20.8 H7.4 Z" style="fill:var(--line-hi)"/>
+    <path d="M12 2.4 L7.4 20.8 H12 Z" style="fill:var(--line)"/>
+    <path d="M12 2.4 L12 20.8 H16.6 Z" style="fill:var(--line-lo)"/>
+    <path d="M12 2.4 L16.6 20.8 H21.8 Z" style="fill:var(--line-deep)"/>
+    <path d="M12 2.4 L15.9 9.6 L14.2 10.6 L13.1 9.2 L12 11 L10.9 9.3 L9.8 10.7 L8.1 9.6 Z" style="fill:var(--snow)"/>
+  </symbol>
+
+  <symbol id="c02" viewBox="0 0 24 24">
+    <linearGradient id="g02" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3aa3ff"/><stop offset="1" stop-color="#1f8fff"/>
+    </linearGradient>
+    <rect x="1.6" y="1.6" width="20.8" height="20.8" rx="5.4" fill="url(#g02)"/>
+    <path d="M7.6 17.5 V6.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M16.4 6.5 L8.6 12.2 L16.6 17.5" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c03" viewBox="0 0 24 24">
+    <ellipse cx="12" cy="13.4" rx="10.8" ry="4.1" fill="none" style="stroke:var(--line-hi)" stroke-width="1.2" transform="rotate(-20 12 13.4)" opacity="0.95"/>
+    <circle cx="17.4" cy="8.2" r="1.3" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.8"/>
+    <path d="M3.6 20.2 L8.8 8.6 Q9.4 7.4 10.2 8.6 L13.2 14.4 L15.2 10.8 Q15.8 9.8 16.5 10.8 L20.4 20.2 Z"
+          style="fill:var(--bg);stroke:var(--line)" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M7.2 12.2 C7.5 10.7 8.0 9.5 8.8 8.6 Q9.4 7.4 10.2 8.6 C11.0 10.0 11.6 11.0 12.0 12.0
+             Q11.2 12.8 10.3 12.0 Q9.5 13.1 8.7 12.0 Q7.9 12.9 7.2 12.2 Z"
+          style="fill:var(--snow);stroke:var(--line)" stroke-width="0.9" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c04" viewBox="0 0 24 24">
+    <path d="M3 15.6 H21" fill="none" style="stroke:var(--line)" stroke-width="1.45" stroke-linecap="round"/>
+    <path d="M5.4 15.6 L9.4 6.8 Q9.9 5.7 10.5 6.8 L12.7 11.4 L14.4 8.2 Q14.9 7.3 15.4 8.2 L18.6 15.6"
+          fill="none" style="stroke:var(--line)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M7.6 10.4 Q8.3 8.6 9.4 6.8 Q9.9 5.7 10.5 6.8 Q11.2 8.2 12.0 9.8
+             Q11.3 10.6 10.5 9.9 Q9.8 10.7 9.0 9.9 Q8.4 10.7 7.6 10.4 Z"
+          style="fill:var(--snow);stroke:var(--line)" stroke-width="0.9" stroke-linejoin="round"/>
+    <path d="M5.8 17 L9.8 21.8 Q10.2 22.4 10.7 21.8 L12.6 19.6 L14.3 20.6 Q14.9 21 15.3 20.4 L17.4 17"
+          fill="none" style="stroke:var(--line-hi)" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round" opacity="0.55"/>
+    <path d="M4.4 19.7 H7.2 M17.4 19.2 H20.2" fill="none" style="stroke:var(--line-hi)" stroke-width="1.1" stroke-linecap="round" opacity="0.45"/>
+  </symbol>
+
+  <symbol id="c05" viewBox="0 0 24 24">
+    <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20"
+          fill="none" style="stroke:var(--line)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20"
+          fill="none" style="stroke:var(--line-hi)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>
+    <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20"
+          fill="none" style="stroke:var(--line-hi)" stroke-width="1.1" stroke-linejoin="round" stroke-linecap="round" opacity="0.55"/>
+    <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8
+             Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z"
+          style="fill:var(--snow);stroke:var(--line)" stroke-width="0.9" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="c06" viewBox="0 0 24 24">
+    <path d="M6.2 9.8 L1.6 20.4 H10.4 Z" style="fill:var(--line-deep);stroke:var(--line-deep)" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M18.2 11.2 L13.4 20.4 H22.6 Z" style="fill:var(--line-hi);stroke:var(--line-hi)" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M12 3 L5 20.4 H19 Z" style="fill:var(--line);stroke:var(--line)" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M12 3 L15.3 8.9 Q14.4 9.7 13.5 8.9 Q12.8 9.8 12 9 Q11.2 9.8 10.5 8.9 Q9.6 9.7 8.7 8.9 Z" style="fill:var(--snow)"/>
+  </symbol>
+
+  <symbol id="c07" viewBox="0 0 24 24">
+    <linearGradient id="g07" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3aa3ff"/><stop offset="1" stop-color="#1f8fff"/>
+    </linearGradient>
+    <path d="M12 1.8 C16.1 1.8 19.6 5.2 19.6 9.4 C19.6 13.6 15.4 17.6 12 22.2 C8.6 17.6 4.4 13.6 4.4 9.4 C4.4 5.2 7.9 1.8 12 1.8 Z" fill="url(#g07)"/>
+    <path d="M12 6 L17.2 15.6 H6.8 Z" fill="#fff" stroke="#fff" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M12 6.4 L13.9 11.6 Q13.2 12.2 12.6 11.6 Q12 12.2 11.4 11.6 Q10.8 12.2 10.1 11.6 Z" fill="url(#g07)"/>
+  </symbol>
+
+  <symbol id="c08" viewBox="0 0 24 24">
+
+    <rect x="10.4" y="2.2" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.7"/>
+
+    <rect x="6.3" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.7"/>
+    <rect x="10.4" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.7"/>
+    <rect x="14.5" y="6.3" width="3.2" height="3.2" rx="0.85" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.7"/>
+
+    <rect x="2.2" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-hi)"/>
+    <rect x="6.3" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-hi)"/>
+    <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+    <rect x="14.5" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-hi)"/>
+    <rect x="18.6" y="10.4" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-hi)"/>
+
+    <rect x="2.2" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+    <rect x="6.3" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+    <rect x="10.4" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+    <rect x="14.5" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+    <rect x="18.6" y="14.5" width="3.2" height="3.2" rx="0.85" style="fill:var(--line)"/>
+
+    <rect x="2.2" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-lo)"/>
+    <rect x="6.3" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-lo)"/>
+    <rect x="10.4" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-lo)"/>
+    <rect x="14.5" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-lo)"/>
+    <rect x="18.6" y="18.6" width="3.2" height="3.2" rx="0.85" style="fill:var(--line-lo)"/>
+  </symbol>
+
+  <symbol id="c09" viewBox="0 0 24 24">
+    <path d="M12 2.8 L18.8 14.2 H5.2 Z" style="fill:var(--line);stroke:var(--line)" stroke-width="0.8" stroke-linejoin="round"/>
+    <path d="M8.9 8.1 L12 2.8 L15.1 8.1 Q14.2 8.9 13.4 8.1 Q12.7 8.9 12 8.2 Q11.3 8.9 10.6 8.1 Q9.8 8.9 8.9 8.1 Z" style="fill:var(--snow);stroke:var(--line)" stroke-width="0.8" stroke-linejoin="round"/>
+    <rect x="4.2" y="16.2" width="15.6" height="1.6" rx="0.8" style="fill:var(--line-hi)"/>
+    <rect x="4.2" y="18.6" width="15.6" height="1.6" rx="0.8" style="fill:var(--line-hi)" opacity="0.65"/>
+    <rect x="4.2" y="21" width="15.6" height="1.6" rx="0.8" style="fill:var(--line-hi)" opacity="0.38"/>
+  </symbol>
+
+  <symbol id="c10" viewBox="0 0 24 24">
+    <linearGradient id="g10" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3aa3ff"/><stop offset="1" stop-color="#1f8fff"/>
+    </linearGradient>
+    <circle cx="12" cy="12" r="10.2" fill="url(#g10)"/>
+    <path d="M12 5.2 L19 17.8 Q19.5 18.8 18.3 18.8 H5.7 Q4.5 18.8 5 17.8 Z" fill="#fff"/>
+    <path d="M12 5.8 L15.2 13.4 Q15.7 14.4 14.7 14.4" fill="none" stroke="url(#g10)" stroke-width="1.25" stroke-linecap="round"/>
+  </symbol>
+
+</defs></svg>
+
+<script>
+const candidates = [
+  ["c01", "四面神峰", "Four-faced peak", "几何切面山体，四面上光、白锯齿雪帽——神山的四壁"],
+  ["c02", "K 峰徽章", "K monogram badge", "圆角方形蓝底 + 白色 K 字母标，名字识别直接"],
+  ["c03", "轨道神峰", "Peak in orbit", "山体前置于倾斜轨道环，环上一个白色节点——资源槽位"],
+  ["c04", "圣湖倒影", "Lake reflection", "山线 + 水平线 + 淡蓝倒影与波纹，安静对称"],
+  ["c05", "等高线", "Contour lines", "三重嵌套山脊线像地形图等高线，山顶白帽"],
+  ["c06", "叠岭", "Three layered peaks", "三座纯色渐变叠山，主峰带雪帽，扁平现代"],
+  ["c07", "峰位图钉", "Summit pin", "渐变定位图钉里嵌白色山峰——神山所在"],
+  ["c08", "槽位方块", "Slot grid peak", "5×5 圆角格子堆成像素山峰，顶部白格为雪"],
+  ["c09", "峰与槽位", "Peak over slots", "实心雪峰下三道圆角槽条（渐变淡出）——山 + 资源行"],
+  ["c10", "夜蓝圆章", "Negative-space disc", "蓝色圆章 + 白色山形负空间 + 一道切面脊线"]
+];
+const sizes = [16, 24, 48, 96];
+const host = document.getElementById("cards");
+for (const [id, name, en, desc] of candidates) {
+  const card = document.createElement("section");
+  card.className = "card";
+  card.innerHTML = `
+    <div class="meta">
+      <span class="id">${id.slice(1)}</span>
+      <span class="name">${name}<span class="en">${en}</span></span>
+      <span class="desc">${desc}</span>
+    </div>
+    <div class="themes">
+      ${["dark", "light"].map(theme => `
+        <div class="panel ${theme}">
+          ${sizes.map(s => `<div class="cell"><svg width="${s}" height="${s}" viewBox="0 0 24 24"><use href="#${id}"/></svg><div class="label">${s}</div></div>`).join("")}
+          <div class="sep"></div>
+          <div class="lockup">
+            <svg width="40" height="40" viewBox="0 0 24 24"><use href="#${id}"/></svg>
+            <span class="word">Kailash</span>
+          </div>
+        </div>`).join("")}
+    </div>`;
+  host.appendChild(card);
+}
+</script>
+</body>
+</html>
