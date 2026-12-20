@@ -27,6 +27,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
@@ -34,6 +35,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -66,7 +69,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
           + "org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration"
     })
 
-@SuppressWarnings("PMD.AbstractClassWithoutAbstractMethod")
+@SuppressWarnings({"PMD.AbstractClassWithoutAbstractMethod", "PMD.CouplingBetweenObjects"})
 public abstract class AbstractKailashRestIT {
 
   static {
@@ -94,6 +97,8 @@ public abstract class AbstractKailashRestIT {
   protected static final String IT_USER = "it-runner";
 
   protected static final String IT_USER_PASSWORD = IT_USER + "-pass123";
+
+  private static final ObjectMapper ASSERT_JSON = new ObjectMapper();
 
   @Autowired
   void configureAuth(TestRestTemplate template, RestTemplateBuilder builder) {
@@ -255,6 +260,25 @@ public abstract class AbstractKailashRestIT {
           "[kailash-test] root login failed: " + login.getStatusCode());
     }
     return bearerRest(login.getBody().token());
+  }
+
+  protected String loginToken(String username, String password) {
+    ResponseEntity<LoginResult> resp =
+        anonRest()
+            .postForEntity(
+                "/api/auth/login", new LoginRequest(username, password), LoginResult.class);
+    assertEquals(HttpStatus.OK, resp.getStatusCode(), "登录应 200: username=" + username);
+    return resp.getBody().token();
+  }
+
+  protected static void assertBearerRevoked(ResponseEntity<String> resp, String label) {
+    assertEquals(HttpStatus.UNAUTHORIZED, resp.getStatusCode(), label + " 应 401");
+    JsonNode body = ASSERT_JSON.readTree(resp.getBody());
+    assertEquals(
+        "kailash.auth.token_expired",
+        body.get("messageKey").asText(),
+        label + " 的 messageKey 应为 token_expired");
+    assertEquals("AUTH-1003", body.get("code").asText(), label + " 的 code 应为 AUTH-1003");
   }
 
   @AfterEach
