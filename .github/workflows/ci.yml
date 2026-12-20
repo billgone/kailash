@@ -137,21 +137,16 @@ jobs:
           cargo test
 
   tunnel-client:
-    name: Tunnel client (icons + gofmt + vet + test + six-target cross-compile)
+    name: Tunnel client (gofmt + vet + test + six-target cross-compile)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read pinned Go version
-        id: pins
-        run: echo "go=$(sed -n 's/^GO_VERSION:[[:space:]]str = "\(.*\)"$/\1/p' envtools.py)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ steps.pins.outputs.go }}
+          go-version-file: tunnel-client/go-src/go.mod
           cache-dependency-path: tunnel-client/go-src/go.sum
 
-      - name: Generate tray and app icons
-        run: python3 tunnel-client/packaging/icons/gen-icons.py
       - name: gofmt check
         working-directory: tunnel-client/go-src
         run: |
@@ -165,7 +160,7 @@ jobs:
       - name: Vet and test
         working-directory: tunnel-client/go-src
         env:
-          GOTOOLCHAIN: go${{ steps.pins.outputs.go }}
+          GOTOOLCHAIN: local
         run: |
           go vet ./...
           go test -race ./...
@@ -173,7 +168,8 @@ jobs:
       - name: Cross-compile six targets
         working-directory: tunnel-client/go-src
         env:
-          GOTOOLCHAIN: go${{ steps.pins.outputs.go }}
+
+          GOTOOLCHAIN: local
         run: |
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
             goos="${target%/*}"

@@ -26,17 +26,17 @@ contents:
   - src: ./kailash-tunnel-client-ui.autostart
     dst: /etc/xdg/autostart/kailash-tunnel-client-ui.desktop
 
-  - src: ../../dist/build/icons/hicolor/16x16/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/16x16/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/16x16/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/24x24/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/24x24/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/24x24/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/32x32/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/32x32/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/32x32/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/48x48/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/48x48/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/48x48/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/64x64/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/64x64/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/64x64/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/128x128/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/128x128/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/128x128/apps/kailash-tunnel-client.png
-  - src: ../../dist/build/icons/hicolor/256x256/apps/kailash-tunnel-client.png
+  - src: ../../packaging/icons/prebuilt/hicolor/256x256/apps/kailash-tunnel-client.png
     dst: /usr/share/icons/hicolor/256x256/apps/kailash-tunnel-client.png

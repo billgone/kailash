@@ -80,7 +80,7 @@ jobs:
 
         run: |
           set -euo pipefail
-          python3 tunnel-client/build-packages.py --version "${RELEASE_TAG#v}" --commit "${GITHUB_SHA}"
+          python3 tunnel-client/build-packages.py --supply self --version "${RELEASE_TAG#v}" --commit "${GITHUB_SHA}"
 
       - name: Verify release file set and recompute checksums
 

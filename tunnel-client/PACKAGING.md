@@ -141,24 +141,38 @@ ldflags 进二进制的 version 输出，换了 commit 不能复用旧产物；�
 只选部分平台时**不写** `SHA256SUMS.txt`——它只覆盖完整构建的 10 个产物，
 写半份清单会让发布方误以为发布物齐全。
 
-## 二、外部工具供给：envtools 固定路径 + chisel 常量钉值
+## 二、外部工具供给：双模式（envtools 默认 / self 自取）+ chisel 常量钉值
 
-原 `tunnel-client/pins.env`（22 键）已于 2026-12-20 退役，钉点收编进 kailash 仓
-`envtools.py`（仓内唯一真源），供给形态分两路：
+原 `tunnel-client/pins.env`（22 键）已于 2026-12-20 退役。`build-packages.py`
+以 `--supply {envtools,self}` 选供给模式（默认 envtools）——两个运行面各有
+一条正路，不互为兜底：
 
-| 工具 | 供给 | 用途 |
-|---|---|---|
-| Go 1.27.3 | `envtools.go_root()`（tools/go/<版本>/go，env.py 下载解包钉验） | 交叉编译 CLI 和托盘 |
-| nfpm 2.49.2 | `envtools.nfpm_bin()` | 打 .deb 和 .msi |
-| zapp 1.7.1 | `envtools.zapp_bin()` | 生成 .dmg |
-| resvg 0.51.0 | `envtools.resvg_bin()`（gen-icons 消费） | SVG 渲染（图标生成） |
-| rsrc 0.10.2 | `envtools.rsrc_bin()` | 生成 Windows 图标资源（.syso） |
-| chisel fork `qiangyt/chisel` 1.12.0-wx.2 | `build-packages.py` 模块常量 `CHISEL_FORK_VERSION` + 六平台 `CHISEL_FORK_<OS>_<ARCH>_SHA256`，构建时下载校验、缓存在 `stage/`（缓存命中也重新校验） | 隧道核心，六个目标各一枚；linux 两枚与 envtools 重叠，测试钉住一致 |
+- **envtools（默认，内网）**：工具取 kailash 仓 `envtools.py` 的固定路径
+  getter（`tools/<工具>/<版本>/`，`env.py` 已下载钉验，缺失时 getter
+  fail-fast 指引跑 `venv/bin/python env.py`）。前提是 kailash 仓 venv
+  （wxinfra 经 gitea2 pypi 分发）——envtools 的 import 只在这条分支内发生。
+- **self（`--supply self`，公开 GitHub runner）**：Go/nfpm/zapp/rsrc 四件按
+  `build-packages.py` 模块自带钉值（版本 + 双架构 sha256，与 envtools.py
+  同名常量双写）下载校验、缓存在 `stage/`（缓存命中也重新校验）——零
+  envtools/wxinfra 依赖，任何 Python ≥3.11 环境可跑。
 
-envtools 五件缺失时 getter 自带 fail-fast（指引跑 `venv/bin/python env.py`）；
-前提是 kailash 仓 venv（wxinfra 经 gitea2 pypi 分发，env.py 创建）——打包脚本
-`import envtools` 走仓 venv 的 Python。配套测试 `tunnel-client/tests/test_build_packages.py`
-钉住 chisel 钉值与 envtools 的逐字一致（双写形态，改任何一处必须同步另一处）。
+| 工具 | 用途 |
+|---|---|
+| Go | 交叉编译 CLI 和托盘 |
+| nfpm 2.49.2 | 打 .deb 和 .msi |
+| zapp 1.7.1 | 生成 .dmg |
+| resvg 0.51.0 | SVG 渲染（图标生成；只被内网 gen-icons 消费，打包本身不再渲染） |
+| rsrc 0.10.2 | 生成 Windows 图标资源（.syso） |
+| chisel fork `qiangyt/chisel` 1.12.0-wx.2 | 隧道核心，六个目标各一枚——两种模式都由 `build-packages.py` 模块常量 `CHISEL_FORK_VERSION` + 六平台 `CHISEL_FORK_<OS>_<ARCH>_SHA256` 下载校验、缓存 `stage/` |
+
+Go 的版本号不设常量：唯一真源 = `tunnel-client/go-src/go.mod` 的 `go`
+指令（公开 CI 的 setup-go `go-version-file`、check.py 的 GOTOOLCHAIN、
+envtools 供给路径、self 模式下载 URL 四处同读这一个文件）。
+
+钉值双写由测试钉住一致：`tests/test_envtools.py`（内网跑）比对
+build-packages 常量与 envtools 同名常量逐字相等（chisel linux 两枚 +
+四件全组，改任何一处必须同步另一处）；`tunnel-client/tests/test_build_packages.py`
+另以 ast 源文本解析形态复核同组钉值（公开 runner 也可跑）。
 
 ## 三、11 个发布产物
 
@@ -223,16 +237,19 @@ Linux 构建机上没有 Windows，MSI 装不装得上归真实机器验收；�
 ## 四、图标生成链
 
 图标的唯一来源是 `brand/kailash-logo-color.svg`（彩色版），三个 SVG 一个
-字节都不改；全部图标产物由构建生成、不入库：
+字节都不改；图标产物全量入库（2026-12-20 起，公开 GitHub runner 构建零
+envtools 直接消费入库文件），生成点唯一 = 源仓（内网）check.py 的
+go-icons-generate 步（渲染后另有防漂移闸钉住「入库图标与源同步提交」）：
 
 ```text
 brand/kailash-logo-color.svg
-  └─ packaging/icons/gen-icons.py（resvg 取 envtools 固定路径渲染）
+  └─ packaging/icons/gen-icons.py（resvg 取 envtools 固定路径渲染，仅内网可跑）
        ├─ 托盘 PNG ×6：绿/黄/红三态 × 16px/32px
-       │    → go-src/internal/tray/assets/（托盘程序 go:embed 编入）
+       │    → go-src/internal/tray/assets/（入库；托盘程序 go:embed 编入）
        │    彩色版等比缩到 74% 放左上，右下角加带白边的状态圆点
        │    （合成模板 packaging/icons/tray-template.svg）
-       └─ 应用图标 → dist/build/icons/
+       └─ 应用图标 → packaging/icons/prebuilt/（入库；目录名避开 dist/build——
+            两词分别被 .gitignore 与导出引擎目录排除规则挡住进不了公开树）
             ├─ hicolor 七尺寸 PNG（16–256，Linux 应用列表）
             ├─ kailash-tunnel-client.ico（MSI 与 Windows 程序）
             └─ kailash-tunnel-client.icns（.app 与 DMG）
@@ -245,9 +262,10 @@ python3 tunnel-client/packaging/icons/gen-icons.py          # 产物已最新时
 python3 tunnel-client/packaging/icons/gen-icons.py --force  # 强制重生成
 ```
 
-`build-packages.py` 编译任何目标之前先跑它——`go:embed` 找不到托盘 PNG
-时整个包编译不过。渲染出的每张 PNG 落盘前校验结构（签名、块 CRC、尺寸、
-RGBA）；`.ico`/`.icns` 由已校验的 PNG 封装，写盘走临时文件原子替换。
+`build-packages.py` 编译任何目标之前先校验入库图标齐全（缺件即红并指引
+回源仓重新生成提交）——`go:embed` 找不到托盘 PNG 时整个包编译不过。渲染出
+的每张 PNG 落盘前校验结构（签名、块 CRC、尺寸、RGBA）；`.ico`/`.icns`
+由已校验的 PNG 封装，写盘走临时文件原子替换。
 
 **Windows 图标嵌入（rsrc）**：编译 Windows 目标之前，rsrc（envtools 固定
 路径）从 `.ico` 生成 `.syso` 资源文件放进 CLI 和托盘两个 Go 包目录，Go

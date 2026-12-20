@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import importlib.util
+from collections.abc import Iterator
 from importlib.machinery import ModuleSpec
 import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 from types import ModuleType
 from typing import Callable, Protocol, cast
@@ -17,13 +19,17 @@ import zlib
 
 import pytest
 
-import envtools
-
 ICONS_DIR: Path = Path(__file__).resolve().parents[1] / "packaging" / "icons"
 GEN_ICONS_PATH: Path = ICONS_DIR / "gen-icons.py"
 LOGO_PATH: Path = Path(__file__).resolve().parents[2] / "brand" / "kailash-logo-color.svg"
 
+REPO_ROOT: Path = Path(__file__).resolve().parents[2]
+
 class GenIcons(Protocol):
+
+    ICON_OUTPUT_DIR: Path
+
+    def output_paths(self) -> tuple[Path, ...]: ...
 
     def extract_logo_paths(self, source: bytes) -> tuple[bytes, ...]: ...
 
@@ -34,8 +40,6 @@ class GenIcons(Protocol):
     def write_ico(self, images: dict[int, bytes], destination: Path) -> None: ...
 
     def write_icns(self, images: dict[int, bytes], destination: Path) -> None: ...
-
-    def output_paths(self) -> tuple[Path, ...]: ...
 
     def outputs_current(self, inputs: tuple[Path, ...], outputs: tuple[Path, ...]) -> bool: ...
 
@@ -51,6 +55,29 @@ def load_module() -> ModuleType:
     spec.loader.exec_module(module)
     return module
 
+@pytest.fixture
+def envtools_stub(tmp_path: Path) -> Iterator[ModuleType]:
+
+    stub_file: Path = tmp_path / "envtools-stub.py"
+    stub_file.write_text("# envtools 桩（__file__ 锚点，不存在 resvg 钉版常量）\n", encoding="utf-8")
+    stub: ModuleType = ModuleType("envtools")
+    stub.__file__ = str(stub_file)
+
+    def unconfigured_resvg_bin() -> Path:
+
+        raise AssertionError("测试没有配置 envtools 桩的 resvg_bin")
+
+    setattr(stub, "resvg_bin", unconfigured_resvg_bin)
+    original: ModuleType | None = sys.modules.get("envtools")
+    sys.modules["envtools"] = stub
+    try:
+        yield stub
+    finally:
+        if original is None:
+            del sys.modules["envtools"]
+        else:
+            sys.modules["envtools"] = original
+
 def png_chunk(kind: bytes, data: bytes) -> bytes:
 
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
@@ -61,15 +88,42 @@ def make_png(width: int, height: int) -> bytes:
     pixels: bytes = (b"\x00" + b"\x00" * width * 4) * height
     return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) + png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b"")
 
+def stage_fake_resvg(tmp_path: Path, stub: ModuleType) -> Path:
+
+    resvg: Path = tmp_path / "tools" / "resvg" / "0.51.0" / "resvg"
+    resvg.parent.mkdir(parents=True)
+    resvg.write_text("#!/bin/sh\necho fake-resvg\n", encoding="utf-8")
+    resvg.chmod(0o755)
+    setattr(stub, "resvg_bin", lambda: resvg)
+    return resvg
+
+def test_icon_output_dir_is_the_committed_location() -> None:
+
+    module: ModuleType = load_module()
+
+    assert cast(GenIcons, module).ICON_OUTPUT_DIR == ICONS_DIR / "prebuilt"
+
+def test_output_paths_are_not_ignored_by_git() -> None:
+
+    paths: tuple[Path, ...] = cast(GenIcons, load_module()).output_paths()
+    assert paths
+
+    for path in paths:
+        result: subprocess.CompletedProcess[bytes] = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "check-ignore", "-q", str(path)],
+            capture_output=True,
+            check=False,
+        )
+        assert result.returncode != 0, (
+            f"{path} 被 gitignore 忽略，图标产物入库被挡（落点不该落进 ignore 区）"
+        )
+
 def test_main_uses_envtools_fixed_resvg_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, envtools_stub: ModuleType
 ) -> None:
 
     module: ModuleType = load_module()
-    resvg: Path = tmp_path / "tools" / "resvg" / "0.51.0" / "resvg"
-    resvg.parent.mkdir(parents=True)
-    resvg.write_bytes(b"fake-resvg")
-    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
+    resvg: Path = stage_fake_resvg(tmp_path, envtools_stub)
 
     tray: Path = tmp_path / "tray"
     icons: Path = tmp_path / "icons"
@@ -95,20 +149,21 @@ def test_main_uses_envtools_fixed_resvg_path(
     assert (icons / "kailash-tunnel-client.icns").is_file()
 
 def test_main_fails_fast_when_resvg_missing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, envtools_stub: ModuleType
 ) -> None:
 
     module: ModuleType = load_module()
-    monkeypatch.setattr(envtools, "REPO_ROOT", tmp_path)
+
+    def missing_resvg_bin() -> Path:
+
+        raise SystemExit(
+            "[envtools] ✗ resvg 缺失——先跑 `venv/bin/python env.py` 供给九工具，或手工放置钉版"
+        )
+
+    setattr(envtools_stub, "resvg_bin", missing_resvg_bin)
     monkeypatch.setattr(module, "TRAY_ASSETS_DIR", tmp_path / "tray")
     monkeypatch.setattr(module, "ICON_OUTPUT_DIR", tmp_path / "icons")
     monkeypatch.setattr(module, "STAGE_DIR", tmp_path / "stage")
-
-    def fail_download(*_args: object, **_kwargs: object) -> None:
-
-        raise AssertionError("resvg 缺失应 fail-fast，不应触发下载")
-
-    monkeypatch.setattr(envtools, "with_proxy", fail_download)
     monkeypatch.setattr(sys, "argv", ["gen-icons.py"])
 
     with pytest.raises(SystemExit, match="env.py"):
@@ -122,11 +177,13 @@ def prepare_outputs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Mo
     icons: Path = tmp_path / "icons"
     monkeypatch.setattr(module, "TRAY_ASSETS_DIR", tray)
     monkeypatch.setattr(module, "ICON_OUTPUT_DIR", icons)
+    state: str
     for state in ("green", "yellow", "red"):
         tray.mkdir(parents=True, exist_ok=True)
         (tray / f"tray-{state}.png").write_bytes(make_png(16, 16))
         (tray / f"tray-{state}@2x.png").write_bytes(make_png(32, 32))
     images: dict[int, bytes] = {}
+    size: int
     for size in (16, 24, 32, 48, 64, 128, 256):
         path: Path = icons / "hicolor" / f"{size}x{size}" / "apps" / "kailash-tunnel-client.png"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +202,7 @@ def test_extract_logo_paths_preserves_source_bytes() -> None:
 
     assert len(paths) == 5
     position: int = 0
+    path: bytes
     for path in paths:
         position = source.index(path, position) + len(path)
 
@@ -173,6 +231,7 @@ def test_tray_svg_preserves_paths_and_only_state_fill_differs() -> None:
         for color in ("#2fb344", "#e0a800", "#e5484d")
     }
 
+    svg: bytes
     for svg in rendered.values():
         assert b'<g transform="translate(3.12,3.12) scale(0.74)">' in svg
         assert b"\n    ".join(paths) in svg
@@ -205,6 +264,7 @@ def test_write_ico_contains_all_png_sizes(tmp_path: Path) -> None:
     reserved, image_type, count = struct.unpack_from("<HHH", data)
     assert (reserved, image_type, count) == (0, 1, 3)
     sizes: list[int] = []
+    index: int
     for index in range(count):
         width, height, _, _, planes, bits, length, offset = struct.unpack_from("<BBBBHHII", data, 6 + index * 16)
         assert planes == 1 and bits == 32
@@ -280,7 +340,9 @@ def test_generate_rebuilds_truncated_icns(tmp_path: Path, monkeypatch: pytest.Mo
     assert icns.read_bytes()[:4] == b"icns"
     assert cast(GenIcons, module).outputs_current((), outputs)
 
-def test_main_skips_offline_when_outputs_are_current(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_main_skips_offline_when_outputs_are_current(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, envtools_stub: ModuleType
+) -> None:
 
     module: ModuleType = load_module()
 
@@ -293,7 +355,7 @@ def test_main_skips_offline_when_outputs_are_current(monkeypatch: pytest.MonkeyP
         raise AssertionError("最新产物不应消费 resvg")
 
     monkeypatch.setattr(module, "outputs_current", current)
-    monkeypatch.setattr(module.envtools, "resvg_bin", unexpected)
+    setattr(envtools_stub, "resvg_bin", unexpected)
     monkeypatch.setattr(sys, "argv", ["gen-icons.py"])
 
     cast(GenIcons, module).main()

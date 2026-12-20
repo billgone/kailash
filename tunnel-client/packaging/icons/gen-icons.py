@@ -25,8 +25,10 @@ import envtools  # noqa: E402
 
 LOGO_PATH: Path = REPO_ROOT / "brand" / "kailash-logo-color.svg"
 TEMPLATE_PATH: Path = ICONS_DIR / "tray-template.svg"
+
 STAGE_DIR: Path = TUNNEL_ROOT / "stage"
-ICON_OUTPUT_DIR: Path = TUNNEL_ROOT / "dist" / "build" / "icons"
+
+ICON_OUTPUT_DIR: Path = ICONS_DIR / "prebuilt"
 TRAY_ASSETS_DIR: Path = TUNNEL_ROOT / "go-src" / "internal" / "tray" / "assets"
 
 APP_SIZES: tuple[int, ...] = (16, 24, 32, 48, 64, 128, 256)
