@@ -85,7 +85,7 @@
 
         <it.reuseForks>true</it.reuseForks>
 
-        <wxcount.version>0.6.1</wxcount.version>
+        <wxcount.version>0.6.2</wxcount.version>
 
         <springdoc.version>3.0.3</springdoc.version>
 
