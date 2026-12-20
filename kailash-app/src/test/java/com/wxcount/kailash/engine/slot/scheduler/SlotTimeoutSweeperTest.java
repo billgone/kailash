@@ -4,13 +4,19 @@
  */
 package com.wxcount.kailash.engine.slot.scheduler;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.NotFoundException;
+import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.facade.SlotFacade;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
+import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.time.Instant;
@@ -18,7 +24,10 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
@@ -222,6 +231,36 @@ class SlotTimeoutSweeperTest {
 
     verify(slotFacade).reconcileStuckSlot(stuckBusy);
     verify(slotFacade).reconcileStuckSlot(stuckNext);
+  }
+
+  @Test
+  @DisplayName(
+      "sweep round fails unexpectedly (scan query throws): error logged with cause, no propagation, AuthContext cleared")
+  void sweep_unexpectedScanFailure_errorLoggedAndAuthContextCleared() {
+    when(slotFacade.listExpiredSlots()).thenThrow(new IllegalStateException("meta db gone"));
+
+    Logger logger = (Logger) LoggerFactory.getLogger(SlotTimeoutSweeper.class);
+    Level originalLevel = logger.getLevel();
+    logger.setLevel(Level.ERROR);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      sweeper.sweep();
+    } finally {
+      logger.detachAppender(appender);
+      logger.setLevel(originalLevel);
+    }
+
+    List<ILoggingEvent> errors =
+        appender.list.stream().filter(e -> e.getLevel() == Level.ERROR).toList();
+    assertThat(errors).hasSize(1);
+    assertThat(errors.get(0).getFormattedMessage())
+        .contains("[slot-timeout] sweep round failed unexpectedly");
+    assertThat(errors.get(0).getThrowableProxy()).isNotNull();
+    assertThat(errors.get(0).getThrowableProxy().getMessage()).contains("meta db gone");
+
+    assertThatCode(AuthContext::get).isInstanceOf(UnauthorizedException.class);
   }
 
   private static SlotEntity stuckSlot(String slotId) {
