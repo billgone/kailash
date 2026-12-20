@@ -16,10 +16,17 @@
         </div>
 
         <svg class="brand-ridge" viewBox="0 0 480 120" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand-ridge-glow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" style="stop-color: var(--kailash-glow-top)"/>
+              <stop offset="0.5" style="stop-color: var(--kailash-glow-mid)"/>
+              <stop offset="1" style="stop-color: var(--kailash-glow-base)"/>
+            </linearGradient>
+          </defs>
           <path d="M-10 118 Q60 70 110 96 Q160 118 210 78 Q240 52 268 80 Q300 112 340 88 Q400 50 430 92 Q460 120 500 100"
-                fill="none" style="stroke: var(--kailash-line)" stroke-width="1.6" opacity="0.35" stroke-linejoin="round"/>
+                fill="none" style="stroke: url(#brand-ridge-glow)" stroke-width="1.6" opacity="0.35" stroke-linejoin="round"/>
           <path d="M-10 118 Q80 90 140 104 Q200 118 260 96 Q320 74 380 104 Q430 122 500 108"
-                fill="none" style="stroke: var(--kailash-line)" stroke-width="1.1" opacity="0.2" stroke-linejoin="round"/>
+                fill="none" style="stroke: url(#brand-ridge-glow)" stroke-width="1.1" opacity="0.2" stroke-linejoin="round"/>
         </svg>
       </div>
       <div class="form-pane">
@@ -299,17 +306,20 @@
 
     <svg width="0" height="0" style="position: absolute">
       <defs>
+        <linearGradient id="kailash-mark-glow" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style="stop-color: var(--kailash-glow-top)"/>
+          <stop offset="0.5" style="stop-color: var(--kailash-glow-mid)"/>
+          <stop offset="1" style="stop-color: var(--kailash-glow-base)"/>
+        </linearGradient>
         <g id="kailash-mark">
-          <path d="M4.0 20 H20.2 Q21.4 20 20.7 18.9 Q16.9 11.2 10.3 4.1 Q9.5 2.9 8.9 4.2 Q4.9 11.0 3.3 19.0 Q2.6 20 4.0 20 Z"
-                fill="none" style="stroke: var(--kailash-line)" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="M10.3 4.4 Q16.4 10.9 13.6 19.6"
-                fill="none" style="stroke: var(--kailash-line)" stroke-width="1.1" stroke-linecap="round" opacity="0.85" />
-          <path d="M6.5 10.5 Q7.3 7.4 8.9 4.2 Q9.5 2.9 10.3 4.1 Q12.3 6.9 14.8 10.4 Q13.9 11.3 13.0 10.6 Q12.1 9.9 11.2 10.7 Q10.3 11.5 9.4 10.8 Q8.5 10.1 7.6 10.9 Q7.0 11.3 6.5 10.5 Z"
-                style="fill: var(--kailash-snow); stroke: var(--kailash-line)" stroke-width="1.1" stroke-linejoin="round" />
-          <path d="M3.4 14.6 Q3.1 13.7 4.2 13.5 Q4.3 12.4 5.5 12.55 Q6.3 11.8 7.0 12.55 Q8.0 12.55 8.0 13.5 Q9.0 13.7 8.6 14.6 Z"
-                style="fill: var(--kailash-cloud); stroke: var(--kailash-line)" stroke-width="0.7" stroke-linejoin="round" />
-          <path d="M14.9 12.3 Q14.7 11.5 15.6 11.35 Q15.8 10.6 16.7 10.7 Q17.3 10.1 18.0 10.7 Q18.8 10.8 18.7 11.6 Q19.4 11.8 19.0 12.4 Z"
-                style="fill: var(--kailash-cloud); stroke: var(--kailash-line)" stroke-width="0.7" stroke-linejoin="round" />
+          <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20"
+                fill="none" style="stroke: url(#kailash-mark-glow)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20"
+                fill="none" style="stroke: url(#kailash-mark-glow)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20"
+                fill="none" style="stroke: url(#kailash-mark-glow)" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" />
+          <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8 Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z"
+                style="fill: var(--kailash-snow); stroke: var(--kailash-snow-stroke)" stroke-width="0.95" stroke-linejoin="round" />
         </g>
       </defs>
     </svg>

@@ -14,10 +14,17 @@
       </div>
 
       <svg class="brand-ridge" viewBox="0 0 480 120" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+        <defs>
+          <linearGradient id="brand-ridge-glow" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" style="stop-color: var(--kailash-glow-top)"/>
+            <stop offset="0.5" style="stop-color: var(--kailash-glow-mid)"/>
+            <stop offset="1" style="stop-color: var(--kailash-glow-base)"/>
+          </linearGradient>
+        </defs>
         <path d="M-10 118 Q60 70 110 96 Q160 118 210 78 Q240 52 268 80 Q300 112 340 88 Q400 50 430 92 Q460 120 500 100"
-              fill="none" style="stroke: var(--kailash-line)" stroke-width="1.6" opacity="0.35" stroke-linejoin="round"/>
+              fill="none" style="stroke: url(#brand-ridge-glow)" stroke-width="1.6" opacity="0.35" stroke-linejoin="round"/>
         <path d="M-10 118 Q80 90 140 104 Q200 118 260 96 Q320 74 380 104 Q430 122 500 108"
-              fill="none" style="stroke: var(--kailash-line)" stroke-width="1.1" opacity="0.2" stroke-linejoin="round"/>
+              fill="none" style="stroke: url(#brand-ridge-glow)" stroke-width="1.1" opacity="0.2" stroke-linejoin="round"/>
       </svg>
     </div>
     <div class="form-pane">

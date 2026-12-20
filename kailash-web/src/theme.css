@@ -45,10 +45,12 @@ body {
   --border-radius-small: 2px;
   --border-radius-medium: 4px;
 
-  --kailash-line: #1f8fff;
   --kailash-accent: #1f8fff;
+  --kailash-glow-top: #d9952e;
+  --kailash-glow-mid: #cf6f20;
+  --kailash-glow-base: #1f6fd6;
   --kailash-snow: #ffffff;
-  --kailash-cloud: #d7e4f3;
+  --kailash-snow-stroke: #cf7a20;
   --kailash-topbar: #dcdcdd;
 }
 
@@ -92,10 +94,12 @@ body[arco-theme="dark"] {
   --color-warning-light-1: rgb(56, 50, 36);
   --color-danger-light-1: rgb(60, 43, 45);
 
-  --kailash-line: #3aa3ff;
   --kailash-accent: #3aa3ff;
+  --kailash-glow-top: #ffe2a4;
+  --kailash-glow-mid: #f0a23c;
+  --kailash-glow-base: #2f8ae8;
   --kailash-snow: #ffffff;
-  --kailash-cloud: #e3eefb;
+  --kailash-snow-stroke: #f0a23c;
   --kailash-topbar: #3b414d;
 }
 
