@@ -322,8 +322,30 @@ public class UserManagementService {
       throw new BadRequestException(
           KailashErrorCode.INVALID_ARGUMENT, "at least one of username/nickName is required");
     }
-    if (newUsername != null
-        && !newUsername.equals(user.getUsername())
+    ensureNoProfileConflict(user, newUsername, newNickName);
+    String previousUsername = user.getUsername();
+    if (newUsername != null) {
+      user.setUsername(newUsername);
+    }
+    if (newNickName != null) {
+      user.setNickName(newNickName);
+    }
+    user.setUpdatedAt(Instant.now());
+    UserEntity saved = userRepository.save(user);
+
+    if (usernameChanged(newUsername, previousUsername)) {
+      bearerIdentityCache.invalidateUserAfterCommit(userId, InvalidationReason.PROFILE_UPDATED);
+    }
+    log.info(
+        "[auth] profile updated by self: userId={}, username={}, nickName={}",
+        userId,
+        saved.getUsername(),
+        saved.getNickName());
+    return saved;
+  }
+
+  private void ensureNoProfileConflict(UserEntity user, String newUsername, String newNickName) {
+    if (usernameChanged(newUsername, user.getUsername())
         && userRepository.existsByUsername(newUsername)) {
       throw new ConflictException(
           AuthErrorCode.USERNAME_TAKEN, "username already taken: " + newUsername);
@@ -334,22 +356,10 @@ public class UserManagementService {
       throw new ConflictException(
           AuthErrorCode.NICKNAME_TAKEN, "nickName already taken: " + newNickName);
     }
-    if (newUsername != null) {
-      user.setUsername(newUsername);
-    }
-    if (newNickName != null) {
-      user.setNickName(newNickName);
-    }
-    user.setUpdatedAt(Instant.now());
-    UserEntity saved = userRepository.save(user);
+  }
 
-    bearerIdentityCache.invalidateUserAfterCommit(userId, InvalidationReason.PROFILE_UPDATED);
-    log.info(
-        "[auth] profile updated by self: userId={}, username={}, nickName={}",
-        userId,
-        saved.getUsername(),
-        saved.getNickName());
-    return saved;
+  private static boolean usernameChanged(String newUsername, String currentUsername) {
+    return newUsername != null && !newUsername.equals(currentUsername);
   }
 
   public void seedRoot(String rootPassword) {

@@ -18,7 +18,7 @@ public interface TokenRepository extends JpaRepository<TokenEntity, String> {
   @Query(
       """
       select new com.wxcount.kailash.engine.auth.repository.BearerIdentityRow(
-                 t.tokenHash, t.expiresAt, u.id, u.username, u.role, u.tenantId)
+                 t.expiresAt, u.id, u.username, u.role, u.tenantId)
       from TokenEntity t join UserEntity u on u.id = t.userId
       where t.tokenHash = :tokenHash and t.revokedAt is null
       """)

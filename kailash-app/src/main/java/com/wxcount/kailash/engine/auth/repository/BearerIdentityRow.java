@@ -8,9 +8,4 @@ import com.wxcount.kailash.sdk.auth.UserRole;
 import java.time.Instant;
 
 public record BearerIdentityRow(
-    String tokenHash,
-    Instant expiresAt,
-    String userId,
-    String username,
-    UserRole role,
-    String tenantId) {}
+    Instant expiresAt, String userId, String username, UserRole role, String tenantId) {}

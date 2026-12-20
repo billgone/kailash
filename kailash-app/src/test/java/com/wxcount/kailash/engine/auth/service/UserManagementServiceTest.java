@@ -209,6 +209,20 @@ class UserManagementServiceTest {
   }
 
   @Test
+  void updateOwnProfile_nickNameOnly_doesNotRegisterInvalidation() {
+    when(userRepository.findById("u1")).thenReturn(Optional.of(entity("u1", "zhangsan")));
+    when(userRepository.existsByNickName("新昵称")).thenReturn(false);
+    when(userRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    service.updateOwnProfile("u1", null, "新昵称");
+
+    verify(userRepository).save(any());
+
+    verify(bearerIdentityCache, never()).invalidateUserAfterCommit( anyString(), any());
+
+  }
+
+  @Test
   void updateOwnProfile_usernameConflict_doesNotRegisterInvalidation() {
     when(userRepository.findById("u1")).thenReturn(Optional.of(entity("u1", "zhangsan")));
     when(userRepository.existsByUsername("taken")).thenReturn(true);
