@@ -39,6 +39,7 @@ STATE_COLORS: dict[str, str] = {
 }
 ICNS_CHUNK_TYPES: dict[int, bytes] = {16: b"icp4", 32: b"icp5", 128: b"ic07", 256: b"ic08"}
 PATH_RE: re.Pattern[bytes] = re.compile(rb"<path\b[^>]*?/>", re.DOTALL)
+DEFS_RE: re.Pattern[bytes] = re.compile(rb"<defs\b.*?</defs>", re.DOTALL)
 COMMENT_RE: re.Pattern[bytes] = re.compile(rb"<!--.*?-->", re.DOTALL)
 PNG_SIGNATURE: bytes = b"\x89PNG\r\n\x1a\n"
 
@@ -49,11 +50,22 @@ def extract_logo_paths(source: bytes) -> tuple[bytes, ...]:
         raise ValueError("彩色 logo 中没有找到 <path .../> 元素")
     return paths
 
-def render_tray_svg(template: bytes, paths: tuple[bytes, ...], state_color: str) -> bytes:
+def extract_logo_defs(source: bytes) -> bytes:
 
-    if template.count(b"{{LOGO_PATHS}}") != 1 or template.count(b"{{STATE_COLOR}}") != 1:
-        raise ValueError("托盘模板必须各包含一个 {{LOGO_PATHS}} 和 {{STATE_COLOR}} 占位符")
+    matches: list[bytes] = DEFS_RE.findall(COMMENT_RE.sub(b"", source))
+    if len(matches) != 1:
+        raise ValueError(f"彩色 logo 中必须恰好有一个 <defs>…</defs> 元素（实际 {len(matches)} 个）")
+    return matches[0]
+
+def render_tray_svg(
+    template: bytes, defs: bytes, paths: tuple[bytes, ...], state_color: str
+) -> bytes:
+
+    for placeholder in (b"{{LOGO_DEFS}}", b"{{LOGO_PATHS}}", b"{{STATE_COLOR}}"):
+        if template.count(placeholder) != 1:
+            raise ValueError(f"托盘模板必须各包含一个 {placeholder.decode()} 占位符")
     rendered: bytes = template.replace(b"{{STATE_COLOR}}", state_color.encode("ascii"))
+    rendered = rendered.replace(b"{{LOGO_DEFS}}", defs)
     return rendered.replace(b"{{LOGO_PATHS}}", b"\n    ".join(paths))
 
 def atomic_write(destination: Path, data: bytes) -> None:
@@ -298,13 +310,15 @@ def generate(resvg: Path, force: bool) -> None:
         print("图标产物已是最新，跳过生成")
         return
 
-    paths: tuple[bytes, ...] = extract_logo_paths(LOGO_PATH.read_bytes())
+    source: bytes = LOGO_PATH.read_bytes()
+    defs: bytes = extract_logo_defs(source)
+    paths: tuple[bytes, ...] = extract_logo_paths(source)
     template: bytes = TEMPLATE_PATH.read_bytes()
     svg_dir: Path = STAGE_DIR / "icons"
     svg_dir.mkdir(parents=True, exist_ok=True)
     for state, color in STATE_COLORS.items():
         svg: Path = svg_dir / f"tray-{state}.svg"
-        atomic_write(svg, render_tray_svg(template, paths, color))
+        atomic_write(svg, render_tray_svg(template, defs, paths, color))
         render_png(resvg, svg, TRAY_ASSETS_DIR / f"tray-{state}.png", 16)
         render_png(resvg, svg, TRAY_ASSETS_DIR / f"tray-{state}@2x.png", 32)
 

@@ -236,8 +236,8 @@ Linux 构建机上没有 Windows，MSI 装不装得上归真实机器验收；�
 
 ## 四、图标生成链
 
-图标的唯一来源是 `brand/kailash-logo-color.svg`（彩色版），三个 SVG 一个
-字节都不改；图标产物全量入库（2026-12-20 起，公开 GitHub runner 构建零
+图标的唯一来源是 `brand/kailash-logo-color.svg`（彩色版；彩色版的 `kailash-logo-color.svg` 与 `favicon.svg` 两个 SVG 一个
+字节都不改），图标产物全量入库（2026-12-20 起，公开 GitHub runner 构建零
 envtools 直接消费入库文件），生成点唯一 = 源仓（内网）check.py 的
 go-icons-generate 步（渲染后另有防漂移闸钉住「入库图标与源同步提交」）：
 
@@ -246,8 +246,8 @@ brand/kailash-logo-color.svg
   └─ packaging/icons/gen-icons.py（resvg 取 envtools 固定路径渲染，仅内网可跑）
        ├─ 托盘 PNG ×6：绿/黄/红三态 × 16px/32px
        │    → go-src/internal/tray/assets/（入库；托盘程序 go:embed 编入）
-       │    彩色版等比缩到 74% 放左上，右下角加带白边的状态圆点
-       │    （合成模板 packaging/icons/tray-template.svg）
+       │    彩色版等比缩到 74% 放左上（`<defs>` 渐变 + 四条路径原样提取），
+       │    右下角加带白边的状态圆点（合成模板 packaging/icons/tray-template.svg）
        └─ 应用图标 → packaging/icons/prebuilt/（入库；目录名避开 dist/build——
             两词分别被 .gitignore 与导出引擎目录排除规则挡住进不了公开树）
             ├─ hicolor 七尺寸 PNG（16–256，Linux 应用列表）

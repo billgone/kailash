@@ -8,8 +8,8 @@
   body { font-family: -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
   .sheet { display: flex; }
   .panel { flex: 1; padding: 48px; position: relative; overflow: hidden; }
-  .dark { --kailash-line: #3aa3ff;  --snow: #ffffff; --cloud: #e3eefb; background: #282c33; color: #dce0e5; }
-  .light { --kailash-line: #1f8fff; --snow: #ffffff; --cloud: #d7e4f3; background: #fafafa; color: #242529; }
+  .dark { background: #282c33; color: #dce0e5; }
+  .light { background: #fafafa; color: #242529; }
   .panel h2 { font-size: 14px; font-weight: 500; margin-bottom: 32px; opacity: .6; }
   .row { display: flex; align-items: flex-end; gap: 40px; margin-bottom: 48px; }
   .cell { text-align: center; }
@@ -25,40 +25,61 @@
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute"><defs><g id="kailash-mark"><path d="M4.0 20 H20.2 Q21.4 20 20.7 18.9 Q16.9 11.2 10.3 4.1 Q9.5 2.9 8.9 4.2 Q4.9 11.0 3.3 19.0 Q2.6 20 4.0 20 Z" fill="none" style="stroke: var(--kailash-line)" stroke-width="1.5" stroke-linejoin="round"/><path d="M10.3 4.4 Q16.4 10.9 13.6 19.6" fill="none" style="stroke: var(--kailash-line)" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/><path d="M6.5 10.5 Q7.3 7.4 8.9 4.2 Q9.5 2.9 10.3 4.1 Q12.3 6.9 14.8 10.4 Q13.9 11.3 13.0 10.6 Q12.1 9.9 11.2 10.7 Q10.3 11.5 9.4 10.8 Q8.5 10.1 7.6 10.9 Q7.0 11.3 6.5 10.5 Z" style="fill: var(--snow); stroke: var(--kailash-line)" stroke-width="1.1" stroke-linejoin="round"/><path d="M3.4 14.6 Q3.1 13.7 4.2 13.5 Q4.3 12.4 5.5 12.55 Q6.3 11.8 7.0 12.55 Q8.0 12.55 8.0 13.5 Q9.0 13.7 8.6 14.6 Z" style="fill: var(--cloud); stroke: var(--kailash-line)" stroke-width="0.7" stroke-linejoin="round"/><path d="M14.9 12.3 Q14.7 11.5 15.6 11.35 Q15.8 10.6 16.7 10.7 Q17.3 10.1 18.0 10.7 Q18.8 10.8 18.7 11.6 Q19.4 11.8 19.0 12.4 Z" style="fill: var(--cloud); stroke: var(--kailash-line)" stroke-width="0.7" stroke-linejoin="round"/></g></defs></svg>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <linearGradient id="kailash-alpenglow-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe2a4"/><stop offset="0.5" stop-color="#f0a23c"/><stop offset="1" stop-color="#2f8ae8"/>
+    </linearGradient>
+    <linearGradient id="kailash-alpenglow-light" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9952e"/><stop offset="0.5" stop-color="#cf6f20"/><stop offset="1" stop-color="#1f6fd6"/>
+    </linearGradient>
+    <g id="kailash-mark-dark" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20" fill="none" stroke="url(#kailash-alpenglow-dark)" stroke-width="1.6"/>
+      <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20" fill="none" stroke="url(#kailash-alpenglow-dark)" stroke-width="1.4"/>
+      <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20" fill="none" stroke="url(#kailash-alpenglow-dark)" stroke-width="1.3"/>
+      <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8 Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z" fill="#ffffff" stroke="#f0a23c" stroke-width="0.95"/>
+    </g>
+    <g id="kailash-mark-light" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M2.8 20 L11.4 3.8 Q12 2.6 12.6 3.8 L21.2 20" fill="none" stroke="url(#kailash-alpenglow-light)" stroke-width="1.6"/>
+      <path d="M6.4 20 L11.7 9.8 Q12 9.1 12.3 9.8 L17.6 20" fill="none" stroke="url(#kailash-alpenglow-light)" stroke-width="1.4"/>
+      <path d="M9.9 20 L11.9 16 Q12 15.7 12.1 16 L14.1 20" fill="none" stroke="url(#kailash-alpenglow-light)" stroke-width="1.3"/>
+      <path d="M9.9 7.8 Q10.6 5.8 11.4 3.8 Q12 2.6 12.6 3.8 Q13.4 5.8 14.1 7.8 Q13.2 8.4 12.4 7.7 Q12 8.4 11.6 7.7 Q10.8 8.5 9.9 7.8 Z" fill="#ffffff" stroke="#cf7a20" stroke-width="0.95"/>
+    </g>
+  </defs>
+</svg>
 
 <div class="sheet">
   <div class="panel dark">
     <h2>Dark (One Dark base #282c33)</h2>
     <div class="navbar">
-      <svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg>
       <span class="name">Kailash</span>
     </div>
     <div class="row">
-      <div class="cell"><svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">24px</div></div>
-      <div class="cell"><svg width="48" height="48" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">48px</div></div>
-      <div class="cell"><svg width="96" height="96" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">96px</div></div>
-      <div class="cell"><svg width="192" height="192" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">192px</div></div>
+      <div class="cell"><svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg><div class="label">24px</div></div>
+      <div class="cell"><svg width="48" height="48" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg><div class="label">48px</div></div>
+      <div class="cell"><svg width="96" height="96" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg><div class="label">96px</div></div>
+      <div class="cell"><svg width="192" height="192" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg><div class="label">192px</div></div>
     </div>
     <div class="lockup">
-      <svg width="56" height="56" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg>
+      <svg width="56" height="56" viewBox="0 0 24 24"><use href="#kailash-mark-dark"/></svg>
       <span class="name">Kailash</span>
     </div>
   </div>
   <div class="panel light">
     <h2>Light (One Light base #fafafa)</h2>
     <div class="navbar">
-      <svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg>
       <span class="name">Kailash</span>
     </div>
     <div class="row">
-      <div class="cell"><svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">24px</div></div>
-      <div class="cell"><svg width="48" height="48" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">48px</div></div>
-      <div class="cell"><svg width="96" height="96" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">96px</div></div>
-      <div class="cell"><svg width="192" height="192" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg><div class="label">192px</div></div>
+      <div class="cell"><svg width="24" height="24" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg><div class="label">24px</div></div>
+      <div class="cell"><svg width="48" height="48" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg><div class="label">48px</div></div>
+      <div class="cell"><svg width="96" height="96" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg><div class="label">96px</div></div>
+      <div class="cell"><svg width="192" height="192" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg><div class="label">192px</div></div>
     </div>
     <div class="lockup">
-      <svg width="56" height="56" viewBox="0 0 24 24"><use href="#kailash-mark"/></svg>
+      <svg width="56" height="56" viewBox="0 0 24 24"><use href="#kailash-mark-light"/></svg>
       <span class="name">Kailash</span>
     </div>
   </div>

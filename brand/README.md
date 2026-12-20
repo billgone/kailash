@@ -1,25 +1,27 @@
-# Kailash Brand Assets (logo v8)
+# Kailash Brand Assets (logo v9)
 
-The Mount Kailash mountain logo (v8, final): asymmetric mountain body + unfilled light-blue strokes + enlarged pure-white snow cap + cool-white clouds.
+The Mount Kailash contour-line logo (v9, alpenglow palette — candidate #15): three nested contour lines with one vertical alpenglow gradient (summit gold → alpenglow orange → shadow blue) + a warm-outlined pure-white snow cap.
 This directory is the **single source** of the logo — every scenario (website / banner / demos / external docs) takes it from here; keep no copies elsewhere.
 
 ## Files and their roles
 
 | File | Purpose | Color mechanism |
 |---|---|---|
-| `kailash-logo.svg` | **UI variant** — for inlining in the kailash-web frontend only (login-page brand area, top-bar wordmark) | Three CSS variables: `--kailash-line` (mountain body / ridge / outlines), `--kailash-snow` (snow-cap fill, always `#ffffff`), `--kailash-cloud` (cloud fill). The file embeds a `<style>` with self-contained light defaults plus a `body[arco-theme="dark"]` override |
-| `kailash-logo-color.svg` | **Standalone full-color variant** — every external context outside a UI theme: website / banner / README / slide decks / dark backgrounds | No CSS variables; dark-context solid colors hardcoded: line `#3aa3ff` + snow cap `#ffffff` + clouds `#e3eefb` |
+| `kailash-logo.svg` | **UI variant** — for inlining in the kailash-web frontend only (login-page brand area, top-bar wordmark) | Five CSS variables: `--kailash-glow-top` / `--kailash-glow-mid` / `--kailash-glow-base` (the vertical contour gradient), `--kailash-snow` (snow-cap fill, always `#ffffff`), and `--kailash-snow-stroke` (snow-cap outline). The file embeds a `<style>` with self-contained light defaults plus a `body[arco-theme="dark"]` override |
+| `kailash-logo-color.svg` | **Standalone full-color variant** — every external context outside a UI theme: website / banner / README / slide decks / dark backgrounds | No CSS variables; dark-context solid colors hardcoded: contour gradient `#ffe2a4` → `#f0a23c` → `#2f8ae8`, snow cap `#ffffff` + outline `#f0a23c` |
 | `favicon.svg` | Browser tab icon | Derived from the full-color variant (same color values) — tabs have no UI theme context, so solid colors are always used |
-| tunnel-client icons (generated, not stored) | The tunnel client's app icons and tray icons are **generated** from the full-color variant at build time (`tunnel-client/packaging/icons/gen-icons.py`); the rendered PNG / `.ico` / `.icns` artifacts are kept out of the repository | Full-color variant rendered as-is (app icons); tray composite scales it down uniformly on a new canvas and adds a status dot whose three colors are new values used only there |
+| tunnel-client icons (generated, committed) | The tunnel client's app icons and tray icons are **generated** from the full-color variant by (`tunnel-client/packaging/icons/gen-icons.py`); the rendered PNG / `.ico` / `.icns` artifacts are committed into the repository (regenerate and commit them whenever the logo or template changes) | Full-color variant rendered as-is (app icons); tray composite scales it down uniformly on a new canvas and adds a status dot whose three colors are new values used only there |
 | `README.md` | This document | — |
 
-## Color values (v8, final — do not change)
+## Color values (v9, final — do not change)
 
-| Variable | Dark | Light |
-|---|---|---|
-| `--kailash-line` (mountain body / ridge / outlines) | `#3aa3ff` | `#1f8fff` |
-| `--kailash-snow` (snow-cap fill) | `#ffffff` (constant) | `#ffffff` (constant) |
-| `--kailash-cloud` (cloud fill) | `#e3eefb` | `#d7e4f3` |
+| Variable | Dark | Light | Standalone full-color |
+|---|---|---|---|
+| `--kailash-glow-top` (contour gradient summit stop) | `#ffe2a4` | `#d9952e` | `#ffe2a4` |
+| `--kailash-glow-mid` (contour gradient midpoint stop) | `#f0a23c` | `#cf6f20` | `#f0a23c` |
+| `--kailash-glow-base` (contour gradient base stop) | `#2f8ae8` | `#1f6fd6` | `#2f8ae8` |
+| `--kailash-snow` (snow-cap fill) | `#ffffff` (constant) | `#ffffff` (constant) | `#ffffff` |
+| `--kailash-snow-stroke` (snow-cap outline) | `#f0a23c` | `#cf7a20` | `#f0a23c` |
 
 ## Usage constraints
 
@@ -34,4 +36,5 @@ This directory is the **single source** of the logo — every scenario (website 
    ```
 
    When the UI variant is referenced via `<img src>`, the SVG is a standalone document: it always shows the light defaults and does not switch in dark mode — use the full-color variant whenever an image form is needed.
-4. Changing the logo means changing the four path bodies (design spec §3 "logo brand asset conventions"); all three files must be updated in lockstep — never only one of them.
+4. Changing the logo means changing the four mark paths plus the `<defs>` gradient (design spec §3 "logo brand asset conventions"); all three files must be updated in lockstep — never only one of them.
+   The tunnel-client icon generator extracts the `<defs>` block and the four `<path>` elements verbatim from `kailash-logo-color.svg` (the `<defs>` block carries the gradient that the contour paths reference) — keep the gradient inside a single `<defs>` element and keep each path self-closing.

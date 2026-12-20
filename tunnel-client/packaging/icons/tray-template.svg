@@ -1,4 +1,5 @@
 <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+  {{LOGO_DEFS}}
   <g transform="translate(3.12,3.12) scale(0.74)">
 {{LOGO_PATHS}}
   </g>

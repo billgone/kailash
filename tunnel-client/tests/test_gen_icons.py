@@ -33,8 +33,10 @@ class GenIcons(Protocol):
 
     def extract_logo_paths(self, source: bytes) -> tuple[bytes, ...]: ...
 
+    def extract_logo_defs(self, source: bytes) -> bytes: ...
+
     def render_tray_svg(
-        self, template: bytes, paths: tuple[bytes, ...], state_color: str
+        self, template: bytes, defs: bytes, paths: tuple[bytes, ...], state_color: str
     ) -> bytes: ...
 
     def write_ico(self, images: dict[int, bytes], destination: Path) -> None: ...
@@ -200,11 +202,31 @@ def test_extract_logo_paths_preserves_source_bytes() -> None:
 
     paths: tuple[bytes, ...] = gen.extract_logo_paths(source)
 
-    assert len(paths) == 5
+    assert len(paths) == 4
     position: int = 0
     path: bytes
     for path in paths:
         position = source.index(path, position) + len(path)
+
+def test_extract_logo_defs_preserves_source_bytes() -> None:
+
+    gen: GenIcons = cast(GenIcons, load_module())
+    source: bytes = LOGO_PATH.read_bytes()
+
+    defs: bytes = gen.extract_logo_defs(source)
+
+    assert b"<linearGradient" in defs
+    assert source.count(defs) == 1
+
+def test_extract_logo_defs_ignores_xml_comments_and_rejects_missing() -> None:
+
+    gen: GenIcons = cast(GenIcons, load_module())
+
+    assert gen.extract_logo_defs(b'<svg><!-- <defs/> --><defs><x/></defs></svg>') == b"<defs><x/></defs>"
+    with pytest.raises(ValueError, match="defs"):
+        gen.extract_logo_defs(b'<svg xmlns="http://www.w3.org/2000/svg"></svg>')
+    with pytest.raises(ValueError, match="defs"):
+        gen.extract_logo_defs(b"<svg><defs/><defs/></svg>")
 
 def test_extract_logo_paths_ignores_xml_comments() -> None:
 
@@ -224,15 +246,18 @@ def test_tray_svg_preserves_paths_and_only_state_fill_differs() -> None:
 
     gen: GenIcons = cast(GenIcons, load_module())
     template: bytes = (ICONS_DIR / "tray-template.svg").read_bytes()
-    paths: tuple[bytes, ...] = gen.extract_logo_paths(LOGO_PATH.read_bytes())
+    source: bytes = LOGO_PATH.read_bytes()
+    defs: bytes = gen.extract_logo_defs(source)
+    paths: tuple[bytes, ...] = gen.extract_logo_paths(source)
 
     rendered: dict[str, bytes] = {
-        color: gen.render_tray_svg(template, paths, color)
+        color: gen.render_tray_svg(template, defs, paths, color)
         for color in ("#2fb344", "#e0a800", "#e5484d")
     }
 
     svg: bytes
     for svg in rendered.values():
+        assert defs in svg
         assert b'<g transform="translate(3.12,3.12) scale(0.74)">' in svg
         assert b"\n    ".join(paths) in svg
         assert b'cx="19.2" cy="19.2" r="5.6"' in svg
@@ -244,12 +269,13 @@ def test_tray_svg_preserves_paths_and_only_state_fill_differs() -> None:
 def test_tray_svg_does_not_replace_placeholders_inside_paths() -> None:
 
     gen: GenIcons = cast(GenIcons, load_module())
-    template: bytes = b'<svg><circle fill="{{STATE_COLOR}}"/>{{LOGO_PATHS}}</svg>'
+    template: bytes = b'<svg>{{LOGO_DEFS}}<circle fill="{{STATE_COLOR}}"/>{{LOGO_PATHS}}</svg>'
+    defs: bytes = b"<defs><linearGradient id=\"g\"/></defs>"
     path: bytes = b'<path d="M{{STATE_COLOR}} {{LOGO_PATHS}}"/>'
 
-    rendered: bytes = gen.render_tray_svg(template, (path,), "#2fb344")
+    rendered: bytes = gen.render_tray_svg(template, defs, (path,), "#2fb344")
 
-    assert rendered == b'<svg><circle fill="#2fb344"/><path d="M{{STATE_COLOR}} {{LOGO_PATHS}}"/></svg>'
+    assert rendered == b'<svg><defs><linearGradient id="g\"/></defs><circle fill="#2fb344"/><path d="M{{STATE_COLOR}} {{LOGO_PATHS}}"/></svg>'
 
 def test_write_ico_contains_all_png_sizes(tmp_path: Path) -> None:
 
