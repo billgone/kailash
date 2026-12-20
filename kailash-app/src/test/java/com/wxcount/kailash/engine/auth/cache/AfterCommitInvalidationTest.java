@@ -18,13 +18,16 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class AfterCommitInvalidationTest {
 
@@ -47,9 +50,14 @@ class AfterCommitInvalidationTest {
     TransactionSynchronizationManager.clear();
   }
 
+  private void beginTransactionWithSynchronization() {
+    TransactionSynchronizationManager.setActualTransactionActive(true);
+    TransactionSynchronizationManager.initSynchronization();
+  }
+
   @Test
   void registeredTokenInvalidation_runsOnlyAfterCommit() {
-    TransactionSynchronizationManager.initSynchronization();
+    beginTransactionWithSynchronization();
 
     afterCommit.registerTokenInvalidation(KEY, InvalidationReason.LOGOUT);
 
@@ -63,7 +71,7 @@ class AfterCommitInvalidationTest {
 
   @Test
   void rolledBackTransaction_doesNotInvalidate() {
-    TransactionSynchronizationManager.initSynchronization();
+    beginTransactionWithSynchronization();
 
     afterCommit.registerTokenInvalidation(KEY, InvalidationReason.LOGOUT);
 
@@ -87,8 +95,26 @@ class AfterCommitInvalidationTest {
   }
 
   @Test
-  void registeredUserInvalidation_predicateMatchesOnlyThatUser() {
+  void synchronizationActiveWithoutActualTransaction_throwsInternalError() {
+
     TransactionSynchronizationManager.initSynchronization();
+    try {
+      assertThrows(
+          InternalErrorException.class,
+          () -> afterCommit.registerTokenInvalidation(KEY, InvalidationReason.LOGOUT));
+      assertThrows(
+          InternalErrorException.class,
+          () -> afterCommit.registerUserInvalidation(USER_ID, InvalidationReason.PASSWORD_CHANGED));
+
+      verifyNoInteractions(target);
+    } finally {
+      TransactionSynchronizationManager.clearSynchronization();
+    }
+  }
+
+  @Test
+  void registeredUserInvalidation_predicateMatchesOnlyThatUser() {
+    beginTransactionWithSynchronization();
 
     afterCommit.registerUserInvalidation(USER_ID, InvalidationReason.PASSWORD_CHANGED);
 
@@ -102,6 +128,75 @@ class AfterCommitInvalidationTest {
 
     assertThat(predicate.getValue().test(KEY, identityOf(USER_ID))).isTrue();
     assertThat(predicate.getValue().test(KEY, identityOf("user-2"))).isFalse();
+  }
+
+  @Test
+  void invalidateThrowsAfterCommit_rethrowsAndFallsBackToInvalidateAll() {
+    RuntimeException failure = new IllegalStateException("invalidation failed");
+    @SuppressWarnings("unchecked")
+    TypedCache<BearerIdentityKey, BearerIdentity> failingTarget = mock(TypedCache.class);
+    doThrow(failure).when(failingTarget).invalidate(KEY, InvalidationReason.LOGOUT);
+    AfterCommitInvalidation failing = new AfterCommitInvalidation(failingTarget);
+
+    beginTransactionWithSynchronization();
+    failing.registerTokenInvalidation(KEY, InvalidationReason.LOGOUT);
+
+    RuntimeException thrown =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                TransactionSynchronizationUtils.invokeAfterCommit(
+                    TransactionSynchronizationManager.getSynchronizations()));
+
+    assertSame(failure, thrown);
+    verify(failingTarget).invalidateAll();
+  }
+
+  @Test
+  void invalidateIfThrowsAfterCommit_rethrowsAndFallsBackToInvalidateAll() {
+    RuntimeException failure = new IllegalStateException("invalidation failed");
+    @SuppressWarnings("unchecked")
+    TypedCache<BearerIdentityKey, BearerIdentity> failingTarget = mock(TypedCache.class);
+    when(failingTarget.invalidateIf(any(), eq(InvalidationReason.PASSWORD_CHANGED)))
+        .thenThrow(failure);
+    AfterCommitInvalidation failing = new AfterCommitInvalidation(failingTarget);
+
+    beginTransactionWithSynchronization();
+    failing.registerUserInvalidation(USER_ID, InvalidationReason.PASSWORD_CHANGED);
+
+    RuntimeException thrown =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                TransactionSynchronizationUtils.invokeAfterCommit(
+                    TransactionSynchronizationManager.getSynchronizations()));
+
+    assertSame(failure, thrown);
+    verify(failingTarget).invalidateAll();
+  }
+
+  @Test
+  void invalidateAllAlsoThrows_stillRethrowsOriginal() {
+    RuntimeException failure = new IllegalStateException("invalidation failed");
+    RuntimeException sweepFailure = new IllegalStateException("sweep failed");
+    @SuppressWarnings("unchecked")
+    TypedCache<BearerIdentityKey, BearerIdentity> failingTarget = mock(TypedCache.class);
+    doThrow(failure).when(failingTarget).invalidate(KEY, InvalidationReason.LOGOUT);
+    doThrow(sweepFailure).when(failingTarget).invalidateAll();
+    AfterCommitInvalidation failing = new AfterCommitInvalidation(failingTarget);
+
+    beginTransactionWithSynchronization();
+    failing.registerTokenInvalidation(KEY, InvalidationReason.LOGOUT);
+
+    RuntimeException thrown =
+        assertThrows(
+            RuntimeException.class,
+            () ->
+                TransactionSynchronizationUtils.invokeAfterCommit(
+                    TransactionSynchronizationManager.getSynchronizations()));
+
+    assertSame(failure, thrown);
+    verify(failingTarget).invalidateAll();
   }
 
   private static BearerIdentity identityOf(String userId) {

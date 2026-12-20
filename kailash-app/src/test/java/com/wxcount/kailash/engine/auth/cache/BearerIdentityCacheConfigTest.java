@@ -54,7 +54,53 @@ class BearerIdentityCacheConfigTest {
   }
 
   @Test
-  @DisplayName("property missing -> same assembly as enabled=true (matchIfMissing=true)")
+  @DisplayName(
+      "enabled=yes (relaxed true) -> TypedCache bean present, BearerIdentityCache is CachingBearerIdentityCache")
+  void enabledYes_relaxedTrueValue_assemblesCachingImplementation() {
+    runner
+        .withPropertyValues("kailash.auth.bearer-cache.enabled=yes")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context).hasSingleBean(TypedCache.class);
+              assertThat(context.getBean(BearerIdentityCache.class))
+                  .isInstanceOf(CachingBearerIdentityCache.class);
+            });
+  }
+
+  @Test
+  @DisplayName(
+      "enabled=no (relaxed false) -> no TypedCache bean, BearerIdentityCache is PassThroughBearerIdentityCache")
+  void enabledNo_relaxedFalseValue_fallsBackToPassThrough() {
+    runner
+        .withPropertyValues("kailash.auth.bearer-cache.enabled=no")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context.getBeansOfType(TypedCache.class)).isEmpty();
+              assertThat(context.getBean(BearerIdentityCache.class))
+                  .isInstanceOf(PassThroughBearerIdentityCache.class);
+            });
+  }
+
+  @Test
+  @DisplayName(
+      "enabled=banana (not a boolean) -> condition rejects -> PassThroughBearerIdentityCache")
+  void enabledNonBoolean_fallsBackToPassThrough() {
+
+    runner
+        .withPropertyValues("kailash.auth.bearer-cache.enabled=banana")
+        .run(
+            context -> {
+              assertThat(context).hasNotFailed();
+              assertThat(context.getBeansOfType(TypedCache.class)).isEmpty();
+              assertThat(context.getBean(BearerIdentityCache.class))
+                  .isInstanceOf(PassThroughBearerIdentityCache.class);
+            });
+  }
+
+  @Test
+  @DisplayName("property missing -> same assembly as enabled=true (condition defaults to on)")
   void propertyMissing_behavesAsEnabled() {
     runner.run(
         context -> {

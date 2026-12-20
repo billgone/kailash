@@ -21,7 +21,7 @@ public final class AfterCommitInvalidation {
   }
 
   public void registerTokenInvalidation(BearerIdentityKey key, InvalidationReason reason) {
-    requireActiveSynchronization();
+    requireActiveTransaction();
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
@@ -29,13 +29,24 @@ public final class AfterCommitInvalidation {
             if (log.isDebugEnabled()) {
               log.debug("[bearer-cache] invalidate token after commit: reason={}", reason);
             }
-            cache.invalidate(key, reason);
+            try {
+              cache.invalidate(key, reason);
+            } catch (RuntimeException | Error e) {
+              log.error(
+                  "[bearer-cache] 事务已提交但缓存条目清除失败（reason={}，key={}）：token 吊销在数据库已生效、"
+                      + "缓存条目仍在，需重启引擎或手动清缓存；已尝试清空整个缓存",
+                  reason,
+                  key,
+                  e);
+              invalidateAllQuietly();
+              throw e;
+            }
           }
         });
   }
 
   public void registerUserInvalidation(String userId, InvalidationReason reason) {
-    requireActiveSynchronization();
+    requireActiveTransaction();
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
@@ -43,13 +54,32 @@ public final class AfterCommitInvalidation {
             if (log.isDebugEnabled()) {
               log.debug("[bearer-cache] invalidate user after commit: reason={}", reason);
             }
-            cache.invalidateIf((key, value) -> value.userId().equals(userId), reason);
+            try {
+              cache.invalidateIf((key, value) -> value.userId().equals(userId), reason);
+            } catch (RuntimeException | Error e) {
+              log.error(
+                  "[bearer-cache] 事务已提交但缓存条目清除失败（reason={}，userId={}）：该用户全部 token 的吊销在数据库已生效、"
+                      + "缓存条目仍在，需重启引擎或手动清缓存；已尝试清空整个缓存",
+                  reason,
+                  userId,
+                  e);
+              invalidateAllQuietly();
+              throw e;
+            }
           }
         });
   }
 
-  private static void requireActiveSynchronization() {
-    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+  private void invalidateAllQuietly() {
+    try {
+      cache.invalidateAll();
+    } catch (RuntimeException | Error e) {
+      log.error("[bearer-cache] 清空整个缓存也失败：缓存条目未被清除，需重启引擎", e);
+    }
+  }
+
+  private static void requireActiveTransaction() {
+    if (!TransactionSynchronizationManager.isActualTransactionActive()) {
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE, "Bearer 身份缓存失效必须在事务内登记（提交后才执行）；当前没有活动事务，调用约定被破坏");
     }

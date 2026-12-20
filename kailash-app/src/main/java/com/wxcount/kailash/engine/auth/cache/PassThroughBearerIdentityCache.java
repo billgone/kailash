@@ -11,7 +11,7 @@ public final class PassThroughBearerIdentityCache implements BearerIdentityCache
   @Override
   public BearerIdentityLookupResult get(
       BearerIdentityKey key, Function<BearerIdentityKey, BearerIdentity> loader) {
-    return BearerIdentityLookupResult.of(loader.apply(key), false);
+    return new BearerIdentityLookupResult(loader.apply(key), false);
   }
 
   @Override

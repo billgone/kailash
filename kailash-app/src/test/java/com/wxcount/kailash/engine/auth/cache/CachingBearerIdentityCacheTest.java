@@ -100,6 +100,23 @@ class CachingBearerIdentityCacheTest {
   }
 
   @Test
+  void get_entryRemovedBetweenReads_loaderInvoked_countsAsMissEvenWhenIdentityReturned() {
+
+    cache.get(KEY, loaderReturning(futureIdentity()));
+
+    typedCache.invalidate(KEY, InvalidationReason.LOGOUT);
+
+    Function<BearerIdentityKey, BearerIdentity> loader =
+        invalidatingLoaderReturning(futureIdentity());
+
+    BearerIdentityLookupResult result = cache.get(KEY, loader);
+
+    verify(loader, times(1)).apply(KEY);
+    assertThat(result.identity()).isNotNull();
+    assertThat(result.hit()).isFalse();
+  }
+
+  @Test
   void newTypedCache_registersMetricsUnderBearerCachePrefix() {
     assertThat(registry.getMeters()).isNotEmpty();
     assertThat(registry.getMeters())
@@ -133,6 +150,19 @@ class CachingBearerIdentityCacheTest {
       BearerIdentity identity) {
     Function<BearerIdentityKey, BearerIdentity> loader = mock(Function.class);
     when(loader.apply(KEY)).thenReturn(identity);
+    return loader;
+  }
+
+  @SuppressWarnings("unchecked")
+  private Function<BearerIdentityKey, BearerIdentity> invalidatingLoaderReturning(
+      BearerIdentity identity) {
+    Function<BearerIdentityKey, BearerIdentity> loader = mock(Function.class);
+    when(loader.apply(KEY))
+        .thenAnswer(
+            invocation -> {
+              typedCache.invalidate(KEY, InvalidationReason.LOGOUT);
+              return identity;
+            });
     return loader;
   }
 

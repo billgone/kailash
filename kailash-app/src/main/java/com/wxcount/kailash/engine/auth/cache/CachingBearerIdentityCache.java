@@ -38,9 +38,15 @@ public final class CachingBearerIdentityCache implements BearerIdentityCache {
   @Override
   public BearerIdentityLookupResult get(
       BearerIdentityKey key, Function<BearerIdentityKey, BearerIdentity> loader) {
-    boolean hit = cache.containsKey(key);
-    BearerIdentity identity = cache.get(key, loader);
-    return BearerIdentityLookupResult.of(identity, hit && identity != null);
+    boolean[] loaded = {false};
+    BearerIdentity identity =
+        cache.get(
+            key,
+            k -> {
+              loaded[0] = true;
+              return loader.apply(k);
+            });
+    return new BearerIdentityLookupResult(identity, !loaded[0] && identity != null);
   }
 
   @Override

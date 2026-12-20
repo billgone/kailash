@@ -485,7 +485,7 @@ class AuthPropertiesValidationTest {
   @Test
   @DisplayName(
       "bearer-cache: defaults to enabled=true, maximumSize=10000 (cache is on by default;"
-          + " KAILASH_AUTH_BEARER_CACHE_ENABLED=false is the explicit escape hatch)")
+          + " KAILASH_AUTH_BEARER_CACHE_ENABLED=false is the explicit opt-out)")
   void bearerCache_defaults_enabledTrue_maximumSize10000() {
     runnerWith("kailash.auth.root-password=ut-root-pwd-012")
         .run(

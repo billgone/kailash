@@ -4,9 +4,4 @@
  */
 package com.wxcount.kailash.engine.auth.cache;
 
-public record BearerIdentityLookupResult(BearerIdentity identity, boolean hit) {
-
-  public static BearerIdentityLookupResult of(BearerIdentity identity, boolean hit) {
-    return new BearerIdentityLookupResult(identity, hit);
-  }
-}
+public record BearerIdentityLookupResult(BearerIdentity identity, boolean hit) {}
