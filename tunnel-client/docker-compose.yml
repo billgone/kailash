@@ -7,7 +7,7 @@ name: kailash-tunnel-client
 
 services:
   tunnel-client:
-    image: ghcr.io/billgone/kailash-chisel:0.11.1
+    image: ghcr.io/billgone/kailash-chisel:0.11.2
     container_name: kailash-tunnel-client
     network_mode: host
     restart: unless-stopped
