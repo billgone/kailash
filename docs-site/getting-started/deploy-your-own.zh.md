@@ -84,6 +84,9 @@ mount，均纳入备份。
 python3 user.py create alice '<password>'
 ```
 
+下面的 curl 命令需要 `curl` 和 `jq`。把 `<password>` 换成刚设置的密码，再以
+`alice` 登录换取 Bearer token。token 有效 12 小时；到期后重新登录并使用新 token。
+
 先确认你用的是哪套栈，再把下面的端口和 category 填进请求。
 `check.py --smoke-slot` 也使用这些组合，分别来自 `stack.json` 的
 `default_smoke_category` 和 `.env.example` 的 `KAILASH_API_PORT`：
@@ -95,7 +98,11 @@ python3 user.py create alice '<password>'
 | `deploy/embedded/` | `http://<your-host>:14080` | `postgresql` |
 
 ```bash
-curl -sS -u alice:<password> -X POST http://<your-host>:<API_PORT>/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:<API_PORT>/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:<API_PORT>/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"<category-from-table>","callerApp":"quickstart","callerRun":"first-try","timeoutSeconds":300}}'
 ```

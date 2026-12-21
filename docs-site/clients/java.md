@@ -47,19 +47,18 @@ Maven Central, see [Maven Repository](maven-repository.md).
 Acquire a `redis` slot, print its connection URL, release in `finally` (the form that also deprovisions the underlying resource):
 
 ```java
-import com.wxcount.common.rest.ApiClient;
-import com.wxcount.kailash.client.KailashApiClient;
+import com.wxcount.kailash.client.Credentials;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.client.api.SlotControllerApi;
 import com.wxcount.kailash.plugin.redis.RedisSlotSpec;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.WhenFull;
 
-ApiClient apiClient = KailashApiClient.builder()
-    .baseUrl("http://<your-host>:48080")
-    .basicAuth("<user>", "<password>")
+KailashClient client = KailashClient.builder(
+    "http://<your-host>:48080", Credentials.password("<user>", "<password>"))
     .build();
-SlotControllerApi slots = new SlotControllerApi(apiClient);
+SlotControllerApi slots = new SlotControllerApi(client);
 
 RedisSlotSpec spec = new RedisSlotSpec(null);
 spec.setCallerApp("my-app");
@@ -87,12 +86,12 @@ unchanged spec returns the existing slot instead of creating a second one.
 One key per logical acquisition; semantics and recipes:
 [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
 
-Create the client with `KailashApiClient.builder()`. It registers the
-`Slot.connection` subtypes from plugin sdks so you don't have to configure
-serialization yourself. The generic `ApiClient.builder()` doesn't know those
-types and throws `InvalidTypeIdException` for responses carrying `connection`.
-If no plugin sdk is on the classpath, the dedicated builder's serializer reads
-`connection` as `null` instead of throwing.
+Create the client with `KailashClient.builder(baseUrl, credentials)`. The
+builder returns `KailashClient.Builder`, and `build()` returns a
+`KailashClient`. `KailashClient` contains the shared `ApiClient`; it is not an
+`ApiClient` subclass. Generated API classes accept `KailashClient` directly, so
+`new SlotControllerApi(client)` needs no adapter. `build()` always installs the
+Kailash serializer, which is why `Slot.connection` can be deserialized.
 
 ## Generated apis and the test fixtures
 
@@ -113,7 +112,8 @@ of these JUnit 5 fixtures:
 ```java
 @RegisterExtension
 static KailashSlotExtension kailash =
-    KailashSlotExtension.forSpec("http://<your-host>:48080", spec, "<user>", "<password>");
+    KailashSlotExtension.forSpec(
+        "http://<your-host>:48080", spec, Credentials.password("<user>", "<password>"));
 ```
 
 `beforeAll` acquires and snapshots, `beforeEach` restores, `afterAll`
@@ -122,14 +122,19 @@ is `forSpecWithoutSnapshot`.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `KailashClient.builder(baseUrl, credentials).build()`:
 
-- `KailashApiClient.builder().basicAuth(username, password)` sends HTTP Basic on
-  every request.
-- `new AuthControllerApi(apiClient).login(new LoginRequest(username, password))`
-  returns a Bearer token (12h TTL on the server) — apply it with
-  `KailashApiClient.builder().bearerToken(token)`; `logout()` revokes it.
+- `Credentials.password(username, password)` logs in once during `build()`;
+  every later request carries the returned `Bearer` token. The server token
+  lifetime is 12 hours.
+- `Credentials.token(token)` skips login and sends the supplied token.
+- `Credentials.none()` skips login and sends no authentication header.
+
+Configure options such as `.timeout(...)` between `builder(...)` and
+`build()`. After `client.logout()` revokes the token, the client sends no
+authentication header; call `client.login(username, password)` to authenticate
+again. A `401` response does not trigger an automatic login.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -142,7 +147,8 @@ The full model — ROOT/USER/AGENT roles and slot ownership — is in
 read `getErrorCode().messageKey()` for branching or i18n — the same
 `status` / `message` / `messageKey` triple the other clients normalize to.
 
-The transport defaults to a 10-second timeout
-(`wxcount-common`'s `ApiClient.DEFAULT_TIMEOUT`). Override it with
-`KailashApiClient.builder().timeout(...)`; the client does not retry
-automatically.
+The client built by `build()` defaults to a 10-second timeout
+(`wxcount-common`'s `ApiClient.DEFAULT_TIMEOUT`). Override it before `build()`
+with `.timeout(Timeout.ofSeconds(30))`; the same builder also supports
+`.defaultHeader(name, value)` and `.errorMapper(mapper)`. The client does not
+retry automatically.

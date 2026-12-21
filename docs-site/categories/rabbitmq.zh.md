@@ -90,8 +90,14 @@ acquire 响应里有：
 
 这个例子同时申请 vhost 和准备消息拓扑，成功后可直接开始发送消息：
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"rabbitmq","vhostName":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -129,7 +135,7 @@ JSON
 用完释放——vhost（连同其中的拓扑和消息）被删除；组的最后一个 slot 释放时连组用户一起删：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

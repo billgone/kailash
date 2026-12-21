@@ -44,9 +44,12 @@ the local full stack's `48080` port; standard uses `12080`, embedded `14080`.
 The generated APIs use callbacks. For `await`, wrap calls in Promises as shown:
 
 ```js
-import { KailashClient } from "kailash-client-js/wrapper";
+import { Credentials, KailashClient } from "kailash-client-js/wrapper";
 
-const client = new KailashClient("http://localhost:48080", ["<user>", "<password>"]);
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
 
 const slot = await new Promise((resolve, reject) => {
   client.slots.acquire(
@@ -87,15 +90,20 @@ wrapped in Promises by the facade.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `await KailashClient.builder(baseUrl, credentials).build()`:
 
-- `new KailashClient(baseUrl, [username, password])` sends HTTP Basic on
-  every request.
-- `await client.login(username, password)` exchanges the credentials for a
-  Bearer token (12h TTL on the server) and uses it for subsequent requests;
-  `await client.logout()` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials.password(username, password)` logs in once during `build()`;
+  every later request carries the returned `Bearer` token. The server token
+  lifetime is 12 hours.
+- `Credentials.token(token)` skips login and sends the supplied token.
+- `Credentials.none()` skips login and sends no authentication header.
+
+Configure options such as `timeout(ms)` or `apiClient(client)` between
+`builder(...)` and `build()`. After `await client.logout()` revokes the token,
+the client sends no authentication header; call
+`await client.login(username, password)` to authenticate again. A `401`
+response does not trigger an automatic login.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -115,6 +123,7 @@ try {
 }
 ```
 
-Requests use superagent's 60-second timeout by default. Change
-`apiClient.timeout` on the `ApiClient` you pass to `KailashClient` if needed.
-Your code decides whether to retry; the client doesn't retry automatically.
+Requests use superagent's 60-second timeout by default. Change it with
+`.timeout(ms)` between `builder(...)` and `build()`; use `.apiClient(client)`
+there when you need to supply a custom generated `ApiClient`. Your code
+decides whether to retry; the client doesn't retry automatically.

@@ -24,19 +24,18 @@ full retry rules.
 === "Java"
 
     ```java
-    import com.wxcount.common.rest.ApiClient;
-    import com.wxcount.kailash.client.KailashApiClient;
+    import com.wxcount.kailash.client.Credentials;
+    import com.wxcount.kailash.client.KailashClient;
     import com.wxcount.kailash.client.api.SlotControllerApi;
     import com.wxcount.kailash.plugin.redis.RedisSlotSpec;
     import com.wxcount.kailash.sdk.dto.AcquireRequest;
     import com.wxcount.kailash.sdk.dto.Slot;
     import com.wxcount.kailash.sdk.dto.WhenFull;
 
-    ApiClient apiClient = KailashApiClient.builder()
-        .baseUrl("http://<your-host>:48080")
-        .basicAuth("<user>", "<password>")
+    KailashClient client = KailashClient.builder(
+        "http://<your-host>:48080", Credentials.password("<user>", "<password>"))
         .build();
-    SlotControllerApi slots = new SlotControllerApi(apiClient);
+    SlotControllerApi slots = new SlotControllerApi(client);
 
     RedisSlotSpec spec = new RedisSlotSpec(null);
     spec.setCallerApp("my-app");
@@ -55,9 +54,12 @@ full retry rules.
 === "Python"
 
     ```python
-    from kailash_client import AcquireRequest, KailashClient, RedisSlotSpec, Slot, SlotSpec
+    from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, Slot, SlotSpec
 
-    client = KailashClient("http://<your-host>:48080", auth=("<user>", "<password>"))
+    client = KailashClient.builder(
+        "http://<your-host>:48080",
+        Credentials.password("<user>", "<password>"),
+    ).build()
 
     slot: Slot = client.slots.acquire(
         AcquireRequest(
@@ -76,9 +78,12 @@ full retry rules.
 === "TypeScript"
 
     ```ts
-    import { KailashClient } from "kailash-client-ts";
+    import { Credentials, KailashClient } from "kailash-client-ts";
 
-    const client = new KailashClient("http://<your-host>:48080", ["<user>", "<password>"]);
+    const client = await KailashClient.builder(
+      "http://<your-host>:48080",
+      Credentials.password("<user>", "<password>"),
+    ).build();
 
     const slot = await client.slots.acquire({
       acquireRequest: {
@@ -96,9 +101,12 @@ full retry rules.
 === "JavaScript"
 
     ```js
-    import { KailashClient } from "kailash-client-js/wrapper";
+    import { Credentials, KailashClient } from "kailash-client-js/wrapper";
 
-    const client = new KailashClient("http://<your-host>:48080", ["<user>", "<password>"]);
+    const client = await KailashClient.builder(
+      "http://<your-host>:48080",
+      Credentials.password("<user>", "<password>"),
+    ).build();
 
     const slot = await new Promise((resolve, reject) => {
       client.slots.acquire(
@@ -133,7 +141,14 @@ full retry rules.
 
     func main() {
         ctx := context.Background()
-        client := kailashclient.NewKailashClient("http://<your-host>:48080", "<user>", "<password>")
+        b := kailashclient.NewKailashClientBuilder(
+            "http://<your-host>:48080",
+            kailashclient.Password("<user>", "<password>"),
+        )
+        client, err := b.Build(ctx)
+        if err != nil {
+            log.Fatal(err)
+        }
 
         request := kailashclient.AcquireRequest{
             Spec: kailashclient.RedisSlotSpecAsSlotSpec(
@@ -160,13 +175,19 @@ full retry rules.
     ```rust
     use kailash_client::apis::slot_controller_api;
     use kailash_client::models::{AcquireRequest, RedisSlotSpec, SlotSpec};
+    use kailash_client::Credentials;
 
     #[tokio::main]
     async fn main() -> Result<(), Box<dyn std::error::Error>> {
-        let client = kailash_client::KailashClient::new(
+        let client = kailash_client::KailashClient::builder(
             "http://<your-host>:48080",
-            Some(("<user>", "<password>")),
-        );
+            Credentials::Password {
+                username: "<user>".to_string(),
+                password: "<password>".to_string(),
+            },
+        )
+        .build()
+        .await?;
 
         let mut request = AcquireRequest::new(SlotSpec::Redis(Box::new(RedisSlotSpec::new(
             "my-app".to_string(),
@@ -191,7 +212,7 @@ full retry rules.
 | Python | `kailash-client` (pip) | `KailashClient` | [Python](python.md) |
 | TypeScript | `kailash-client-ts` (npm) | `KailashClient` | [TypeScript](typescript.md) |
 | JavaScript | `kailash-client-js` (npm) | `KailashClient` | [JavaScript](javascript.md) |
-| Go | `github.com/qiangyt/kailash/clients/kailash-client-go` (go get) | `NewKailashClient` / `KailashFacade` | [Go](go.md) |
+| Go | `github.com/qiangyt/kailash/clients/kailash-client-go` (go get) | `NewKailashClientBuilder` / `KailashClient` | [Go](go.md) |
 | Rust | `kailash-client` (cargo) | `KailashClient` | [Rust](rust.md) |
 
 The client version tracks the kailash release version — use the release that
@@ -207,16 +228,20 @@ READMEs for where the current release is published.
   generated pieces and manages the `Authorization` header. (Java excepted: its
   api classes are generated, but the DTOs are reused from `kailash-sdk`
   instead of generated — see the Java page.)
-- **The same auth model**: local mode supports username/password HTTP Basic
-  or `login()` for a Bearer token (default server lifetime 12h), revoked by
-  `logout()`. See [Auth & Ownership](../concepts/auth-ownership.md).
+- **The same auth model**: `Credentials.password(...)` (or the language's
+  equivalent) logs in once during `build()`; later requests carry a `Bearer`
+  token with a default server lifetime of 12h. `logout()` revokes it and clears
+  the local authentication header; call `login()` to authenticate again. A
+  `401` does not trigger automatic login. HTTP Basic is disabled by default.
+  See [Auth & Ownership](../concepts/auth-ownership.md).
 - **The same error shape**: server errors normalize to a
   `status` / `message` / `messageKey` triple, so you can branch on
   `messageKey` for error handling or localized messages.
 - **No automatic retries; timeout defaults differ**: Java defaults to 10 seconds
-  (`ApiClient.DEFAULT_TIMEOUT`), overridable with
-  `KailashApiClient.builder().timeout(...)`. The other client pages document
-  their own timeout configuration. None of the clients retries automatically.
+  (`ApiClient.DEFAULT_TIMEOUT`), configurable with
+  `KailashClient.builder(...).timeout(...)` before `build()`. The other client
+  pages document their own builder timeout configuration. None of the clients
+  retries automatically.
 - **The same polymorphic spec**: the acquire `spec` is keyed by `category` —
   the per-category field shapes are documented under
   [Categories](../categories/redis.md).

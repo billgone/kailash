@@ -30,13 +30,19 @@ adapting it to your tests as well.
 ```rust
 use kailash_client::apis::slot_controller_api;
 use kailash_client::models::{AcquireRequest, RedisSlotSpec, SlotSpec};
+use kailash_client::Credentials;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = kailash_client::KailashClient::new(
+    let client = kailash_client::KailashClient::builder(
         "http://<your-host>:48080",
-        Some(("<user>", "<password>")),
-    );
+        Credentials::Password {
+            username: "<user>".to_string(),
+            password: "<password>".to_string(),
+        },
+    )
+    .build()
+    .await?;
 
     let mut request = AcquireRequest::new(SlotSpec::Redis(Box::new(RedisSlotSpec::new(
         "my-app".to_string(),
@@ -75,15 +81,20 @@ the `Authorization` header on the underlying reqwest client.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `KailashClient::builder(base_url, credentials).build().await?`:
 
-- `KailashClient::new(base_url, Some((username, password)))` sends HTTP Basic
-  on every request.
-- `client.login(username, password).await?` exchanges the credentials for a
-  Bearer token (12h TTL on the server) and uses it for subsequent requests;
-  `client.logout().await?` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials::Password { username, password }` logs in once during `build()`;
+  every later request carries the returned `Bearer` token. The server token
+  lifetime is 12 hours.
+- `Credentials::Token(token)` skips login and sends the supplied token.
+- `Credentials::None` skips login and sends no authentication header.
+
+Configure options such as `.timeout(Duration::from_secs(30))` between
+`builder(...)` and `build()`. After `client.logout().await?` revokes the token,
+the client sends no authentication header; call
+`client.login(username, password).await?` to authenticate again. A `401`
+response does not trigger an automatic login.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -109,5 +120,7 @@ match slot_controller_api::acquire(&client.configuration, request).await {
 }
 ```
 
-For timeouts, build a reqwest client with your settings and assign it to
-`configuration.client`. The Kailash client adds no timeout or automatic retry.
+Set a request timeout with `.timeout(Duration::from_secs(30))` between
+`builder(...)` and `build()`. It applies to the login request and every later
+request. The Kailash client adds no timeout by default and does not retry
+automatically.

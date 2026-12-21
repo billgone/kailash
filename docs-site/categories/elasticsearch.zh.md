@@ -80,8 +80,14 @@ acquire 响应里有：
 
 先试一个有明确字段映射的索引，再写入一篇文档。两步都成功后返回 `PROVISIONED`：
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"elasticsearch","indexSuffix":"docs","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,

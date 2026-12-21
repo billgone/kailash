@@ -49,16 +49,6 @@ APIKeyAuthSetting = TypedDict(
     },
 )
 
-BasicAuthSetting = TypedDict(
-    "BasicAuthSetting",
-    {
-        "type": Literal["basic"],
-        "in": Literal["header"],
-        "key": Literal["Authorization"],
-        "value": Optional[str],
-    },
-)
-
 BearerFormatAuthSetting = TypedDict(
     "BearerFormatAuthSetting",
     {
@@ -116,8 +106,6 @@ class Configuration:
         host: Optional[str]=None,
         api_key: Optional[Dict[str, str]]=None,
         api_key_prefix: Optional[Dict[str, str]]=None,
-        username: Optional[str]=None,
-        password: Optional[str]=None,
         access_token: Optional[str]=None,
         server_index: Optional[int]=None,
         server_variables: Optional[ServerVariablesT]=None,
@@ -174,12 +162,6 @@ class Configuration:
         """
         self.refresh_api_key_hook = None
         """function hook to refresh API key if expired
-        """
-        self.username = username
-        """Username for HTTP basic authentication
-        """
-        self.password = password
-        """Password for HTTP basic authentication
         """
         self.access_token = access_token
         """Access token
@@ -362,19 +344,6 @@ class Configuration:
                 return key
 
         return None
-
-    def get_basic_auth_token(self) -> Optional[str]:
-
-        username = ""
-        if self.username is not None:
-            username = self.username
-        password = ""
-        if self.password is not None:
-            password = self.password
-
-        return urllib3.util.make_headers(
-            basic_auth=username + ':' + password
-        ).get('authorization')
 
     def auth_settings(self)-> AuthSettings:
 

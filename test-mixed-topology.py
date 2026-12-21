@@ -15,12 +15,14 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent
 os.environ.setdefault("WXINFRA_ROOT", str(REPO_ROOT))
 
-from wxinfra.base.venvcheck import require_workspace_venv  # noqa: E402
+from wxinfra.base.venvcheck import require_workspace_venv
 
 require_workspace_venv(REPO_ROOT, "kailash/test-mixed-topology.py")
 
-from wxinfra.base import process  # noqa: E402
-from wxinfra.base.logging import setup as log_setup  # noqa: E402
+from wxinfra.base import process
+from wxinfra.base.logging import setup as log_setup
+
+from meta_encryption_env import inject_test_meta_encryption_key
 
 LOGS_DIR = REPO_ROOT / "logs"
 log = logging.getLogger("wxinfra")
@@ -29,6 +31,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="test-mixed-topology.py")
     parser.add_argument("--keep-stack", action="store_true", help="keep the standalone stack and the 600-mode runtime config after the run for troubleshooting")
     options, pytest_args = parser.parse_known_args(sys.argv[1:])
+    inject_test_meta_encryption_key()
     log_file = log_setup("test-mixed-topology", LOGS_DIR)
     log.info("[test-mixed-topology] logs written to: %s", log_file)
     os.environ["MIXED_KEEP_STACK"] = "1" if options.keep_stack else "0"

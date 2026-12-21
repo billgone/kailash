@@ -49,6 +49,7 @@ class ObservabilityAuthFilterTest {
     objectMapper = new ObjectMapper();
     filter = new ObservabilityAuthFilter(authProvider, objectMapper);
     when(authProvider.wwwAuthenticateChallenge()).thenReturn("Bearer realm=\"kailash\"");
+    when(authProvider.authMode()).thenReturn("external");
   }
 
   @AfterEach
@@ -69,6 +70,7 @@ class ObservabilityAuthFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(401);
     assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("external");
     assertThat(response.getContentType()).startsWith("application/json");
     JsonNode body = objectMapper.readTree(response.getContentAsString());
     assertThat(body.get("code").asText()).isEqualTo("AUTH-1001");
@@ -133,6 +135,7 @@ class ObservabilityAuthFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(403);
     assertThat(response.getHeader("WWW-Authenticate")).isNull();
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isNull();
     JsonNode body = objectMapper.readTree(response.getContentAsString());
     assertThat(body.get("code").asText()).isEqualTo("AUTH-1004");
     assertThat(body.get("message").asText()).isEqualTo("Forbidden");
@@ -207,6 +210,7 @@ class ObservabilityAuthFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(403);
     assertThat(response.getHeader("WWW-Authenticate")).isNull();
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isNull();
     JsonNode body = objectMapper.readTree(response.getContentAsString());
     assertThat(body.get("code").asText()).isEqualTo("AUTH-1004");
     assertThat(body.get("message").asText()).isEqualTo("Forbidden");

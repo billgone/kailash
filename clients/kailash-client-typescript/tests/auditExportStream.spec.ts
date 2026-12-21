@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FetchAPI } from "../src/runtime";
 
-import { KailashClient } from "../src/client";
+import { Credentials, KailashClient } from "../src";
 
 function ndjsonResponse(lines: string[]): Response {
   return new Response(lines.join("\n") + "\n", {
@@ -38,7 +38,9 @@ describe("audit export streaming contract (format: byte -> ReadableStream)", () 
     fetchMock.mockResolvedValueOnce(
       ndjsonResponse(['{"eventId":"e1"}', '{"eventId":"e2"}', '{"eventId":"e3"}']),
     );
-    const client = new KailashClient("http://k:18080", ["u", "p"], fetchMock as unknown as FetchAPI);
+    const client = await KailashClient.builder("http://k:18080", Credentials.token("tok-1"))
+      .fetchApi(fetchMock as unknown as FetchAPI)
+      .build();
 
     const stream = await client.audit.auditEventsExport({ eventType: "ACQUIRE" });
 
@@ -52,7 +54,9 @@ describe("audit export streaming contract (format: byte -> ReadableStream)", () 
 
   it("Raw form keeps the fetch Response -- the web download consumer (response.raw.blob()) is unaffected", async () => {
     fetchMock.mockResolvedValueOnce(ndjsonResponse(['{"eventId":"e1"}']));
-    const client = new KailashClient("http://k:18080", undefined, fetchMock as unknown as FetchAPI);
+    const client = await KailashClient.builder("http://k:18080", Credentials.token("tok-1"))
+      .fetchApi(fetchMock as unknown as FetchAPI)
+      .build();
 
     const response = await client.audit.auditEventsExportRaw({});
 
@@ -68,7 +72,9 @@ describe("audit export streaming contract (format: byte -> ReadableStream)", () 
         headers: { "Content-Type": "application/json" },
       }),
     );
-    const client = new KailashClient("http://k:18080", ["u", "p"], fetchMock as unknown as FetchAPI);
+    const client = await KailashClient.builder("http://k:18080", Credentials.token("tok-1"))
+      .fetchApi(fetchMock as unknown as FetchAPI)
+      .build();
 
     await expect(client.audit.auditEventsExport({})).rejects.toThrow();
   });

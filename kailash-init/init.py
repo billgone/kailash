@@ -464,14 +464,10 @@ def parse_expected_instances(env: Mapping[str, str]) -> dict[str, int]:
 def _request(
 
     method: str, url: str, *, body: Mapping[str, Any] | None = None,
-    basic: tuple[str, str] | None = None, bearer: str | None = None,
+    bearer: str | None = None,
 ) -> tuple[int, str]:
 
     headers = {"Content-Type": "application/json"}
-    if basic is not None:
-        import base64
-        token = base64.b64encode(f"{basic[0]}:{basic[1]}".encode()).decode("ascii")
-        headers["Authorization"] = f"Basic {token}"
     if bearer is not None:
         headers["Authorization"] = f"Bearer {bearer}"
     data = None if body is None else json.dumps(body).encode("utf-8")
@@ -552,20 +548,37 @@ def _category_readiness(items: object, expected: Mapping[str, int]) -> dict[str,
 def _wait_ready(
     base_url: str,
     expected: Mapping[str, int],
-    basic: tuple[str, str] | None = None,
+    login_credentials: tuple[str, str] | None = None,
     token_source: "_IamTokenSource | None" = None,
 ) -> None:
 
     if not expected:
         LOG.info("KAILASH_EXPECTED_INSTANCES 未设置——跳过实例就绪校验（无栈内 agent 的形态）")
         return
+    if token_source is not None:
+        token: str | None = None
+    else:
+        if login_credentials is None:
+            _fail("local 就绪校验缺少登录凭证")
+        username, password = login_credentials
+        status, body = _request(
+            "POST", f"{base_url}/api/auth/login",
+            body={"username": username, "password": password},
+        )
+        if status != 200:
+            _fail(f"{username} 登录失败 HTTP {status}（核对登录凭证）：{body[:200]}")
+        payload: Any = json.loads(body)
+        value = payload.get("token") if isinstance(payload, dict) else None
+        if not isinstance(value, str) or not value:
+            _fail("登录响应无 token")
+        token = value
     deadline = time.monotonic() + _READY_DEADLINE_SECONDS
     while True:
         auth: dict[str, Any] = {}
         if token_source is not None:
             auth["bearer"] = token_source.token()
         else:
-            auth["basic"] = basic if basic is not None else ("root", "")
+            auth["bearer"] = token
         status, body = _request("GET", f"{base_url}/api/categories", **auth)
         if status == 200:
             items: Any = json.loads(body)
@@ -680,7 +693,7 @@ def main() -> None:
         return
 
     token_source: _IamTokenSource | None = None
-    ready_basic: tuple[str, str] | None = None
+    ready_credentials: tuple[str, str] | None = None
     if os.environ.get("KAILASH_AUTH_MODE", "").strip() == "external":
         token_source = _IamTokenSource(
             _require_env("KAILASH_IAM_URL"),
@@ -696,13 +709,13 @@ def main() -> None:
 
         e2e_creds = _e2e_credentials()
         if e2e_creds is not None:
-            ready_basic = e2e_creds
+            ready_credentials = e2e_creds
         else:
             LOG.info("KAILASH_CLIENT_PASSWORD 未设置——就绪校验用 root")
-            ready_basic = ("root", root_password)
+            ready_credentials = ("root", root_password)
 
     _run_ops_bootstrap(os.environ, parse_ops_instances(os.environ))
-    _wait_ready(base_url, expected, basic=ready_basic, token_source=token_source)
+    _wait_ready(base_url, expected, login_credentials=ready_credentials, token_source=token_source)
     if no_relay:
         LOG.info("--no-relay：跳过独立 cdp-relay 健康门（embedded 无 relay 服务）")
     else:

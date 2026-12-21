@@ -6,7 +6,7 @@
 ## 前置条件
 
 - Docker + Docker Compose v2
-- `curl`、`redis-cli`（`apt install redis-tools` / `brew install redis`）
+- `curl`、`jq`、`redis-cli`（`apt install curl jq redis-tools` / `brew install curl jq redis`）
 
 ## 1. 拿到栈资产
 
@@ -42,10 +42,16 @@ python3 check.py --smoke-slot
 
 ## 4. 拿到第一个 slot（Redis）
 
-所有 `/api/*` 调用都要认证——匿名请求一律 401。以下示例使用 `root` 账号认证，密码取自 `.env.local`：
+所有 `/api/*` 调用都要认证——匿名请求一律 401。先用 `.env.local` 里的密码以
+`root` 登录，再使用返回的 Bearer token。token 有效 12 小时；到期后重新登录并使用新
+token。运行命令前把 `<password>` 换成真实密码：
 
 ```bash
-curl -sS -u root:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"root","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"quickstart","callerRun":"first-try","timeoutSeconds":300}}'
 ```
@@ -87,7 +93,7 @@ redis-cli -u redis://slot-slot-V1StGXR8-Z5jdHi6B-myT:<password>@<your-host>:4637
 ## 6. 释放 slot
 
 ```bash
-curl -sS -u root:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

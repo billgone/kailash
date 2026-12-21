@@ -118,8 +118,14 @@ The acquire response carries:
 This example acquires the vhost and prepares its topology in one call. Once
 it returns `PROVISIONED`, you can start publishing:
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"rabbitmq","vhostName":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -160,7 +166,7 @@ Release when done — the vhost (with all its topology and messages) is
 deleted, and the last slot of a group also deletes the group user:
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

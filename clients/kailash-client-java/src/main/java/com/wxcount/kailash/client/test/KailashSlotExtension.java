@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.client.test;
 
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
@@ -19,8 +20,7 @@ public final class KailashSlotExtension
   private final String baseUrl;
   private final SlotSpec spec;
   private final boolean restoreEnabled;
-  private final String authUser;
-  private final String authPassword;
+  private final Credentials credentials;
 
   private final boolean skipSnapshot;
 
@@ -32,29 +32,27 @@ public final class KailashSlotExtension
       SlotSpec spec,
       boolean restoreEnabled,
       boolean skipSnapshot,
-      String authUser,
-      String authPassword) {
+      Credentials credentials) {
     this.baseUrl = baseUrl;
     this.spec = spec;
     this.restoreEnabled = restoreEnabled;
     this.skipSnapshot = skipSnapshot;
-    this.authUser = authUser;
-    this.authPassword = authPassword;
+    this.credentials = credentials;
   }
 
   public static KailashSlotExtension forSpec(
-      String baseUrl, SlotSpec spec, String authUser, String authPassword) {
-    return forSpec(baseUrl, spec, true, authUser, authPassword);
+      String baseUrl, SlotSpec spec, Credentials credentials) {
+    return forSpec(baseUrl, spec, true, credentials);
   }
 
   public static KailashSlotExtension forSpec(
-      String baseUrl, SlotSpec spec, boolean restoreEnabled, String authUser, String authPassword) {
-    return new KailashSlotExtension(baseUrl, spec, restoreEnabled, false, authUser, authPassword);
+      String baseUrl, SlotSpec spec, boolean restoreEnabled, Credentials credentials) {
+    return new KailashSlotExtension(baseUrl, spec, restoreEnabled, false, credentials);
   }
 
   public static KailashSlotExtension forSpecWithoutSnapshot(
-      String baseUrl, SlotSpec spec, String authUser, String authPassword) {
-    return new KailashSlotExtension(baseUrl, spec, false, true, authUser, authPassword);
+      String baseUrl, SlotSpec spec, Credentials credentials) {
+    return new KailashSlotExtension(baseUrl, spec, false, true, credentials);
   }
 
   @Override
@@ -73,8 +71,8 @@ public final class KailashSlotExtension
 
   private KailashSlot acquireSlot() {
     return skipSnapshot
-        ? KailashSlot.acquireWithoutSnapshot(baseUrl, spec, authUser, authPassword)
-        : KailashSlot.acquire(baseUrl, spec, authUser, authPassword);
+        ? KailashSlot.acquireWithoutSnapshot(baseUrl, spec, credentials)
+        : KailashSlot.acquire(baseUrl, spec, credentials);
   }
 
   @Override

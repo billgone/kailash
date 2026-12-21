@@ -99,16 +99,16 @@ class AuthPropertiesValidationTest {
 
   @Test
   @DisplayName(
-      "basic-enabled: defaults to true (Basic is the routine channel across IT/registrar/e2e)"
-          + " + explicit false binds")
-  void basicEnabled_defaultTrue_bindsFalse() {
+      "basic-enabled: defaults to false (Basic is an explicit verification channel)"
+          + " + explicit true binds")
+  void basicEnabled_defaultFalse_bindsTrue() {
     runnerWith("kailash.auth.root-password=ut-root-pwd-012")
-        .run(
-            context -> assertThat(context.getBean(AuthProperties.class).isBasicEnabled()).isTrue());
-    runnerWith("kailash.auth.root-password=ut-root-pwd-012", "kailash.auth.basic-enabled=false")
         .run(
             context ->
                 assertThat(context.getBean(AuthProperties.class).isBasicEnabled()).isFalse());
+    runnerWith("kailash.auth.root-password=ut-root-pwd-012", "kailash.auth.basic-enabled=true")
+        .run(
+            context -> assertThat(context.getBean(AuthProperties.class).isBasicEnabled()).isTrue());
   }
 
   @Test

@@ -30,6 +30,19 @@ public class LocalAuthProvider implements AuthProvider {
   }
 
   @Override
+  public String authMode() {
+    return "local";
+  }
+
+  @Override
+  public String wwwAuthenticateChallenge() {
+    if (authProperties.isBasicEnabled()) {
+      return "Basic realm=\"kailash\", Bearer realm=\"kailash\"";
+    }
+    return "Bearer realm=\"kailash\"";
+  }
+
+  @Override
   public AuthContext.CurrentUser authenticate(HttpServletRequest request) {
     String header = request.getHeader(HttpHeaders.AUTHORIZATION);
     AuthContext.CurrentUser current;

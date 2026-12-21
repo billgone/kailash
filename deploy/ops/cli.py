@@ -446,7 +446,8 @@ def _exercise_slot(category: str, slot: dict[str, object]) -> None:
 def _smoke(stack_root: Path, stack: dict[str, object], env: dict[str, str]) -> None:
     category = stack_str(stack, "default_smoke_category", "redis")
     base = _base_url(env)
-    authorization = api.basic_authorization("root", require_env(stack_root, "KAILASH_ROOT_PASSWORD"))
+    token = api.login(base, "root", require_env(stack_root, "KAILASH_ROOT_PASSWORD"))
+    authorization = f"Bearer {token}"
     caller_app = "kailash-deploy-check"
     caller_run = f"{os.getpid()}-{int(time.time())}"
     slot = api.acquire_slot(base, authorization, category, caller_app, caller_run)
@@ -588,38 +589,43 @@ def check(stack_root: Path, smoke_slot: bool = False) -> int:
                 port = _valid_port(raw_port)
                 if port is None or not _port_open(port):
                     fail(f"{port_key} 未监听或端口值非法: {raw_port}（半栈不算通过）")
-            authorization = api.basic_authorization(
-                "root", require_env(stack_root, "KAILASH_ROOT_PASSWORD")
-            )
             try:
-                categories = api.list_categories(base, authorization)
+                token = api.login(
+                    base, "root", require_env(stack_root, "KAILASH_ROOT_PASSWORD")
+                )
             except api.ApiError as exc:
-                fail(f"root 认证/类别查询失败（核对 KAILASH_ROOT_PASSWORD）: {exc}")
-                categories = {}
-            expected = stack_int_map(stack, "expected_instances")
-            for category, count in expected.items():
-                info = categories.get(category)
-                if info is None:
-                    fail(f"category 缺失: {category}")
-                    continue
-                if info.get("enabled") is not True:
-                    fail(f"category 未 enable: {category}")
-                if info.get("instanceCount") != count:
-                    fail(f"{category} 实例数 {info.get('instanceCount')} ≠ 预期 {count}")
-                elif info.get("healthyCount") != count:
-                    fail(f"{category} 健康实例数 {info.get('healthyCount')} ≠ 预期 {count}")
-            if not failures:
-                ok("类别 enabled + 实例数达预期")
-            if smoke_slot and not failures:
-                print("[5/5] slot 冒烟（acquire/use/release）")
+                fail(f"root 登录失败（核对 KAILASH_ROOT_PASSWORD）: {exc}")
+            else:
+                authorization = f"Bearer {token}"
                 try:
-                    _smoke(stack_root, stack, env)
-                except (RuntimeError, api.ApiError) as exc:
-                    fail(f"slot 冒烟失败: {exc}")
-                else:
-                    ok("slot acquire/use/release 端到端通过")
-            elif smoke_slot:
-                fail("前置检查未通过，跳过 slot 冒烟")
+                    categories = api.list_categories(base, authorization)
+                except api.ApiError as exc:
+                    fail(f"root 认证/类别查询失败（核对 KAILASH_ROOT_PASSWORD）: {exc}")
+                    categories = {}
+                expected = stack_int_map(stack, "expected_instances")
+                for category, count in expected.items():
+                    info = categories.get(category)
+                    if info is None:
+                        fail(f"category 缺失: {category}")
+                        continue
+                    if info.get("enabled") is not True:
+                        fail(f"category 未 enable: {category}")
+                    if info.get("instanceCount") != count:
+                        fail(f"{category} 实例数 {info.get('instanceCount')} ≠ 预期 {count}")
+                    elif info.get("healthyCount") != count:
+                        fail(f"{category} 健康实例数 {info.get('healthyCount')} ≠ 预期 {count}")
+                if not failures:
+                    ok("类别 enabled + 实例数达预期")
+                if smoke_slot and not failures:
+                    print("[5/5] slot 冒烟（acquire/use/release）")
+                    try:
+                        _smoke(stack_root, stack, env)
+                    except (RuntimeError, api.ApiError) as exc:
+                        fail(f"slot 冒烟失败: {exc}")
+                    else:
+                        ok("slot acquire/use/release 端到端通过")
+                elif smoke_slot:
+                    fail("前置检查未通过，跳过 slot 冒烟")
         else:
             fail("kailash /actuator/health 状态不是 UP")
     else:

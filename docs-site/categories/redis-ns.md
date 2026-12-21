@@ -90,8 +90,14 @@ Connection rules:
 
 ## Minimal example
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"redis-ns","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -132,7 +138,7 @@ Release when done — the route, the ACL user and every key under the prefix are
 torn down with the slot:
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

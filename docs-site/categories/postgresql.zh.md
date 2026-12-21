@@ -59,8 +59,14 @@ node-postgres 可能忽略无凭证 `connectionString` 旁的 `user`/`password`�
 
 把建表和测试数据一起放进 `seed`，一次 acquire 成功后就可以开始查询：
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -106,7 +112,7 @@ psql "postgresql://ku_a1b2c3d4:<password>@<your-host>:45432/kailash?options=-c%2
 用完释放：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

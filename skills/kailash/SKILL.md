@@ -34,15 +34,15 @@ kailash embeds an MCP server (streamable HTTP, started with the kailash service 
 
 - **URL**: `http://<kailash-host>:<port>/api/mcp` (e.g. `http://127.0.0.1:18080/api/mcp` for a local stack —
   use the address your operator gives you)
-- **Auth**: HTTP **Basic** — the username + password of **your own kailash account** (request one from your
-  admin/operator; there is no shared account).
+- **Auth**: a Bearer token from `POST /api/auth/login`, obtained with the username + password of **your own
+  kailash account** (request one from your admin/operator; there is no shared account).
 
 **You must configure your own account** (not optional): tools run as *you*, and kailash's ownership rule is
 "only the owner (or root) may release a slot" — without your own account you'd be acting under someone else's
 identity and slot cleanup/ownership lookups will be wrong.
 
 **Any MCP client that supports streamable HTTP can connect** — ZCode, Claude (Code/Desktop), Codex, OpenClaw,
-Gemini, etc. Write the same "URL + Basic header" into your client's MCP config (config file location/format
+Gemini, etc. Write the same "URL + Authorization: Bearer <token>" into your client's MCP config (config file location/format
 differs per client — e.g. Claude Code uses an `mcpServers` block, Codex uses a `[mcp_servers.<name>]` section;
 the shape is universal, only the carrier differs).
 
@@ -55,9 +55,18 @@ requirement from the MCP streamable-HTTP spec: every request must carry
 **Setup (once per user/machine)**:
 
 1. Get your kailash account (username + password).
-2. Generate the Basic header: `printf '%s' "<username>:<password>" | base64`
-3. Put the URL + `Authorization: Basic <result-from-step-2>` into your client's MCP config.
+2. Log in to get a Bearer token:
+   ```bash
+   curl -sS -X POST http://<kailash-host>:<port>/api/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"<username>","password":"<password>"}'
+   ```
+3. Put the URL + `Authorization: Bearer <token-from-step-2>` into your client's MCP config.
 4. Restart the client session and confirm you can see kailash's tools (`list_categories`, ...).
+
+The token is valid on the server for **12 hours**. When MCP calls start returning 401 because the token has
+expired or been revoked, log in again and update `Authorization` in the MCP config. Do not treat the token
+as a long-lived credential.
 
 ## Managing test resources — the core workflow
 
@@ -153,28 +162,26 @@ wrap `KailashClient` in your own fixture. Details under Using the kailash client
 ## Using the kailash clients in your code
 
 When the slot lifecycle belongs inside a test suite or a tool — not in your shell — use the official
-client for your language. All six do the same round trip: construct with the server URL + Basic
-credentials → acquire a spec carrying `callerApp` / `callerRun` / `timeoutSeconds` → connect with the
+client for your language. All six do the same round trip: call `builder(server URL, Credentials)` then `.build()`
+→ acquire a spec carrying `callerApp` / `callerRun` / `timeoutSeconds` → connect with the
 returned `urls` + `credentials` → release on every exit path.
 
 | Language | Install | Construct | Release |
 |---|---|---|---|
-| Java | `com.wxcount:kailash-client-java` (Maven) | `new SlotControllerApi(KailashApiClient.builder().baseUrl(url).basicAuth(u, p).build())` | `slots.release(slotId)` in `finally` |
-| Python | `pip install kailash-client` | `KailashClient(url, auth=(u, p))` | `client.slots.release(id)` in `finally` |
-| TypeScript | `npm i kailash-client-ts` | `new KailashClient(url, [u, p])` | `await client.slots.release({slotId})` |
-| JavaScript | `npm i kailash-client-js` | same facade; from plain Node use the deep import `kailash-client-js/wrapper` | callback-style — wrap in a Promise, same shape |
-| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClient(url, u, p)` | `client.SlotControllerAPI.Release(ctx, id).Execute()` in `defer` |
-| Rust | `kailash-client = "X.Y.Z"` (cargo) | `KailashClient::new(url, Some((u, p)))` | `slot_controller_api::release(&cfg, &id)` — no `finally`, call on every exit path |
+| Java | `com.wxcount:kailash-client-java` (Maven) | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `slots.release(slotId)` in `finally` |
+| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `client.slots.release(id)` in `finally` |
+| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
+| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`; from plain Node use the deep import `kailash-client-js/wrapper` | callback-style — wrap in a Promise, same shape |
+| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))` then `Build(ctx)` | `client.SlotControllerAPI.Release(ctx, id).Execute()` in `defer` |
+| Rust | `kailash-client = "X.Y.Z"` (cargo) | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();` then `slot_controller_api::release(&client.configuration, &slot_id).await?;` — no `finally`, call on every exit path |
 
 The round trip end to end (redis as the example; swap in your category's spec — the field shapes come
 from `describe_category`):
 
 ```java
 // Java — models are not generated: DTOs come from kailash-sdk + the category's plugin sdk artifact
-// The KailashApiClient factory pre-mounts the connection-polymorphism serializer — never a bare
-// ApiClient.builder() (it throws InvalidTypeIdException on any payload carrying connection)
-ApiClient apiClient = KailashApiClient.builder().baseUrl(url).basicAuth(u, p).build();
-SlotControllerApi slots = new SlotControllerApi(apiClient);
+KailashClient client = KailashClient.builder(url, Credentials.password(u, p)).build();
+SlotControllerApi slots = new SlotControllerApi(client);
 RedisSlotSpec spec = new RedisSlotSpec(null);   // PgSlotSpec takes schemaSuffix in its constructor
 spec.setCallerApp("my-app"); spec.setCallerRun("run-1"); spec.setTimeoutSeconds(600);
 Slot slot = slots.acquire(new AcquireRequest(spec));
@@ -184,9 +191,9 @@ finally { slots.release(slot.slotId()); }
 
 ```python
 # Python — the concrete spec models ship inside the client package
-from kailash_client import AcquireRequest, KailashClient, RedisSlotSpec, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, SlotSpec
 
-client = KailashClient(url, auth=(u, p))
+client = KailashClient.builder(url, Credentials.password(u, p)).build()
 slot = client.slots.acquire(AcquireRequest(spec=SlotSpec(RedisSlotSpec(
     caller_app="my-app", caller_run="run-1", timeout_seconds=600))))
 try:
@@ -195,14 +202,14 @@ finally:
     client.slots.release(slot.slot_id)
 ```
 
-TypeScript, JavaScript, Go and Rust follow the same shape — construct, acquire, use,
-release — with the constructor forms in the table above; the docs site
+TypeScript, JavaScript, Go and Rust follow the same shape — build, acquire, use,
+release — with the builder forms in the table above; the docs site
 [clients overview](https://qiangyt.github.io/kailash/clients/) has all six side by side, end to end.
 
 **Test suites**: the Java client ships the JUnit 5 fixtures that run the whole lifecycle for you —
 `KailashSlot` (manual, `AutoCloseable`: one call acquires and snapshots, `restore()` rolls back before
 each test, `close()` releases) and `KailashSlotExtension` (declarative:
-`forSpec(url, spec, u, p)` wires acquire+snapshot → restore → release into
+`forSpec(url, spec, Credentials.password(u, p))` wires acquire+snapshot → restore → release into
 `beforeAll`/`beforeEach`/`afterAll`; `forSpecWithoutSnapshot` when you only need the connection).
 Python ships no plugin — wrap `KailashClient` in your own fixture (function-scoped acquire, release
 in teardown); the docs site has the pattern.
@@ -210,9 +217,10 @@ in teardown); the docs site has the pattern.
 What every client shares:
 
 - **Version tracks the release** — use the client version that matches your kailash server.
-- **Auth**: Basic at construction (sent on every request), or `login()` → Bearer token (12h TTL
-  server-side), `logout()` to revoke. Java: `AuthControllerApi.login(...)`, then
-  `KailashApiClient.builder().bearerToken(token)`.
+- **Auth**: `Credentials.password(...)` (or the language's equivalent) logs in once during `build()`;
+  later requests carry a `Bearer` token with a default server lifetime of 12h. `logout()` revokes it
+  and clears the local authentication header; call `login()` to authenticate again. A `401` does not
+  trigger automatic login. HTTP Basic is disabled by default.
 - **Errors** normalize to a `status` / `message` / `messageKey` triple (Java: exceptions carrying a
   `RemoteErrorCode`) — branch on `messageKey`, never on message text.
 - **No built-in timeouts or retries** — inject your own (per-call option, custom HTTP client /
@@ -228,8 +236,9 @@ same API's AI-callable face; tool semantics mirror REST one-to-one.)
 ## Driving kailash over plain REST
 
 For shell scripts, CI one-liners, languages without a client, and the admin operations MCP does not
-cover (category enable/disable) — call the API directly. Every `/api/*`
-endpoint takes HTTP Basic (`curl -u <user>:<password>`); `/actuator/health` is anonymous.
+cover (category enable/disable) — call the API directly. Except for login, every `/api/*` endpoint takes a Bearer token
+(`Authorization: Bearer <token>`) from `POST /api/auth/login`; HTTP Basic is disabled by default.
+`/actuator/health` is anonymous.
 
 Core endpoints:
 
@@ -246,10 +255,16 @@ Core endpoints:
 The one shape you cannot guess is the acquire spec — polymorphic, keyed by `category`:
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<host>:18080/api/slots \
+TOKEN=$(curl -sS -X POST http://<host>:18080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<username>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<host>:18080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
+
+The token is valid for 12 hours; after it expires, log in again and update `TOKEN`.
 
 Every request with a body must carry Content-Length. Chunked uploads (Transfer-Encoding: chunked, e.g. curl -T -) are rejected with 411 before the handler runs; curl -d and curl --data-binary @file.json are fine. The per-request cap is 69 MiB (413). Bodies far above the 69 MiB cap may surface as a connection reset rather than the 413 response.
 
@@ -318,7 +333,7 @@ contract, packaging rules and test setup; the authoritative reference is the doc
 ## Diagnosing problems
 
 Two ways in, same API: the MCP tools above, or direct REST with curl (`http://<kailash-host>:<port>`,
-Basic auth) when no MCP client is at hand. Work the questions in order:
+Bearer auth) when no MCP client is at hand. Work the questions in order:
 
 1. **Is the server up?** `curl -s http://<host>:<port>/actuator/health` (anonymous). Connection refused
    → the stack is down; ask the operator to start it. Nothing client-side fixes a down server.
@@ -358,12 +373,12 @@ Basic auth) when no MCP client is at hand. Work the questions in order:
 - **Errors mentioning session / "Session not found"**: not possible anymore — the endpoint is
   stateless (see above). A kailash restart never invalidates your connection; if tools are
   unreachable after a restart, treat it as the stack being down (health curl above).
-- **MCP connects but returns 401**: wrong/stale credentials — regenerate the base64 header
-  (`printf '%s' "<username>:<password>" | base64`), replace `Authorization` in your MCP config, restart
-  the agent session.
+- **MCP connects but returns 401**: the token expired or was revoked (server lifetime: 12 hours) —
+  log in again via `POST /api/auth/login`, replace `Authorization` in your MCP config, and restart
+  the agent session. If login itself returns 401, the username or password is wrong.
 - **MCP unreachable after the stack switches to external auth mode**: external mode only accepts Bearer
-  JWT — Basic headers don't work. This guide assumes local mode (the deployment default); switching to
-  external requires a different config shape.
+  tokens issued by IAM — they do not come from the local `/api/auth/login` endpoint. This guide assumes
+  local mode (the deployment default); switching to external changes the token source, not the Authorization header shape.
 
 ### Instance health, explained
 

@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import logging
 import os
@@ -25,6 +24,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
+
+import requests
 
 if TYPE_CHECKING:
 
@@ -524,16 +525,21 @@ def pick_extra_target_ip(server_host: str) -> str:
 def acquire_chrome_slot(cfg: ProbeConfig) -> tuple[KailashClient, str, str]:
 
     try:
-        from kailash_client import KailashClient
-        from kailash_client.generated.models import AcquireRequest, ChromeSlotSpec, SlotSpec
+        from kailash_client import Credentials, KailashClient
+        from kailash_client.generated.models import (
+            AcquireRequest,
+            ChromeSlotSpec,
+            SlotSpec,
+        )
     except ImportError as exc:
         raise ProbeError(
             "探针真跑需要 kailash-client 0.10.x 及以上；当前环境没有它。"
             "公开树的纯单元测试不需要该依赖。"
         ) from exc
 
-    client = KailashClient(base_url=cfg.api_base, auth=(cfg.user, cfg.password))
-    client.login(cfg.user, cfg.password)
+    client = KailashClient.builder(
+        cfg.api_base, Credentials.password(cfg.user, cfg.password)
+    ).build()
     caller_run = f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}-{uuid.uuid4().hex[:8]}"
     request = AcquireRequest(
         spec=SlotSpec(
@@ -588,10 +594,41 @@ def release_chrome_slot(client: KailashClient, slot_id: str) -> None:
         log.warning("chrome slot 释放失败（slotId=%s）", slot_id, exc_info=True)
     logout_chrome_session(client)
 
+def _login_token(base_url: str, username: str, password: str) -> str:
+
+    response = requests.post(
+        f"{base_url}/api/auth/login",
+        json={"username": username, "password": password},
+        timeout=30,
+    )
+    if response.status_code != 200:
+        raise ProbeError(f"kailash 登录失败（HTTP {response.status_code}）")
+    try:
+        payload: Any = response.json()
+    except ValueError as exc:
+        raise ProbeError("kailash 登录响应不是合法 JSON") from exc
+    token = payload.get("token") if isinstance(payload, dict) else None
+    if not isinstance(token, str) or not token:
+        raise ProbeError("kailash 登录响应缺少 token")
+    return token
+
+def _logout_tokens(base_url: str, tokens: list[str]) -> None:
+
+    for token in tokens:
+        try:
+            response = requests.post(
+                f"{base_url}/api/auth/logout",
+                headers={"Authorization": f"Bearer {token}"},
+                timeout=30,
+            )
+            if response.status_code != 200:
+                raise ProbeError(f"kailash CDP token 吊销失败（HTTP {response.status_code}）")
+        except Exception:  # noqa: BLE001  清理路径：留痕不阻断
+            log.warning("kailash CDP token 吊销失败", exc_info=True)
+
 def cdp_page_assert_contains(
     ws_url: str,
-    user: str,
-    password: str,
+    token: str,
     url: str,
     marker: str,
     step: int,
@@ -601,11 +638,10 @@ def cdp_page_assert_contains(
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import sync_playwright
 
-    basic = base64.b64encode(f"{user}:{password}".encode()).decode()
     with sync_playwright() as playwright:
         browser = playwright.chromium.connect_over_cdp(
             ws_url,
-            headers={"Authorization": f"Basic {basic}"},
+            headers={"Authorization": f"Bearer {token}"},
             timeout=CDP_CONNECT_TIMEOUT_MS,
         )
         try:
@@ -660,6 +696,7 @@ def run_probe(cfg: ProbeConfig) -> int:
     tunnel: TunnelProcess | None = None
     slot_client: KailashClient | None = None
     slot_id: str | None = None
+    cdp_tokens: list[str] = []
 
     try:
 
@@ -699,11 +736,15 @@ def run_probe(cfg: ProbeConfig) -> int:
         log.info("隧道已连接（runId=%s）", run_id_after_start)
 
         loopback_url = f"http://127.0.0.1:{http_port}/loopback"
-        cdp_page_assert_contains(ws_url, cfg.user, cfg.password, loopback_url, loopback_marker, step=4, allow_failure=False)
+        cdp_token = _login_token(cfg.api_base, cfg.user, cfg.password)
+        cdp_tokens.append(cdp_token)
+        cdp_page_assert_contains(ws_url, cdp_token, loopback_url, loopback_marker, step=4, allow_failure=False)
 
         log.info("第 5 步：让远端请求非回环地址 %s:%d，断言被拒", extra_ip, http_port)
+        cdp_token = _login_token(cfg.api_base, cfg.user, cfg.password)
+        cdp_tokens.append(cdp_token)
         cdp_page_assert_contains(
-            ws_url, cfg.user, cfg.password,
+            ws_url, cdp_token,
             f"http://{extra_ip}:{http_port}/loopback", loopback_marker, step=5, allow_failure=True,
         )
 
@@ -736,8 +777,10 @@ def run_probe(cfg: ProbeConfig) -> int:
             timeout_s=cfg.timeout_s,
             snapshot=status_snapshot,
         )
+        cdp_token = _login_token(cfg.api_base, cfg.user, cfg.password)
+        cdp_tokens.append(cdp_token)
         cdp_page_assert_contains(
-            ws_url, cfg.user, cfg.password,
+            ws_url, cdp_token,
             f"http://{extra_ip}:{http_port}/extra", extra_marker, step=6, allow_failure=False,
         )
 
@@ -747,6 +790,7 @@ def run_probe(cfg: ProbeConfig) -> int:
     finally:
 
         log.info("第 7 步：清理（slot 释放、后台程序停止、HTTP 服务停止、临时目录删除）")
+        _logout_tokens(cfg.api_base, cdp_tokens)
         if tunnel is not None:
             try:
                 tunnel.stop()

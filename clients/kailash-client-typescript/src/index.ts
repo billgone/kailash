@@ -6,5 +6,6 @@
 export * from "./runtime";
 export * from "./apis";
 export * from "./models";
-export { KailashClient } from "./client";
+export { KailashClient, KailashClientBuilder } from "./client";
+export { Credentials } from "./credentials";
 export { KailashApiError } from "./errors";

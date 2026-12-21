@@ -6,14 +6,27 @@
 
 ## 本地认证
 
-**`local`（默认）**——kailash 自管账号。有一个内建的 `root` 用户（密码来自环境变量 `KAILASH_ROOT_PASSWORD`；缺了它 kailash 拒绝启动），ROOT 再经 API 给人建 USER 账号、给数据面进程建 AGENT 账号。每个 `/api/*` 请求都要认证；登录端点本身、`/actuator/health` 与 `/v3/api-docs` 匿名访问；`/actuator/metrics` 与 `/actuator/prometheus` 仅 ROOT 可调。认证走两条通道：
+**`local`（默认）**——kailash 自管账号。有一个内建的 `root` 用户（密码来自环境变量 `KAILASH_ROOT_PASSWORD`；缺了它 kailash 拒绝启动），ROOT 再经 API 给人建 USER 账号、给数据面进程建 AGENT 账号。每个 `/api/*` 请求都要认证；登录端点本身、`/actuator/health` 与 `/v3/api-docs` 匿名访问；`/actuator/metrics` 与 `/actuator/prometheus` 仅 ROOT 可调。认证按以下顺序进行：
 
-- **Basic**——每个请求带 `Authorization: Basic ...`。脚本和 CI 用着方便；加固部署可以 `kailash.auth.basic-enabled=false` 把它关掉，毕竟它每次都发可逆凭证。
-- **登录换 Bearer**——`POST /api/auth/login` 带用户名密码，换回一枚 token，有效期为 `kailash.auth.token-ttl`（默认 **12h**）；之后请求带 `Authorization: Bearer ...`。落库的只有 token 的 SHA-256；`POST /api/auth/logout` 可提前吊销，过期 token 由周期清扫物理删除。服务端会在内存里缓存 token 对应的身份，`POST /api/auth/logout`、改密、删用户、改资料之后立即失效；需要时可以用 `kailash.auth.bearer-cache.enabled=false` 把缓存关掉。
+1. 调 `POST /api/auth/login`，传入账号的用户名和密码，响应里返回 Bearer token。
+2. 每个受保护请求都带 `Authorization: Bearer <token>`。token 有效期为
+   `kailash.auth.token-ttl`（默认 **12 小时**）。到期后重新登录，使用新 token；
+   收到 `401` 不会自动重新登录，也不会重放原请求。
+3. 调 `POST /api/auth/logout`，带同一个 Bearer 头，可提前吊销 token。落库的只有
+   token 的 SHA-256，过期 token 由周期清扫物理删除。
+
+**HTTP Basic 缺省关闭。** 只有刻意验证 Basic 通道本身时才设置
+`KAILASH_AUTH_BASIC_ENABLED=true`；正常 API 客户端必须使用上面的 Bearer 流程。
+
+服务端会在内存里缓存 token 对应的身份；`POST /api/auth/logout`、改密、删用户、
+改资料之后立即失效。需要时可以用 `kailash.auth.bearer-cache.enabled=false`
+把缓存关掉。
 
 关于这个缓存有两点边界。它是进程内的：kailash 目前只支持单实例部署，跨实例失效（A 实例上 logout、B 实例上的同枚 token 也作废）没有实现——这也是多实例部署暂不支持的原因之一。缓存也不监听数据库：绕过应用直接改 meta 库里的 token（手工 SQL、数据修复脚本），运行中的引擎会继续使用缓存里的身份，直到条目过期——最长到 token 有效期（默认 12h）结束；重启引擎才会丢弃。经 API 的 logout、改密、删号、改资料在事务提交后立即失效缓存条目。需要频繁直改库时可以关掉缓存：环境变量 `KAILASH_AUTH_BEARER_CACHE_ENABLED=false`；容器部署要让新变量生效必须重建服务（`docker compose restart` 不会重建容器、新变量进不去）。
 
-两条通道都防枚举：密码错和用户不存在返回同一个 `401 AUTH-1002`，耗时也拉平；token 过期、被吊销、查无此 token 一律返回同一个 `401 AUTH-1003`。
+登录端点和可选的 Basic 通道都防枚举：密码错和用户不存在返回同一个
+`401 AUTH-1002`，耗时也拉平；token 过期、被吊销、查无此 token 一律返回同一个
+`401 AUTH-1003`。
 
 local 模式还允许无法设置 WebSocket 请求头的 CDP（Chrome DevTools Protocol）客户端使用 `?token=<bearer>` 查询参数，但**仅限 CDP 路径**：WebSocket 升级 `/api/slots/{slotId}/cdp` 与 `/cdp/json/version|list` 发现端点。其他需要认证的 REST 端点必须使用 `Authorization` 请求头，缺失时返回 401；不要将 token 放入这些端点的 URL。
 
@@ -61,7 +74,7 @@ bring-your-own-compute）；内嵌 agent 则直接在引擎 JVM 中运行。
 | 用户管理：建 / 列 / 删用户、重置密码 | — | — | 可 |
 | category 启停（`POST /api/categories/{cat}/enable\|disable`） | — | — | 可 |
 
-`local` 模式下，full 参考栈的 `kailash-init-accounts` 经 `POST /api/users` 以 `role=AGENT` 自动建号——一个给独立 CDP relay、一个给栈内数据面 agent。各用自己账号的用户名和密码调 `POST /api/auth/login`，缓存 Bearer token；请求 401 时自动重 login 一次并重试原请求。AGENT 走一份默认拒绝的白名单，其余 `/api/*` 路径一律 403；它不能 acquire slot、管理用户或管理实例。
+`local` 模式下，full 参考栈的 `kailash-init-accounts` 经 `POST /api/users` 以 `role=AGENT` 自动建号——一个给独立 CDP relay、一个给栈内数据面 agent。各用自己账号的用户名和密码调 `POST /api/auth/login`，之后发送换来的 Bearer token。请求收到 401 时直接返回调用方，客户端不会自动重新登录，也不会重放原请求。AGENT 走一份默认拒绝的白名单，其余 `/api/*` 路径一律 403；它不能 acquire slot、管理用户或管理实例。
 
 ## 租户 { #租户 }
 

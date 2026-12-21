@@ -5,11 +5,16 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 
 @SuppressWarnings("PMD.ExcessiveParameterList")
 public class SnapshotControllerApi implements com.wxcount.kailash.sdk.api.SnapshotApi {
 
   private final ApiClient apiClient;
+
+  public SnapshotControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public SnapshotControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

@@ -6,6 +6,9 @@ package com.wxcount.kailash.client.test;
 
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.common.rest.HttpExchange;
+import com.wxcount.kailash.client.Credentials;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.client.api.SlotControllerApi;
 import com.wxcount.kailash.client.api.SnapshotControllerApi;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
@@ -14,17 +17,23 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.dto.Snapshot;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import org.apache.hc.core5.util.Timeout;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -389,6 +398,106 @@ class KailashSlotTest {
 
     kailashSlot.close();
     verify(slotApi).release("slot-hatchet-1");
+  }
+
+  @Test
+  void acquire_buildsBusinessClientWithThirtySecondTimeout() {
+    KailashClient.Builder builder = mock(KailashClient.Builder.class);
+    when(builder.timeout(Timeout.ofSeconds(30))).thenReturn(builder);
+    when(builder.build()).thenThrow(new IllegalStateException("stop-after-timeout"));
+
+    try (MockedStatic<KailashClient> kailash = mockStatic(KailashClient.class)) {
+      kailash
+          .when(() -> KailashClient.builder(any(String.class), any(Credentials.class)))
+          .thenReturn(builder);
+
+      assertThatThrownBy(
+              () ->
+                  KailashSlot.acquire(
+                      "http://127.0.0.1:1", esSpec(), Credentials.password("root", "it-root-pwd")))
+          .hasMessage("stop-after-timeout");
+      verify(builder).timeout(Timeout.ofSeconds(30));
+    }
+  }
+
+  @Test
+  void acquire_runtimeFailureClosesClientAndPreservesOriginalException() throws IOException {
+    assertAcquireFailureClosesClient(
+        new IllegalStateException("acquire failed"), new IOException("close failed"));
+  }
+
+  @Test
+  void acquire_errorClosesClientAndPreservesOriginalException() throws IOException {
+    assertAcquireFailureClosesClient(
+        new AssertionError("acquire failed"), new IOException("close failed"));
+  }
+
+  @Test
+  void acquire_runtimeFailureWithSuccessfulClosePreservesOriginalException() throws IOException {
+    assertAcquireFailureClosesClient(new IllegalStateException("acquire failed"), null);
+  }
+
+  private static void assertAcquireFailureClosesClient(Throwable failure, IOException closeFailure)
+      throws IOException {
+    KailashClient.Builder builder = mock(KailashClient.Builder.class);
+    KailashClient client = mock(KailashClient.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    HttpExchange exchange = mock(HttpExchange.class);
+    when(builder.timeout(Timeout.ofSeconds(30))).thenReturn(builder);
+    when(builder.build()).thenReturn(client);
+    when(client.apiClient()).thenReturn(apiClient);
+    when(apiClient.exchange()).thenReturn(exchange);
+    when(exchange.post(eq("/api/slots"), any(AcquireRequest.class), eq(Slot.class)))
+        .thenThrow(failure);
+    if (closeFailure != null) {
+      doThrow(closeFailure).when(client).close();
+    }
+
+    try (MockedStatic<KailashClient> kailash = mockStatic(KailashClient.class)) {
+      kailash
+          .when(() -> KailashClient.builder(any(String.class), any(Credentials.class)))
+          .thenReturn(builder);
+
+      assertThatThrownBy(
+              () ->
+                  KailashSlot.acquire(
+                      "http://127.0.0.1:1", esSpec(), Credentials.password("root", "it-root-pwd")))
+          .isSameAs(failure);
+    }
+    verify(client).close();
+    if (closeFailure == null) {
+      assertThat(failure.getSuppressed()).isEmpty();
+    } else {
+      assertThat(failure.getSuppressed()).containsExactly(closeFailure);
+    }
+  }
+
+  @Test
+  void acquireWithoutSnapshot_successDoesNotCloseClientBeforeFixtureClose() throws Exception {
+    KailashClient.Builder builder = mock(KailashClient.Builder.class);
+    KailashClient client = mock(KailashClient.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    HttpExchange exchange = mock(HttpExchange.class);
+    when(builder.timeout(Timeout.ofSeconds(30))).thenReturn(builder);
+    when(builder.build()).thenReturn(client);
+    when(client.apiClient()).thenReturn(apiClient);
+    when(apiClient.exchange()).thenReturn(exchange);
+    when(exchange.post(eq("/api/slots"), any(AcquireRequest.class), eq(Slot.class)))
+        .thenReturn(esSlot("slot-1", "tenant_demo_kb"));
+
+    try (MockedStatic<KailashClient> kailash = mockStatic(KailashClient.class)) {
+      kailash
+          .when(() -> KailashClient.builder(any(String.class), any(Credentials.class)))
+          .thenReturn(builder);
+      KailashSlot slot =
+          KailashSlot.acquireWithoutSnapshot(
+              "http://127.0.0.1:1", esSpec(), Credentials.password("root", "it-root-pwd"));
+      verify(client, never()).close();
+      verify(apiClient, never()).close();
+      slot.close();
+    }
+    verify(apiClient).close();
+    verify(client, never()).close();
   }
 
   @Test

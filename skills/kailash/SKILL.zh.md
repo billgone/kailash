@@ -37,13 +37,13 @@ kailash 内嵌 MCP server（streamable HTTP，随 kailash 服务启动——无�
 
 - **URL**：`http://<kailash-host>:<port>/api/mcp`（例如本地栈用 `http://127.0.0.1:18080/api/mcp`——
   地址以运维人员给你的为准）
-- **认证**：HTTP **Basic**——**你自己 kailash 账号**的用户名 + 密码（向管理员/运维人员申请；没有共享账号）。
+- **认证**：`POST /api/auth/login` 换来的 Bearer token——登录用**你自己 kailash 账号**的用户名 + 密码（向管理员/运维人员申请；没有共享账号）。
 
 **你必须配置自己的账号（不是可选项）**：工具以*你*的身份运行，而 kailash 的归属规则是"只有 owner（或
 root）能释放 slot"——没有自己的账号，你就会以别人的身份操作，slot 清理和归属查询都会出错。
 
 **任何支持 streamable HTTP 的 MCP 客户端都能连**——ZCode、Claude（Code/Desktop）、Codex、OpenClaw、
-Gemini 等。把同样的"URL + Basic 头"写进你客户端的 MCP 配置即可（各客户端的配置文件位置/格式不同——
+Gemini 等。把同样的"URL + `Authorization: Bearer <token>`"写进你客户端的 MCP 配置即可（各客户端的配置文件位置/格式不同——
 例如 Claude Code 用 `mcpServers` 块，Codex 用 `[mcp_servers.<name>]` 段；形状是通用的，只是载体不同）。
 
 **无会话设计**：MCP 端点不在服务端保存任何会话状态——不签发 `Mcp-Session-Id`，客户端带旧头也
@@ -54,9 +54,17 @@ found）。对客户端的唯一要求来自 MCP streamable HTTP 规范：每个
 **设置（每用户/每机器一次）**：
 
 1. 拿到你的 kailash 账号（用户名 + 密码）。
-2. 生成 Basic 头：`printf '%s' "<username>:<password>" | base64`
-3. 把 URL + `Authorization: Basic <第 2 步的结果>` 写进客户端的 MCP 配置。
+2. 登录拿 Bearer token：
+   ```bash
+   curl -sS -X POST http://<kailash-host>:<port>/api/auth/login \
+     -H 'Content-Type: application/json' \
+     -d '{"username":"<username>","password":"<password>"}'
+   ```
+3. 把 URL + `Authorization: Bearer <第 2 步响应里的 token>` 写进客户端的 MCP 配置。
 4. 重启客户端会话，确认能看到 kailash 的工具（`list_categories` 等）。
+
+token 在服务端有效 **12 小时**。MCP 调用开始返回 401、说明 token 过期或被吊销时，重新登录并更新 MCP
+配置里的 `Authorization`；不要把 token 当长期凭证。
 
 ## 管理测试资源——核心工作流
 
@@ -138,25 +146,24 @@ sweeper 在测试中途回收 slot 就是经典的"一分钟前还好用"事故�
 ## 在代码里用各语言的 kailash client
 
 当 slot 生命周期属于某个测试套件或工具、而不是你的 shell 时，用你所用语言的官方 client。六个 client
-是同一个往返：用服务端 URL + Basic 凭证构造 → acquire 一个带 `callerApp` / `callerRun` /
-`timeoutSeconds` 的 spec → 用返回的 `urls` + `credentials` 连 → 在每条退出路径上 释放。
+是同一个往返：调 `builder(服务端 URL, Credentials)` 再 `.build()` → acquire 一个带 `callerApp` /
+`callerRun` / `timeoutSeconds` 的 spec → 用返回的 `urls` + `credentials` 连 → 在每条退出路径上 释放。
 
 | 语言 | 安装 | 构造 | 释放 |
 |---|---|---|---|
-| Java | `com.wxcount:kailash-client-java`（Maven） | `new SlotControllerApi(KailashApiClient.builder().baseUrl(url).basicAuth(u, p).build())` | `finally` 里 `slots.release(slotId)` |
-| Python | `pip install kailash-client` | `KailashClient(url, auth=(u, p))` | `finally` 里 `client.slots.release(id)` |
-| TypeScript | `npm i kailash-client-ts` | `new KailashClient(url, [u, p])` | `await client.slots.release({slotId})` |
-| JavaScript | `npm i kailash-client-js` | 同一个 facade；纯 Node 用深层导入 `kailash-client-js/wrapper` | 回调式——包一层 Promise，形状相同 |
-| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClient(url, u, p)` | `defer` 里 `client.SlotControllerAPI.Release(ctx, id).Execute()` |
-| Rust | `kailash-client = "X.Y.Z"`（cargo） | `KailashClient::new(url, Some((u, p)))` | `slot_controller_api::release(&cfg, &id)`——没有 `finally`，每条退出路径都要调 |
+| Java | `com.wxcount:kailash-client-java`（Maven） | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `finally` 里 `slots.release(slotId)` |
+| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `finally` 里 `client.slots.release(id)` |
+| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
+| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`；纯 Node 用深层导入 `kailash-client-js/wrapper` | 回调式——包一层 Promise，形状相同 |
+| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))`，再 `Build(ctx)` | `defer` 里 `client.SlotControllerAPI.Release(ctx, id).Execute()` |
+| Rust | `kailash-client = "X.Y.Z"`（cargo） | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();`，再 `slot_controller_api::release(&client.configuration, &slot_id).await?;`——没有 `finally`，每条退出路径都要调 |
 
 端到端的往返（以 redis 为例；换成你的 category 的 spec——字段形状以 `describe_category` 为准）：
 
 ```java
 // Java——model 不生成：DTO 来自 kailash-sdk + 该 category 的 plugin sdk artifact
-// KailashApiClient 工厂预挂 connection 多态子类 serializer——勿用裸 ApiClient.builder()（遇 connection 抛 InvalidTypeIdException）
-ApiClient apiClient = KailashApiClient.builder().baseUrl(url).basicAuth(u, p).build();
-SlotControllerApi slots = new SlotControllerApi(apiClient);
+KailashClient client = KailashClient.builder(url, Credentials.password(u, p)).build();
+SlotControllerApi slots = new SlotControllerApi(client);
 RedisSlotSpec spec = new RedisSlotSpec(null);   // PgSlotSpec 的 schemaSuffix 走构造函数
 spec.setCallerApp("my-app"); spec.setCallerRun("run-1"); spec.setTimeoutSeconds(600);
 Slot slot = slots.acquire(new AcquireRequest(spec));
@@ -166,9 +173,9 @@ finally { slots.release(slot.slotId()); }
 
 ```python
 # Python——具体 spec model 随 client 包一起发
-from kailash_client import AcquireRequest, KailashClient, RedisSlotSpec, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, SlotSpec
 
-client = KailashClient(url, auth=(u, p))
+client = KailashClient.builder(url, Credentials.password(u, p)).build()
 slot = client.slots.acquire(AcquireRequest(spec=SlotSpec(RedisSlotSpec(
     caller_app="my-app", caller_run="run-1", timeout_seconds=600))))
 try:
@@ -177,12 +184,12 @@ finally:
     client.slots.release(slot.slot_id)
 ```
 
-TypeScript、JavaScript、Go、Rust 是同一个形状——构造、acquire、用、释放——构造函数形式见上
+TypeScript、JavaScript、Go、Rust 是同一个形状——build、acquire、用、释放——builder 形式见上
 表；docs site 的 [clients 总览](https://qiangyt.github.io/kailash/clients/) 有六种语言并排的端到端例子。
 
 **测试套件**：Java client 自带替你把整套生命周期跑起来的 JUnit 5 fixtures——`KailashSlot`（手动式，
 `AutoCloseable`：一次调用完成 acquire + 打快照，`restore()` 在每个测试前滚回，`close()` 释放）和
-`KailashSlotExtension`（声明式：`forSpec(url, spec, u, p)` 把 acquire+快照 → restore → 释放接进
+`KailashSlotExtension`（声明式：`forSpec(url, spec, Credentials.password(u, p))` 把 acquire+快照 → restore → 释放接进
 `beforeAll`/`beforeEach`/`afterAll`；只要连接信息、不要快照/恢复时用
 `forSpecWithoutSnapshot`）。Python 不带插件——自己把 `KailashClient` 包进 fixture（函数级 acquire、
 teardown 释放）；docs site 有这个模式。
@@ -190,9 +197,9 @@ teardown 释放）；docs site 有这个模式。
 六个 client 共用的行为：
 
 - **版本跟随发版**——用与你 kailash 服务端匹配的 client 版本。
-- **认证**：构造时带 Basic（每个请求都发），或 `login()` 换 Bearer token（服务端 TTL 12h）、
-  `logout()` 吊销。Java：`AuthControllerApi.login(...)`，然后
-  `KailashApiClient.builder().bearerToken(token)`。
+- **认证**：`Credentials.password(...)`（各语言写法见专页）在 `build()` 时登录一次；之后请求带
+  `Bearer` token，服务端默认有效期 12h。`logout()` 吊销 token 并清掉本地认证头；要重新认证就调
+  `login()`。收到 `401` 不会自动重新登录，也不会重放原请求。HTTP Basic 缺省关闭。
 - **错误**归一化为 `status` / `message` / `messageKey` 三元组（Java：带 `RemoteErrorCode` 的异常）——
   按 `messageKey` 分支，不要按消息文本。
 - **没有内置超时和重试**——自己注入（per-call 选项、自定义 HTTP client / `fetch`、或 context
@@ -207,8 +214,8 @@ site 的 REST API 页两种都讲。（MCP 工具是同一套 API 的 AI 调用�
 ## 直连 REST 驱动 kailash
 
 shell 脚本、CI 里的一句话、没有 client 的语言、以及 MCP 不覆盖的管理操作（category enable/disable）
-——直接调 API。所有 `/api/*` 端点都收 HTTP Basic（`curl -u <user>:<password>`）；
-`/actuator/health` 匿名。
+——直接调 API。除登录端点外，所有 `/api/*` 端点都要带 `POST /api/auth/login` 换来的 Bearer token
+（`Authorization: Bearer <token>`）；HTTP Basic 缺省关闭；`/actuator/health` 匿名。
 
 核心端点：
 
@@ -225,10 +232,16 @@ shell 脚本、CI 里的一句话、没有 client 的语言、以及 MCP 不覆�
 唯一猜不出来的是 acquire spec——按 `category` 多态：
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<host>:18080/api/slots \
+TOKEN=$(curl -sS -X POST http://<host>:18080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<username>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<host>:18080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
+
+token 有效 12 小时；到期后重新登录并更新 `TOKEN`。
 
 带请求体的请求必须带 Content-Length。chunked 上传（Transfer-Encoding: chunked，例如 curl -T -）在进入处理逻辑之前被拒绝，返回 411；curl -d、curl --data-binary @file.json 没问题。单请求上限 69 MiB（超出返回 413）。明显超过上限的请求体可能表现为连接被重置而非 413 响应。
 
@@ -288,7 +301,7 @@ docs site 的 [Plugin Development](https://qiangyt.github.io/kailash/plugin-deve
 ## 诊断问题
 
 两条入口、同一套 API：上面的 MCP 工具，或没有 MCP 客户端时用 curl 直连 REST
-（`http://<kailash-host>:<port>`，Basic 认证）。按顺序问三个问题：
+（`http://<kailash-host>:<port>`，Bearer 认证）。按顺序问三个问题：
 
 1. **服务活着吗？** `curl -s http://<host>:<port>/actuator/health`（匿名）。Connection refused → 栈没起；
    让运维人员启栈。客户端侧做什么都救不活一个没起的服务。
@@ -326,11 +339,11 @@ docs site 的 [Plugin Development](https://qiangyt.github.io/kailash/plugin-deve
   也跟着没——退回到容器日志 + curl，并找运维人员。
 - **报错带 session / "Session not found"**：已不可能出现——端点是无会话的（见上）。kailash 重启
   不会让连接失效；若重启后工具不可达，按「栈没起来」排查（上面的 health curl）。
-- **MCP 能连但返回 401**：凭证错误/过期——重新生成 base64 头
-  （`printf '%s' "<username>:<password>" | base64`），替换 MCP 配置里的 `Authorization`，重启 agent
-  会话。
-- **栈切到 external 认证模式后 MCP 连不上**：external 模式只认 Bearer JWT——Basic 头不管用。本指南按
-  local 模式（部署缺省）写；切 external 需要另一种配置形状。
+- **MCP 能连但返回 401**：token 过期或被吊销（服务端有效期 12 小时）——经
+  `POST /api/auth/login` 重新登录，替换 MCP 配置里的 `Authorization`，重启 agent 会话。若登录本身
+  返回 401，则是用户名或密码不对。
+- **栈切到 external 认证模式后 MCP 连不上**：external 模式的 Bearer token 由 IAM 签发，**不走本地
+  `/api/auth/login`**。本指南按 local 模式（部署缺省）写；切 external 改变的是 token 来源，`Authorization` 头的形状不变。
 
 ### 实例健康，解释一下
 

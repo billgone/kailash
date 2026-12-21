@@ -32,9 +32,12 @@ standard 和 embedded 分别用 `12080`、`14080`。生成 API 使用回调，�
 像这里一样用 Promise 包装调用：
 
 ```js
-import { KailashClient } from "kailash-client-js/wrapper";
+import { Credentials, KailashClient } from "kailash-client-js/wrapper";
 
-const client = new KailashClient("http://localhost:48080", ["<user>", "<password>"]);
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
 
 const slot = await new Promise((resolve, reject) => {
   client.slots.acquire(
@@ -64,10 +67,17 @@ acquire 请求还收可选的 `idempotencyKey`：你的键绑定的 slot 还活�
 
 ## 认证 { #authentication }
 
-除登录端点外，`/api/*` 请求需要认证。可用以下两种方式：
+除登录端点外，`/api/*` 请求需要认证。用
+`await KailashClient.builder(baseUrl, credentials).build()` 创建 client：
 
-- `new KailashClient(baseUrl, [username, password])` 每请求带 HTTP Basic。
-- `await client.login(username, password)` 用凭证换 Bearer token（服务端 TTL 12h）并用于后续请求；`await client.logout()` 吊销并回落 Basic（构造时没给 Basic 凭证则清掉认证头）。
+- `Credentials.password(username, password)` 在 `build()` 时登录一次，之后每个
+  请求都带返回的 `Bearer` token。服务端 token 有效期为 12 小时。
+- `Credentials.token(token)` 不登录，直接发送给定的 token。
+- `Credentials.none()` 不登录，也不发送认证头。
+
+`timeout(ms)`、`apiClient(client)` 等配置放在 `builder(...)` 和 `build()` 之间。
+`await client.logout()` 吊销 token 后，client 不再发送认证头；要继续使用，调用
+`await client.login(username, password)` 重新登录。收到 `401` 不会自动重新登录。
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
@@ -86,5 +96,6 @@ try {
 }
 ```
 
-请求默认使用 superagent 的 60 秒超时。要调整它，在传给 `KailashClient` 的
-`ApiClient` 上设置 `apiClient.timeout`；失败后是否重试由你的代码决定，client 不自动重试。
+请求默认使用 superagent 的 60 秒超时。要调整，在 `builder(...)` 和 `build()` 之间
+调用 `.timeout(ms)`；需要自定义生成层 `ApiClient` 时，在同一处调用
+`.apiClient(client)`。失败后是否重试由你的代码决定，client 不自动重试。

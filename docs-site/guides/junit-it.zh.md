@@ -11,10 +11,13 @@ JUnit 测试类总要申请资源、准备数据、结束后清理？这些重�
 
 ## 声明式：`KailashSlotExtension` { #the-declarative-way-kailashslotextension }
 
-声明一个 `@RegisterExtension` 字段，把 spec 和连接配置交给 extension。它会在
+声明一个 `@RegisterExtension` 字段，把 spec 和连接配置交给 extension。创建
+extension 时不联网；使用密码凭证时，`beforeAll`（或你调 `acquireNow()` 时）才会
+登录，`Credentials.token(...)` 与 `Credentials.none()` 不登录。extension 会在
 JUnit 的相应回调中申请、恢复和释放资源：
 
 ```java
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.client.test.KailashSlotExtension;
 import com.wxcount.kailash.plugin.pg.PgSeedSpec;
 import com.wxcount.kailash.plugin.pg.PgSlotSpec;
@@ -37,7 +40,8 @@ class OrdersRepositoryIT {
 
   @RegisterExtension
   static KailashSlotExtension kailash =
-      KailashSlotExtension.forSpec("http://<your-host>:48080", spec(), "<user>", "<password>");
+      KailashSlotExtension.forSpec(
+          "http://<your-host>:48080", spec(), Credentials.password("<user>", "<password>"));
 
   // @BeforeAll: build your own JDBC / ES / ... client from kailash.urls(),
   // kailash.credentials() and kailash.resourceName() — the fixtures deliberately
@@ -61,9 +65,9 @@ class OrdersRepositoryIT {
 
 不需要每个测试都恢复快照时，有两个现成选项：
 
-- `forSpec(baseUrl, spec, false, user, password)`——acquire 时仍 snapshot，但跳过
-  逐测试的 restore。给那些自己在 `@BeforeAll` 里制备整类共享 fixture 的套件。
-- `forSpecWithoutSnapshot(baseUrl, spec, user, password)`——完全不 snapshot。给只需要
+- `forSpec(baseUrl, spec, restoreEnabled, credentials)`——acquire 时仍 snapshot，
+  但跳过逐测试的 restore。给那些自己在 `@BeforeAll` 里制备整类共享 fixture 的套件。
+- `forSpecWithoutSnapshot(baseUrl, spec, credentials)`——完全不 snapshot。给只需要
   连接信息和生命周期的套件（比如测管理面本身的测试）。对这种 slot 调 `restore()` 会
   直接报错。
 
@@ -83,10 +87,11 @@ class OrdersRepositoryIT {
 不走 JUnit 回调，或希望把 fixture 放在自己的静态 holder 中，就直接管理 `KailashSlot`：
 
 ```java
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.client.test.KailashSlot;
 
 KailashSlot slot = KailashSlot.acquire(
-    "http://<your-host>:48080", spec(), "<user>", "<password>");
+    "http://<your-host>:48080", spec(), Credentials.password("<user>", "<password>"));
 try {
   // slot.urls(), slot.resourceName(), slot.credentials() ...
   slot.restore();   // roll back to the acquire-time snapshot

@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
@@ -12,6 +13,10 @@ import java.nio.charset.StandardCharsets;
 public class AgentMetricsControllerApi implements com.wxcount.kailash.sdk.api.AgentMetricsApi {
 
   private final ApiClient apiClient;
+
+  public AgentMetricsControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public AgentMetricsControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

@@ -5,13 +5,19 @@
 你会看到每一步返回什么，以及用完后该清理什么。
 
 先按[部署说明](deploy-your-own.zh.md)启动 full 栈。示例地址是 `http://<your-host>:48080`，
-用 HTTP Basic 认证（`-u <user>:<password>`）；standard 和 embedded 的 API 端口分别是
-`12080`、`14080`。只想先试一次申请和释放，可以从[快速开始](quickstart.zh.md)入手。
+使用 Bearer 认证；standard 和 embedded 的 API 端口分别是 `12080`、`14080`。
+下面的 curl 命令需要 `jq` 从登录响应中提取 token。token 有效 12 小时；到期后重新登录
+并使用新 token。运行前把 `<user>` 和 `<password>` 换成你的账号信息。只想先试一次申请
+和释放，可以从[快速开始](quickstart.zh.md)入手。
 
 ## 1. Acquire
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
@@ -59,7 +65,7 @@ curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
 ## 2. 加载 seed（provision）
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/provision \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/provision \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","seedSql":[
@@ -96,7 +102,7 @@ psql "postgresql://ku_a1b2c3d4:<password>@<your-host>:45432/kailash?options=-c%2
 ## 4. 打快照
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot \
   -H 'Content-Type: application/json' \
   -d '{"autoDeleteOnRelease": false}'
@@ -117,7 +123,7 @@ curl -sS -u <user>:<password> -X POST \
 ## 5. 释放源 slot
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
@@ -128,7 +134,7 @@ schema `kg_a1b2c3d4_demo` 随 slot 一起被删掉；快照不受影响——因
 在普通 acquire 上加一个顶层 `snapshotId`：
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"replay","callerApp":"my-suite","callerRun":"run-002","timeoutSeconds":900},
@@ -152,9 +158,9 @@ psql "postgresql://ku_e5f6a7b8:<password>@<your-host>:45432/kailash?options=-c%2
 释放第二个 slot——它上面若有默认基线快照，也会一起删除——然后删掉第 4 步建的模板快照。模板不会随源 slot 级联删除，必须显式清理：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/<secondSlotId>'
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/snapshots/snap-k7Fj3KcYx0mQ9pL2wN8aB'
 ```
 

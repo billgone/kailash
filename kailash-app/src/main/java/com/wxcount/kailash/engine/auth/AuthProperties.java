@@ -178,7 +178,7 @@ public class AuthProperties {
     }
   }
 
-  private boolean basicEnabled = true;
+  private boolean basicEnabled;
 
   @Positive(message = "kailash.auth.ip-failure-limit must be positive")
   private int ipFailureLimit = 30;

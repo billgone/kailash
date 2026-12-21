@@ -70,10 +70,11 @@ The acquire response carries:
 
 Connecting is two steps:
 
-1. **Authenticate with your kailash account** — the same user/password you
-   call the API with, as an `Authorization` header on the WebSocket
-   handshake: `Basic base64(<user>:<password>)`, or `Bearer <token>` from
-   `POST /api/auth/login`.
+1. **Authenticate with your kailash account** — call
+   `POST /api/auth/login` with your username and password, then put the returned
+   token in the WebSocket handshake's `Authorization` header as
+   `Bearer <token>`. Clients that cannot set request headers may use the
+   `?token=<token>` query parameter instead.
 2. **Operate the browser through CDP** — the relay rewrites and filters
    commands and events to restrict the client to the slot's browser context.
 
@@ -97,8 +98,14 @@ explicitly attaches Chrome to a network with external egress.
 
 ## Minimal example
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+export TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"chrome","proxyPort":1080,"callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}
@@ -127,18 +134,19 @@ Response `200` (values abbreviated):
 }
 ```
 
-Use it with any CDP-capable client on `urls.ws` — Playwright, for example:
+Use it with any CDP-capable client on `urls.ws` — Playwright, for example. The
+login command above exports `TOKEN` for this Python example:
 
 ```python
-import base64
+import os
 from playwright.sync_api import sync_playwright
 
 ws_url = slot.urls["ws"]
-auth = base64.b64encode(b"<user>:<password>").decode()
+token = os.environ["TOKEN"]
 
 with sync_playwright() as p:
     browser = p.chromium.connect_over_cdp(
-        ws_url, headers={"Authorization": f"Basic {auth}"}
+        ws_url, headers={"Authorization": f"Bearer {token}"}
     )
     context = browser.contexts[0]  # your slot's browser context
     page = context.new_page()      # acquire created the context, not a page
@@ -149,7 +157,7 @@ with sync_playwright() as p:
 Release when done — the browser context and every page in it are disposed:
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

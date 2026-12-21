@@ -7,8 +7,9 @@ Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts) as *slots*
 acquired from a pool of registered instances.
 
 The module contains a fully generated API layer (openapi-generator `go`
-generator: typed api services + models) plus a thin hand-written facade,
-`NewKailashClient` / `KailashFacade`, which is the recommended entry point.
+generator: typed api services + models) plus a thin hand-written facade.
+Use `NewKailashClientBuilder` to configure a `KailashClient`, then call
+`Build(ctx)` to create it.
 
 ## Installation
 
@@ -41,7 +42,13 @@ import (
 
 func main() {
 	ctx := context.Background()
-	client := kailashclient.NewKailashClient("http://localhost:18080", "user", "password")
+	client, err := kailashclient.NewKailashClientBuilder(
+		"http://localhost:18080",
+		kailashclient.Password("user", "password"),
+	).Build(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	request := kailashclient.AcquireRequest{
 		Spec: kailashclient.DemoSlotSpecAsSlotSpec(
@@ -69,14 +76,18 @@ helpers (`DemoSlotSpecAsSlotSpec`, `PgSlotSpecAsSlotSpec`,
 
 ## Authentication
 
-kailash requires authentication on all `/api/*` endpoints (Basic or Bearer):
+kailash requires authentication on protected `/api/*` endpoints. The Go
+client sends Bearer tokens only:
 
-- `NewKailashClient(baseURL, username, password)` sends HTTP Basic on every
-  request.
-- `client.Login(ctx, username, password)` exchanges the credentials for a
-  Bearer token (TTL 12h on the server) and uses it for subsequent requests;
-  `client.Logout(ctx)` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Password(username, password)` logs in during `Build(ctx)` and sends the
+  returned Bearer token on subsequent requests. A failed login makes
+  `Build(ctx)` return an error and no client.
+- `Token(token)` uses an existing Bearer token without logging in.
+- `NoCredentials()` sends no authentication header, for anonymous endpoints.
+
+`client.Login(ctx, username, password)` remains available to authenticate again
+after logout. `client.Logout(ctx)` revokes the current token and clears the
+client's `Authorization` header; it does not fall back to Basic or log in again.
 
 ## Error handling
 
@@ -96,12 +107,24 @@ if err != nil {
 
 ## Timeouts and retries
 
-The client does not impose its own timeouts or automatic retries — pass a
-`context.Context` with a deadline or set the HTTP client on the facade's
-shared configuration, e.g.
-`client.GetConfig().HTTPClient = &http.Client{Timeout: 30 * time.Second}`
-(constructing a `Configuration` yourself only feeds `NewAPIClient`, bypassing
-the facade's Basic auth and Login/Logout helpers). See the
+The builder imposes no timeout by default and performs no automatic retries.
+Set a timeout before building, or pass a `context.Context` with a deadline to
+each API call:
+
+```go
+client, err := kailashclient.NewKailashClientBuilder(
+	"http://localhost:18080",
+	kailashclient.Password("user", "password"),
+).
+	Timeout(30 * time.Second).
+	Build(ctx)
+```
+
+`HTTPClient(custom)` supplies a custom `*http.Client`, for example to configure
+a `Transport`. `Build` copies the supplied client, preserves its transport and
+other settings, and applies the builder's timeout without mutating the caller's
+instance. Constructing a `Configuration` yourself only feeds `NewAPIClient`,
+bypassing the builder's login and credential handling. See the
 [main README](https://github.com/qiangyt/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 

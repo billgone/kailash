@@ -18,8 +18,10 @@ pub mod apis;
     clippy::into_iter_on_ref
 )]
 pub mod models;
+pub mod credentials;
 pub mod errors;
 pub mod wrapper;
 
+pub use credentials::Credentials;
 pub use errors::KailashApiError;
-pub use wrapper::KailashClient;
+pub use wrapper::{KailashClient, KailashClientBuilder};

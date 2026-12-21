@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.test;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.client.api.SlotControllerApi;
 import com.wxcount.kailash.client.api.SnapshotControllerApi;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
@@ -19,11 +20,13 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,7 +47,8 @@ class KailashSlotExtensionTest {
   @Test
   void forSpec_defaultRestoreEnabled_beforeEachRestores() throws Exception {
     KailashSlotExtension extension =
-        KailashSlotExtension.forSpec(KailashSlot.DEFAULT_BASE_URL, esSpec(), "root", "it-root-pwd");
+        KailashSlotExtension.forSpec(
+            KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.password("root", "it-root-pwd"));
     KailashSlot slot = mock(KailashSlot.class);
     injectSlot(extension, slot);
 
@@ -57,7 +61,10 @@ class KailashSlotExtensionTest {
   void forSpec_restoreDisabled_beforeEachSkipsRestore() throws Exception {
     KailashSlotExtension extension =
         KailashSlotExtension.forSpec(
-            KailashSlot.DEFAULT_BASE_URL, esSpec(), false, "root", "it-root-pwd");
+            KailashSlot.DEFAULT_BASE_URL,
+            esSpec(),
+            false,
+            Credentials.password("root", "it-root-pwd"));
     KailashSlot slot = mock(KailashSlot.class);
     injectSlot(extension, slot);
 
@@ -70,7 +77,10 @@ class KailashSlotExtensionTest {
   void forSpec_restoreDisabled_afterAllStillClosesSlot() throws Exception {
     KailashSlotExtension extension =
         KailashSlotExtension.forSpec(
-            KailashSlot.DEFAULT_BASE_URL, esSpec(), false, "root", "it-root-pwd");
+            KailashSlot.DEFAULT_BASE_URL,
+            esSpec(),
+            false,
+            Credentials.password("root", "it-root-pwd"));
     KailashSlot slot = mock(KailashSlot.class);
     injectSlot(extension, slot);
 
@@ -83,7 +93,10 @@ class KailashSlotExtensionTest {
   void acquireNow_isIdempotentWhenSlotAlreadySet() throws Exception {
     KailashSlotExtension extension =
         KailashSlotExtension.forSpec(
-            KailashSlot.DEFAULT_BASE_URL, esSpec(), false, "root", "it-root-pwd");
+            KailashSlot.DEFAULT_BASE_URL,
+            esSpec(),
+            false,
+            Credentials.password("root", "it-root-pwd"));
     KailashSlot slot = mock(KailashSlot.class);
     injectSlot(extension, slot);
 
@@ -97,7 +110,10 @@ class KailashSlotExtensionTest {
   void beforeAll_isIdempotentWhenAcquireNowAlreadyCalled() throws Exception {
     KailashSlotExtension extension =
         KailashSlotExtension.forSpec(
-            KailashSlot.DEFAULT_BASE_URL, esSpec(), true, "root", "it-root-pwd");
+            KailashSlot.DEFAULT_BASE_URL,
+            esSpec(),
+            true,
+            Credentials.password("root", "it-root-pwd"));
 
     ApiClient apiClient = mock(ApiClient.class);
     SlotControllerApi slotApi = mock(SlotControllerApi.class);
@@ -140,9 +156,90 @@ class KailashSlotExtensionTest {
   }
 
   @Test
+  void forSpec_doesNotAcquireBeforeCallback() {
+    try (MockedStatic<KailashSlot> slots = mockStatic(KailashSlot.class)) {
+      KailashSlotExtension.forSpec(
+          KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.password("root", "it-root-pwd"));
+
+      slots.verifyNoInteractions();
+    }
+  }
+
+  @Test
+  void beforeAll_acquiresWithCredentials() {
+    KailashSlot slot = mock(KailashSlot.class);
+    try (MockedStatic<KailashSlot> slots = mockStatic(KailashSlot.class)) {
+      slots
+          .when(
+              () ->
+                  KailashSlot.acquire(
+                      any(String.class), any(SlotSpec.class), any(Credentials.class)))
+          .thenReturn(slot);
+      KailashSlotExtension extension =
+          KailashSlotExtension.forSpec(
+              KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.password("root", "it-root-pwd"));
+
+      extension.beforeAll(mock(ExtensionContext.class));
+
+      ArgumentCaptor<Credentials> credentials = ArgumentCaptor.forClass(Credentials.class);
+      slots.verify(
+          () -> KailashSlot.acquire(any(String.class), any(SlotSpec.class), credentials.capture()));
+      assertThat(credentials.getValue().kind()).isEqualTo("password");
+    }
+  }
+
+  @Test
+  void acquireNow_acquiresWithCredentials() {
+    KailashSlot slot = mock(KailashSlot.class);
+    try (MockedStatic<KailashSlot> slots = mockStatic(KailashSlot.class)) {
+      slots
+          .when(
+              () ->
+                  KailashSlot.acquire(
+                      any(String.class), any(SlotSpec.class), any(Credentials.class)))
+          .thenReturn(slot);
+      KailashSlotExtension extension =
+          KailashSlotExtension.forSpec(
+              KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.password("root", "it-root-pwd"));
+
+      extension.acquireNow();
+
+      ArgumentCaptor<Credentials> credentials = ArgumentCaptor.forClass(Credentials.class);
+      slots.verify(
+          () -> KailashSlot.acquire(any(String.class), any(SlotSpec.class), credentials.capture()));
+      assertThat(credentials.getValue().kind()).isEqualTo("password");
+    }
+  }
+
+  @Test
+  void forSpecWithoutSnapshot_beforeAllUsesAcquireWithoutSnapshot() {
+    KailashSlot slot = mock(KailashSlot.class);
+    try (MockedStatic<KailashSlot> slots = mockStatic(KailashSlot.class)) {
+      slots
+          .when(
+              () ->
+                  KailashSlot.acquireWithoutSnapshot(
+                      any(String.class), any(SlotSpec.class), any(Credentials.class)))
+          .thenReturn(slot);
+      KailashSlotExtension extension =
+          KailashSlotExtension.forSpecWithoutSnapshot(
+              KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.token("tok-1"));
+
+      extension.beforeAll(mock(ExtensionContext.class));
+
+      slots.verify(
+          () ->
+              KailashSlot.acquireWithoutSnapshot(
+                  any(String.class), any(SlotSpec.class), any(Credentials.class)));
+      assertThat(extension.slot()).isSameAs(slot);
+    }
+  }
+
+  @Test
   void afterAll_closesSlotAndResetsToNull_allowsReacquire() throws Exception {
     KailashSlotExtension extension =
-        KailashSlotExtension.forSpec(KailashSlot.DEFAULT_BASE_URL, esSpec(), "root", "it-root-pwd");
+        KailashSlotExtension.forSpec(
+            KailashSlot.DEFAULT_BASE_URL, esSpec(), Credentials.password("root", "it-root-pwd"));
     KailashSlot slot = mock(KailashSlot.class);
     injectSlot(extension, slot);
 
@@ -193,7 +290,10 @@ class KailashSlotExtensionTest {
 
     KailashSlotExtension extension =
         KailashSlotExtension.forSpec(
-            KailashSlot.DEFAULT_BASE_URL, esSpec(), true, "root", "it-root-pwd");
+            KailashSlot.DEFAULT_BASE_URL,
+            esSpec(),
+            true,
+            Credentials.password("root", "it-root-pwd"));
     injectSlot(extension, slot);
     assertThat(extension.urls()).containsExactlyEntriesOf(Map.of("http", "http://es:9200"));
 

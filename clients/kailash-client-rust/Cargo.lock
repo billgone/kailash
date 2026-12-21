@@ -957,7 +957,6 @@ dependencies = [
 name = "kailash-client"
 version = "0.10.5"
 dependencies = [
- "base64 0.22.1",
  "bytes",
  "chrono",
  "futures-util",

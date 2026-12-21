@@ -3,13 +3,10 @@ pub struct Configuration {
     pub base_path: String,
     pub user_agent: Option<String>,
     pub client: reqwest::Client,
-    pub basic_auth: Option<BasicAuth>,
     pub oauth_access_token: Option<String>,
     pub bearer_access_token: Option<String>,
     pub api_key: Option<ApiKey>,
 }
-
-pub type BasicAuth = (String, Option<String>);
 
 #[derive(Debug, Clone)]
 pub struct ApiKey {
@@ -29,7 +26,6 @@ impl Default for Configuration {
             base_path: "http://localhost:18080".to_owned(),
             user_agent: Some("OpenAPI-Generator/0.10.5/rust".to_owned()),
             client: reqwest::Client::new(),
-            basic_auth: None,
             oauth_access_token: None,
             bearer_access_token: None,
             api_key: None,

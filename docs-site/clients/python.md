@@ -26,9 +26,12 @@ The example connects to the local full stack on `48080`; use `12080` for
 standard or `14080` for embedded.
 
 ```python
-from kailash_client import AcquireRequest, KailashClient, RedisSlotSpec, Slot, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, Slot, SlotSpec
 
-client = KailashClient("http://localhost:48080", auth=("<user>", "<password>"))
+client = KailashClient.builder(
+    "http://localhost:48080",
+    Credentials.password("<user>", "<password>"),
+).build()
 
 slot: Slot = client.slots.acquire(
     AcquireRequest(
@@ -69,15 +72,19 @@ Pass no `base_url` and it defaults to `http://localhost:18080`.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `KailashClient.builder(base_url, credentials).build()`:
 
-- `KailashClient(base_url, auth=(username, password))` sends HTTP Basic on
-  every request.
-- `client.login(username, password)` exchanges the credentials for a Bearer
-  token (12h TTL on the server) and uses it for subsequent requests;
-  `client.logout()` revokes it and falls back to Basic (or clears the header
-  if no Basic credentials were given).
+- `Credentials.password(username, password)` logs in once during `build()`;
+  every later request carries the returned `Bearer` token. The server token
+  lifetime is 12 hours.
+- `Credentials.token(token)` skips login and sends the supplied token.
+- `Credentials.none()` skips login and sends no authentication header.
+
+Configure options such as `timeout(seconds)` between `builder(...)` and
+`build()`. After `client.logout()` revokes the token, the client sends no
+authentication header; call `client.login(username, password)` to authenticate
+again. A `401` response does not trigger an automatic login.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -97,6 +104,6 @@ except ApiException as e:
     print(err.status, err.message, err.message_key)
 ```
 
-To bound a call's duration, pass `_request_timeout=...` or configure the
-urllib3 pool on the generated `Configuration`. The client sets no timeout
-and does not retry for you.
+Set a request timeout with `.timeout(seconds)` between `builder(...)` and
+`build()`. It applies to the login request and every later request. The client
+sets no timeout by default and does not retry automatically.

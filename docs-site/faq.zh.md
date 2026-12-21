@@ -8,7 +8,19 @@ tags: [faq]
 下一步操作，尽量不用翻实现代码。需要完整字段和错误码时查 [API 参考](api-reference.zh.md)，
 想理解状态和权限则看[概念](concepts/slots-lifecycle.zh.md)。
 
-所有示例都假设 API 在 `http://<your-host>:48080`、走 Basic 认证——换成你实例的 host/端口和自己的凭证即可。
+所有示例都假设 API 在 `http://<your-host>:48080`。curl 命令需要 `curl` 和 `jq`。
+把 `<user>` 和 `<password>` 换成你的账号信息，在第一个示例中登录一次，后面的受保护
+请求复用 shell 变量 `$TOKEN`。token 有效 12 小时；到期后重新登录并使用新 token。
+
+## `curl -u` 得到 401 { #curl-u-gets-401}
+
+**你看到：** 用 `curl -u` 发出的请求被 `401` 拒绝。
+
+**原因：** HTTP Basic 缺省关闭。必须先用用户名和密码换取 Bearer token。
+
+**处置：** 按第一个示例调用 `POST /api/auth/login`，用 `jq` 提取返回的 token，再给
+每个受保护请求带 `Authorization: Bearer $TOKEN`。只有刻意验证 Basic 通道本身时才
+设置 `KAILASH_AUTH_BASIC_ENABLED=true`，不要把它作为正常客户端配置。
 
 ## acquire 报 400：校验失败 { #acquire-fails-with-400-validation-failed }
 
@@ -23,7 +35,11 @@ tags: [faq]
 **处置：** 对照该 category 的字段清单复查 spec（[Categories 章](categories/postgresql.zh.md)每个 category 一页，字段约束都在）。报错消息会指明被拒的字段。
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600}}'
 ```
@@ -51,7 +67,7 @@ curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
 就退避重试；过期 `410` 等键释放；参数不一致 `400` 则恢复原请求、换新键，或先 release：
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600},"idempotencyKey":"run-1:redis-main"}'
 ```
@@ -67,7 +83,7 @@ curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
 **处置：** 先 enable（要 ROOT）再 acquire：
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/enable
 ```
 
@@ -82,7 +98,7 @@ curl -sS -u <user>:<password> -X POST \
 **处置：** 先看实例与健康状态：
 
 ```bash
-curl -sS -u <user>:<password> http://<your-host>:48080/api/categories/redis/instances
+curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories/redis/instances
 ```
 
 - 实例 `healthy: false` → 确认该资源在其申报 endpoint 上真的可达；agent 的探测再次成功会自动翻回健康。若地址或凭证已永久变更，改 agent 的 `agent.yml` 后重启 agent（注册是 upsert 语义）。
@@ -101,10 +117,10 @@ curl -sS -u <user>:<password> http://<your-host>:48080/api/categories/redis/inst
 先确认不是仍在运行的测试；非 ROOT 用户操作别人的 slot 会收到 403。
 
 ```bash
-curl -sS -u <user>:<password> \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   'http://<your-host>:48080/api/slots?callerApp=my-app&callerRun=run-42&size=100'
 
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
@@ -119,7 +135,7 @@ release 会连底层资源一起 deprovision，基础设施侧不留任何东西
 **处置：** 给 slot 打快照时带 `autoDeleteOnRelease: false`——模板快照与 slot 的日常清理解耦，能活过 release，之后还能分发到新 slot 上：
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot \
   -H 'Content-Type: application/json' \
   --data '{"autoDeleteOnRelease": false}'
@@ -183,7 +199,7 @@ TTL 与 sweeper 的完整模型：[slot 与生命周期](concepts/slots-lifecycl
 **处置：** 重新 acquire 一个新 slot；如果 slot 总比测试先到期，下次 acquire 调大 `timeoutSeconds`。想还原该 slot 的完整生命周期，读它的审计轨迹——owner 能查的前提是审计里还留着该 slot 的 ACQUIRE 成功行（slot 行删除后归属判定靠它）；审计行清空（过保留期或被 purge）后只有 ROOT 能查——ROOT 拿到（多半为空的）列表，原 owner 会 403：
 
 ```bash
-curl -sS -u <user>:<password> \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/history
 ```
 

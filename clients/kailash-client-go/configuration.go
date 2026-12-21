@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 type contextKey string
@@ -22,11 +23,6 @@ var (
 
 	ContextOperationServerVariables = contextKey("serverOperationVariables")
 )
-
-type BasicAuth struct {
-	UserName string `json:"userName,omitempty"`
-	Password string `json:"password,omitempty"`
-}
 
 type APIKey struct {
 	Key    string
@@ -56,6 +52,8 @@ type Configuration struct {
 	Servers          ServerConfigurations
 	OperationServers map[string]ServerConfigurations
 	HTTPClient       *http.Client
+
+	defaultHeaderMu sync.RWMutex
 }
 
 func NewConfiguration() *Configuration {
@@ -75,7 +73,28 @@ func NewConfiguration() *Configuration {
 }
 
 func (c *Configuration) AddDefaultHeader(key string, value string) {
+	c.defaultHeaderMu.Lock()
+	defer c.defaultHeaderMu.Unlock()
+	if c.DefaultHeader == nil {
+		c.DefaultHeader = make(map[string]string)
+	}
 	c.DefaultHeader[key] = value
+}
+
+func (c *Configuration) DeleteDefaultHeader(key string) {
+	c.defaultHeaderMu.Lock()
+	defer c.defaultHeaderMu.Unlock()
+	delete(c.DefaultHeader, key)
+}
+
+func (c *Configuration) DefaultHeaderSnapshot() map[string]string {
+	c.defaultHeaderMu.RLock()
+	defer c.defaultHeaderMu.RUnlock()
+	snapshot := make(map[string]string, len(c.DefaultHeader))
+	for key, value := range c.DefaultHeader {
+		snapshot[key] = value
+	}
+	return snapshot
 }
 
 func (sc ServerConfigurations) URL(index int, variables map[string]string) (string, error) {

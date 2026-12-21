@@ -81,6 +81,7 @@ public class ObservabilityAuthFilter extends OncePerRequestFilter {
       throws IOException {
     response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
     response.setHeader(HttpHeaders.WWW_AUTHENTICATE, authProvider.wwwAuthenticateChallenge());
+    response.setHeader(AuthProvider.AUTH_MODE_HEADER, authProvider.authMode());
     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
     ErrorResponse body =
         new ErrorResponse(e.getCode(), fallbackMessage(e), e.getErrorCode().messageKey(), null);

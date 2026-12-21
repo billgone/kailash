@@ -25,8 +25,14 @@ can use that pair to connect to both resources.
 Add `requestedCredentials` with `username` + `password` to each spec that
 should share the login:
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"app",
@@ -34,7 +40,7 @@ curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
           "requestedCredentials":{"username":"it-suite","password":"<group-password>"}}}
 JSON
 
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"minio","bucket":"uploads",

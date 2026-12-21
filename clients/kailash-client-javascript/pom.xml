@@ -90,6 +90,8 @@
                         <configuration>
                             <inputSpec>${project.basedir}/src/main/resources/kailash-api.yaml</inputSpec>
                             <generatorName>javascript</generatorName>
+
+                            <templateDirectory>${project.basedir}/templates</templateDirectory>
                             <output>${project.basedir}/target/generated</output>
                             <generateApis>true</generateApis>
                             <generateSupportingFiles>true</generateSupportingFiles>

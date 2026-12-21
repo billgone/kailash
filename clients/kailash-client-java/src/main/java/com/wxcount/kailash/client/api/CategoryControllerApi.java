@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import java.util.List;
 import tools.jackson.core.type.TypeReference;
 
@@ -12,6 +13,10 @@ import tools.jackson.core.type.TypeReference;
 public class CategoryControllerApi implements com.wxcount.kailash.sdk.api.CategoriesApi {
 
   private final ApiClient apiClient;
+
+  public CategoryControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public CategoryControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

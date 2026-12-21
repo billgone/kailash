@@ -5,51 +5,96 @@ package kailashclient
 
 import (
 	"context"
-	"encoding/base64"
+	"errors"
 	"fmt"
+	"net/http"
+	"time"
 )
 
-func NewKailashClient(baseURL string, auth ...string) *KailashFacade {
+type KailashClientBuilder struct {
+	baseURL     string
+	credentials Credentials
+	timeout     time.Duration
+	httpClient  *http.Client
+}
+
+func NewKailashClientBuilder(baseURL string, credentials Credentials) *KailashClientBuilder {
+	return &KailashClientBuilder{baseURL: baseURL, credentials: credentials}
+}
+
+func (b *KailashClientBuilder) Timeout(d time.Duration) *KailashClientBuilder {
+	b.timeout = d
+	return b
+}
+
+func (b *KailashClientBuilder) HTTPClient(hc *http.Client) *KailashClientBuilder {
+	b.httpClient = hc
+	return b
+}
+
+func (b *KailashClientBuilder) Build(ctx context.Context) (*KailashClient, error) {
+	kind := b.credentials.Kind()
+	if kind != credentialKindPassword && kind != credentialKindToken && kind != credentialKindNone {
+		return nil, errors.New("kailashclient: credentials is required")
+	}
+
+	cfg := b.configuration()
+	switch kind {
+	case credentialKindPassword:
+		token, err := loginToken(ctx, NewAPIClient(cfg), b.credentials.username, b.credentials.password)
+		if err != nil {
+			return nil, err
+		}
+		cfg.AddDefaultHeader("Authorization", "Bearer "+token)
+	case credentialKindToken:
+		cfg.AddDefaultHeader("Authorization", "Bearer "+b.credentials.token)
+	}
+	return &KailashClient{APIClient: NewAPIClient(cfg)}, nil
+}
+
+func (b *KailashClientBuilder) configuration() *Configuration {
+	httpClient := b.httpClient
+	if httpClient == nil {
+		httpClient = &http.Client{}
+	} else {
+		copied := *httpClient
+		httpClient = &copied
+	}
+	httpClient.Timeout = b.timeout
+
 	cfg := NewConfiguration()
-	cfg.Servers = ServerConfigurations{{URL: baseURL}}
-	f := &KailashFacade{
-		APIClient:   NewAPIClient(cfg),
-		basicHeader: "",
-	}
-	if len(auth) == 2 {
-		f.basicHeader = "Basic " + base64.StdEncoding.EncodeToString([]byte(auth[0]+":"+auth[1]))
-		cfg.AddDefaultHeader("Authorization", f.basicHeader)
-	}
-	return f
+	cfg.Servers = ServerConfigurations{{URL: b.baseURL}}
+	cfg.HTTPClient = httpClient
+	return cfg
 }
 
-type KailashFacade struct {
+type KailashClient struct {
 	*APIClient
-	basicHeader string
 }
 
-func (f *KailashFacade) Login(ctx context.Context, username, password string) error {
-	req := f.AuthControllerAPI.Login(ctx)
-	req = req.LoginRequest(LoginRequest{Username: username, Password: password})
-	result, _, err := req.Execute()
+func (c *KailashClient) Login(ctx context.Context, username, password string) error {
+	token, err := loginToken(ctx, c.APIClient, username, password)
 	if err != nil {
-		return fmt.Errorf("kailash login: %w", err)
+		return err
 	}
-	if result == nil || result.Token == nil {
-		return fmt.Errorf("kailash login: empty token in response")
-	}
-	f.APIClient.GetConfig().AddDefaultHeader("Authorization", "Bearer "+*result.Token)
+	c.APIClient.GetConfig().AddDefaultHeader("Authorization", "Bearer "+token)
 	return nil
 }
 
-func (f *KailashFacade) Logout(ctx context.Context) error {
-	defer func() {
-		if f.basicHeader != "" {
-			f.APIClient.GetConfig().AddDefaultHeader("Authorization", f.basicHeader)
-		} else {
-			delete(f.APIClient.GetConfig().DefaultHeader, "Authorization")
-		}
-	}()
-	_, err := f.AuthControllerAPI.Logout(ctx).Execute()
+func (c *KailashClient) Logout(ctx context.Context) error {
+	defer c.APIClient.GetConfig().DeleteDefaultHeader("Authorization")
+	_, err := c.AuthControllerAPI.Logout(ctx).Execute()
 	return err
+}
+
+func loginToken(ctx context.Context, apiClient *APIClient, username, password string) (string, error) {
+	req := apiClient.AuthControllerAPI.Login(ctx)
+	result, _, err := req.LoginRequest(LoginRequest{Username: username, Password: password}).Execute()
+	if err != nil {
+		return "", fmt.Errorf("kailash login: %w", err)
+	}
+	if result == nil || result.Token == nil || *result.Token == "" {
+		return "", errors.New("kailash login: missing token in response")
+	}
+	return *result.Token, nil
 }

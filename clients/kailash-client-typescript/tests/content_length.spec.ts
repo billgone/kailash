@@ -8,7 +8,7 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { FetchAPI } from "../src/runtime";
 
-import { KailashClient } from "../src/client";
+import { Credentials, KailashClient } from "../src";
 
 describe("login request carries Content-Length (real server, real fetch)", () => {
   let server: Server;
@@ -39,9 +39,9 @@ describe("login request carries Content-Length (real server, real fetch)", () =>
 
   it("sends Content-Length equal to the body byte count and no Transfer-Encoding", async () => {
 
-    const client = new KailashClient(baseUrl, ["u", "p"], fetch as unknown as FetchAPI);
-
-    await client.login("u", "p");
+    const client = await KailashClient.builder(baseUrl, Credentials.password("u", "p"))
+      .fetchApi(fetch as unknown as FetchAPI)
+      .build();
 
     expect(gotTransferEncoding).toBeUndefined();
     expect(gotContentLength).toBe(String(gotBodyBytes));

@@ -1,46 +1,79 @@
 // Copyright (c) 2026 Yiting Qiang
 // SPDX-License-Identifier: MIT
 
+use std::time::Duration;
+
 use crate::apis::configuration::Configuration;
+use crate::Credentials;
 
 pub struct KailashClient {
     pub configuration: Configuration,
-    basic: Option<String>,
+    timeout: Option<Duration>,
 }
 
-fn client_with_auth(auth_header: Option<&str>) -> reqwest::Client {
+fn client_with_auth(
+    auth_header: Option<&str>,
+    timeout: Option<Duration>,
+) -> Result<reqwest::Client, Box<dyn std::error::Error>> {
     let mut headers = reqwest::header::HeaderMap::new();
     if let Some(value) = auth_header {
 
         headers.insert(
             reqwest::header::AUTHORIZATION,
-            reqwest::header::HeaderValue::from_str(value)
-                .expect("invalid Authorization header value"),
+            reqwest::header::HeaderValue::from_str(value)?,
         );
     }
-    reqwest::Client::builder()
-        .default_headers(headers)
-        .build()
-        .expect("reqwest client build")
+    let mut client = reqwest::Client::builder().default_headers(headers);
+    if let Some(timeout) = timeout {
+        client = client.timeout(timeout);
+    }
+    Ok(client.build()?)
+}
+
+pub struct KailashClientBuilder {
+    base_url: String,
+    credentials: Credentials,
+    timeout: Option<Duration>,
+}
+
+impl KailashClientBuilder {
+        pub fn timeout(mut self, d: Duration) -> Self {
+        self.timeout = Some(d);
+        self
+    }
+
+        pub async fn build(self) -> Result<KailashClient, Box<dyn std::error::Error>> {
+        let configuration = Configuration {
+            base_path: self.base_url,
+            client: client_with_auth(None, self.timeout)?,
+            ..Default::default()
+        };
+        let mut client = KailashClient {
+            configuration,
+            timeout: self.timeout,
+        };
+
+        match self.credentials {
+            Credentials::Password { username, password } => {
+                client.login(&username, &password).await?;
+            }
+            Credentials::Token(token) => {
+                let bearer = format!("Bearer {token}");
+                client.configuration.client = client_with_auth(Some(&bearer), self.timeout)?;
+            }
+            Credentials::None => {}
+        }
+        Ok(client)
+    }
 }
 
 impl KailashClient {
-    pub fn new(base_url: &str, auth: Option<(&str, &str)>) -> Self {
-        let mut configuration = Configuration {
-            base_path: base_url.to_string(),
-            ..Default::default()
-        };
-        let basic = auth.map(|(user, password)| {
-            use base64::Engine;
-            format!(
-                "Basic {}",
-                base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"))
-            )
-        });
-        if let Some(value) = &basic {
-            configuration.client = client_with_auth(Some(value));
+        pub fn builder(base_url: &str, credentials: Credentials) -> KailashClientBuilder {
+        KailashClientBuilder {
+            base_url: base_url.to_string(),
+            credentials,
+            timeout: None,
         }
-        KailashClient { configuration, basic }
     }
 
     pub async fn login(
@@ -55,14 +88,14 @@ impl KailashClient {
         let result = crate::apis::auth_controller_api::login(&self.configuration, request).await?;
         let token = result.token.ok_or("login response missing token")?;
         let bearer = format!("Bearer {token}");
-        self.configuration.client = client_with_auth(Some(&bearer));
+        self.configuration.client = client_with_auth(Some(&bearer), self.timeout)?;
         Ok(())
     }
 
     pub async fn logout(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        crate::apis::auth_controller_api::logout(&self.configuration).await?;
+        let result = crate::apis::auth_controller_api::logout(&self.configuration).await;
 
-        self.configuration.client = client_with_auth(self.basic.as_deref());
-        Ok(())
+        self.configuration.client = client_with_auth(None, self.timeout)?;
+        result.map_err(Into::into)
     }
 }

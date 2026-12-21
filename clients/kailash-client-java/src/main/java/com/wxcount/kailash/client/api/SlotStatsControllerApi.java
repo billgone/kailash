@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -13,6 +14,10 @@ import java.util.List;
 public class SlotStatsControllerApi implements com.wxcount.kailash.sdk.api.SlotStatsApi {
 
   private final ApiClient apiClient;
+
+  public SlotStatsControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public SlotStatsControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

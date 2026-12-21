@@ -10,25 +10,19 @@ tags: [client]
 
 ## 认证 { #authentication }
 
-除登录端点外，`/api/*` 请求需要认证。以下两种方式以 `http://<your-host>:48080` 为例。
+除登录端点外，`/api/*` 请求需要认证。先登录拿一次 token，之后每个请求带
+`Authorization: Bearer <token>`。服务端 token 有效期为 12 小时。HTTP Basic
+缺省关闭。
 
-- **HTTP Basic**——每个请求带凭证：
+```bash
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
 
-  ```bash
-  curl -sS -u <user>:<password> http://<your-host>:48080/api/categories
-  ```
+curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories
+```
 
-- **Bearer token**——凭证换一次 token（服务端 TTL 12h），之后带 token：
-
-  ```bash
-  TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
-    -H 'Content-Type: application/json' \
-    -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
-
-  curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories
-  ```
-
-  吊销用 `POST /api/auth/logout`（带同一个 `Authorization` 头）。
+吊销用 `POST /api/auth/logout`（带同一个 `Authorization` 头）。
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
@@ -41,7 +35,7 @@ tags: [client]
 **acquire**——`POST /api/slots`。一个 `redis` slot，带上所有 category 都必填的基类字段（`callerApp`、`callerRun`、`timeoutSeconds`）：
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600}}'
 ```
@@ -74,7 +68,7 @@ curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
 **release**——`DELETE /api/slots/{slotId}`，把底层资源连同 slot 记录一起清掉：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

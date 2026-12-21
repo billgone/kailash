@@ -97,6 +97,10 @@ Every `/api/*` call is authenticated. Use the ROOT password you set in
 python3 user.py create alice '<password>'
 ```
 
+The curl commands below require `curl` and `jq`. Replace `<password>` with the
+password you just set, then log in as `alice` to obtain a Bearer token. The token
+is valid for 12 hours; after it expires, log in again and use the new token.
+
 Choose the row for your stack, then put its port and category in the request.
 These are also the combinations used by `check.py --smoke-slot`, from
 `default_smoke_category` in `stack.json` and `KAILASH_API_PORT` in `.env.example`:
@@ -108,7 +112,11 @@ These are also the combinations used by `check.py --smoke-slot`, from
 | `deploy/embedded/` | `http://<your-host>:14080` | `postgresql` |
 
 ```bash
-curl -sS -u alice:<password> -X POST http://<your-host>:<API_PORT>/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:<API_PORT>/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"alice","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:<API_PORT>/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"<category-from-table>","callerApp":"quickstart","callerRun":"first-try","timeoutSeconds":300}}'
 ```

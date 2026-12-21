@@ -15,13 +15,36 @@ tags: [guide]
 
 - **URL**：`http://<kailash-host>:<port>/api/mcp`（本地栈就是
   `http://127.0.0.1:48080/api/mcp`）
-- **认证**：以下示例使用 HTTP **Basic**。也可用 `POST /api/auth/login` 换取的
-  Bearer token。工具以你的身份执行，归属规则不变。
+- **认证**：用 `POST /api/auth/login` 换来的 Bearer token。工具以你的身份执行，
+  归属规则不变。HTTP Basic 缺省关闭；不要用 Basic 配置 MCP。
 - **Accept**：每个请求都要带 `Accept: application/json, text/event-stream`（MCP
   streamable-HTTP 规范的要求；主流客户端默认就会带）
 
-在客户端 MCP 配置里填 URL 和认证头。local 模式用 Basic 时，头的格式是
-`Authorization: Basic <base64(user:password)>`；具体配置文件格式按你的客户端文档填写。
+用 `curl` 和 `jq` 申请 token（两者都需要）。把 `<user>` 和 `<password>` 换成你的
+Kailash 账号信息：
+
+```bash
+TOKEN=$(curl -sS -X POST http://<kailash-host>:<port>/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+```
+
+在客户端 MCP 配置里填 URL 和认证头。具体配置文件格式按你的客户端文档填写；
+认证头的形态如下：
+
+```json
+{
+  "mcpServers": {
+    "kailash": {
+      "url": "http://<kailash-host>:<port>/api/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+token 在服务端有效 **12 小时**。过期后 MCP 调用返回 `401`：重新登录，并把配置里的
+token 换成新值。不要把这种 token 当作长期凭证。
 
 ## 无会话设计 { #stateless-by-design }
 
@@ -59,8 +82,9 @@ MCP 端点在服务端**不保存任何会话状态**：
 
 ## 排障 { #troubleshooting }
 
-- **每次调用都 401**：检查账号凭证和 `Authorization` 请求头。Basic 凭证没有
-  token TTL；重新编码请求头不会修复错误密码。Bearer token 则需检查有效期和吊销状态。
+- **每次调用都 401**：检查 Bearer token 是否已过期（有效期 12 小时），或是否已通过
+  logout 吊销。这两种情况都要重新登录，并更新 MCP 配置里的 `Authorization` 头；
+  同时确认头里的形态是 `Bearer <token>`。
 - **400 提到 "Accept"**：客户端必须同时发送 `application/json` 和 `text/event-stream`。
 - **所有工具都无法连接**：先检查 URL、端口和网络，再访问 `GET /actuator/health` 检查服务。
 - **"Session not found"**：此端点不保存 MCP 会话。检查错误是否来自客户端、代理或其他服务，

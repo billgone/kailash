@@ -37,9 +37,12 @@ Then run `node --import ./register-loader.mjs your-script.mjs`.
 Acquire a `redis` slot, print its connection URL, release in `finally` (the form that also deprovisions the underlying resource). The example passes the full reference stack's local address explicitly (`48080`; the standard stack serves `12080`, the embedded stack `14080`):
 
 ```ts
-import { KailashClient } from "kailash-client-ts";
+import { Credentials, KailashClient } from "kailash-client-ts";
 
-const client = new KailashClient("http://localhost:48080", ["<user>", "<password>"]);
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
 
 const slot = await client.slots.acquire({
   acquireRequest: {
@@ -72,21 +75,25 @@ generated api as a property: `client.slots`, `client.snapshots`,
 `client.slotList`, `client.probe`, `client.audit`, `client.cdp`.
 Omitting `baseUrl` defaults to `http://localhost:18080`.
 
-For middleware or custom `fetch` setup, create the generated `Configuration`
-and pass it to the API classes. If you only need to replace `fetch`, pass
-`fetchApi` as the third `KailashClient` constructor argument.
+For middleware or custom `fetch` setup, call `.middleware(...)` or
+`.fetchApi(...)` on the builder before `build()`.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `await KailashClient.builder(baseUrl, credentials).build()`:
 
-- `new KailashClient(baseUrl, [username, password])` sends HTTP Basic on
-  every request.
-- `await client.login(username, password)` exchanges the credentials for a
-  Bearer token (12h TTL on the server) and uses it for subsequent requests;
-  `await client.logout()` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials.password(username, password)` logs in once during `build()`;
+  every later request carries the returned `Bearer` token. The server token
+  lifetime is 12 hours.
+- `Credentials.token(token)` skips login and sends the supplied token.
+- `Credentials.none()` skips login and sends no authentication header.
+
+Configure options such as `timeout(ms)`, `fetchApi(...)`, and `middleware(...)`
+between `builder(...)` and `build()`. After `await client.logout()` revokes the
+token, the client sends no authentication header; call
+`await client.login(username, password)` to authenticate again. A `401`
+response does not trigger an automatic login.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -106,6 +113,6 @@ try {
 }
 ```
 
-For timeouts, configure a custom `fetchApi`, for example with
-`AbortSignal.timeout(...)`, and pass it as the third constructor argument.
-The client itself sets no timeout and does not retry automatically.
+Set a request timeout with `.timeout(ms)` between `builder(...)` and
+`build()`. It applies to the login request and every later request. The client
+sets no timeout by default and does not retry automatically.

@@ -418,8 +418,8 @@ an extra allow-listed target becomes reachable after reconfiguring.
 
 Prerequisites:
 
-- Python 3 with the `kailash-client` package (**0.10.x or newer**) and
-  `playwright` (with Chromium) installed.
+- Python 3 with the `kailash-client` package (**0.10.x or newer**),
+  `playwright` (with Chromium), and `requests` installed.
 - A running tunnel server, and a kailash account that can complete the
   handshake with it.
 - The `chrome` category enabled on the kailash server.

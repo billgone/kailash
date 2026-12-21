@@ -8,7 +8,7 @@
 ## 约定 { #conventions }
 
 - **Base URL**——本站示例都用 `http://<your-host>:48080`；换成你实例的 host 与 API 端口即可。
-- **认证**——除登录端点外，`/api/*` 请求需要认证。使用 HTTP Basic 或 Bearer token。`POST /api/auth/login`、`/v3/api-docs` 与 `/actuator/health` 可匿名访问。`/actuator/metrics` 与 `/actuator/prometheus` 仅 ROOT 可调用，USER/AGENT 返回 403。见[认证与归属](concepts/auth-ownership.zh.md)。
+- **认证**——除登录端点外，`/api/*` 请求需要认证。先调 `POST /api/auth/login` 传入用户名和密码，再在每个受保护请求上带 `Authorization: Bearer <token>`。token 默认有效 12 小时；到期后重新登录。收到 `401` 不会自动重新登录，也不会重放原请求。HTTP Basic 缺省关闭；只有验证 Basic 通道本身时才设置 `KAILASH_AUTH_BASIC_ENABLED=true`。`POST /api/auth/login`、`/v3/api-docs` 与 `/actuator/health` 可匿名访问。`/actuator/metrics` 与 `/actuator/prometheus` 仅 ROOT 可调用，USER/AGENT 返回 403。见[认证与归属](concepts/auth-ownership.zh.md)。
 - **角色**——`ROOT` 是管理员角色；下文的「any user」指 `ROOT` 或 `USER`。`AGENT` 是给数据面进程用的服务账号，不是给人用的 slot 消费账号；白名单只有 `/api/internal/dataplane/**`、只读 `GET /api/categories` 及其子路径、`/api/auth/**`。其余 `/api/*` 一律 403——包括 `GET /api/slots` 与 `GET /api/users/me`。slot 与 snapshot 端点还受**归属**门禁：非 ROOT 调用方只能碰自己 acquire 的资源。
 - **错误**——失败返回 JSON body，含 `code`、`message`、`messageKey`、`args`。`code` 是稳定可 grep 的 `PREFIX-NNNN` 形态（如 `SLOT-1017`）；全表见[下方错误码节](#error-codes)。bean 校验失败（请求体缺必填字段）以 `400` + message key `wxcount.validation.failed` 呈现。请求体里的未知字段（拼写错的键，或放错层级的字段——比如把 `idempotencyKey` 放进 `spec` 而不是 acquire 请求的顶层）以 `400 SYS-3007` 拒绝；此前它们被静默忽略，导致拼写错的 `idempotencyKey` 看起来被接受、实际什么都没做。`400` 响应的 message 会点名违规字段；MCP 面的工具错误消息以同样形态点名。
 - **请求体**——带请求体的请求必须带 `Content-Length`。以 `Transfer-Encoding: chunked`
@@ -133,7 +133,9 @@ agent 指标转发的手动控制入口，机制见[指标与监控](administrat
 
 ## 认证 { #auth }
 
-Bearer 通道的 token 兑换。完整认证模型——Basic vs Bearer、`?token=` 回退——见[认证与归属](concepts/auth-ownership.zh.md)。
+Bearer 通道的 token 兑换。完整认证模型——默认使用 Bearer、可选的 Basic 通道、`?token=` 回退——见[认证与归属](concepts/auth-ownership.zh.md)。
+
+认证过滤器返回 `401` 时带 `WWW-Authenticate: Bearer realm="kailash"`，并用 `X-Kailash-Auth-Mode: local` 或 `external` 告知账号模式。local 模式显式打开 Basic 通道时，挑战头同时列出两种方式：`Basic realm="kailash", Bearer realm="kailash"`。客户端应按 `X-Kailash-Auth-Mode` 选择登录流程，不要从挑战头推断账号模式。
 
 不能设置请求头的 CDP 客户端可在 `/api/slots/{slotId}/cdp` WebSocket 升级和
 `/api/slots/{slotId}/cdp/json/version|list` 发现端点使用 `?token=<bearer>`。其他需要认证的
@@ -167,8 +169,8 @@ slot 归属检查与 WebSocket 握手同一套，另支持上文提到的 `?toke
 
 | Method | Path | 谁能调 | 说明 |
 | --- | --- | --- | --- |
-| `POST` | `/api/auth/login` | anonymous | 验密并返回 Bearer token。token TTL 缺省 12h（`kailash.auth.token-ttl`）。有限流：同一 IP + 用户名下 5 次失败锁定 5 分钟，Basic 通道的失败计入同一窗口。 |
-| `POST` | `/api/auth/logout` | authenticated | 吊销本请求所用的 Bearer token（幂等）。Basic 通道调用 → 400。 |
+| `POST` | `/api/auth/login` | anonymous | 验密并返回 Bearer token。token TTL 缺省 12h（`kailash.auth.token-ttl`）。有限流：同一 IP + 用户名下 5 次失败锁定 5 分钟，可选 Basic 通道的失败计入同一窗口。 |
+| `POST` | `/api/auth/logout` | authenticated | 吊销本请求所用的 Bearer token（幂等）。请求未带 Bearer token → 400。 |
 
 ## MCP { #mcp }
 
@@ -178,7 +180,7 @@ servlet 注册在 `/api/mcp`（`McpServerConfiguration`）。它把常用 REST �
 
 | Method | Path | 谁能调 | 说明 |
 | --- | --- | --- | --- |
-| `POST` | `/api/mcp` | any user | MCP JSON-RPC over streamable HTTP。用与 REST API 相同的 Basic/Bearer 凭证认证（auth filter 覆盖该路径；AGENT 白名单账号与其余非数据面 `/api/*` 路径一样被拒），每个 tool 都以调用者身份执行——归属规则照常。要求 `Accept: application/json, text/event-stream`。无状态：不下发也不校验 `Mcp-Session-Id`。 |
+| `POST` | `/api/mcp` | any user | MCP JSON-RPC over streamable HTTP。用 `POST /api/auth/login` 换来的 Bearer token 认证（auth filter 覆盖该路径；AGENT 白名单账号与其余非数据面 `/api/*` 路径一样被拒），每个 tool 都以调用者身份执行——归属规则照常。要求 `Accept: application/json, text/event-stream`。无状态：不下发也不校验 `Mcp-Session-Id`。 |
 | `GET` / `DELETE` | `/api/mcp` | any user | 答 `405`——server 从不主动推送消息，也没有可关闭的会话。 |
 
 ## 数据面内部端点（dataplane） { #data-plane-internal-endpoints }
@@ -195,7 +197,7 @@ servlet 注册在 `/api/mcp`（`McpServerConfiguration`）。它把常用 REST �
 ### agent 通道 { #byoc-agent }
 
 agent 进程用自己的专属 AGENT 服务账号（一 agent 一账号——agentId 即 username；一体式内嵌 agent 无账号，走进程内注册）经单条反向 JSON-RPC
-WebSocket（`/api/internal/dataplane/agent-ws`，Basic 或 Bearer 握手；仅 AGENT 或 ROOT）连控制面。register
+WebSocket（`/api/internal/dataplane/agent-ws`，Bearer 握手；仅 AGENT 或 ROOT）连控制面。register
 是全量申报清单对账，以该通道的 `agent.register` notify 承载：报文未申报的实例退役，admin 凭证不出
 agent（控制面不存任何实例凭证）。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；`agent.heartbeat`
 notify 只承载逐实例健康实测值。引擎经同一通道反向派发 driver 指令，并经 `agent.reconcileSnapshots` invoke

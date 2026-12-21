@@ -130,10 +130,16 @@ USER 只见本租户实例，ROOT 可见全部。AGENT 服务账号不能使用�
 改过运行期开关，却发现重启后 env 不起作用？这是因为 API 修改的 enabled 值会保存到
 meta 数据库。`KAILASH_PLUGIN_<NAME>_ENABLED` 只是初始值，没有保存的覆盖值时才使用：
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<password>` 换成 ROOT 密码。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u root:<password> -X POST \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"root","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/disable
-curl -sS -u root:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/enable
 ```
 

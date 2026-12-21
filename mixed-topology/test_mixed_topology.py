@@ -16,6 +16,7 @@ from typing import Any
 
 import requests
 import yaml
+from fixtures import LOCAL_ENV, RUNTIME_DIR, Topology, read_env, response_summary
 
 from e2e.kailash_e2e.slot_client import (
     assert_error_body,
@@ -23,7 +24,6 @@ from e2e.kailash_e2e.slot_client import (
     redis_payload,
     uniq,
 )
-from fixtures import LOCAL_ENV, RUNTIME_DIR, Topology, read_env, response_summary
 
 def assert_placement(slot: dict[str, Any], instance: str, site: str | None, provider: bool) -> None:
     assert slot["instance"]["name"] == instance
@@ -172,6 +172,7 @@ def test_03_delay_timeout_and_late_acquire_compensation(topology: Topology) -> N
     topology.set_policy(["site-b"], False)
     suffix = f"late{uniq()}"
     marker = len(topology.logs("control"))
+    journal_marker = topology.operation_marker()
     topology.set_response_delay(18)
     started = time.monotonic()
     response = topology.acquire(pg_payload(suffix, [], 300))
@@ -180,12 +181,12 @@ def test_03_delay_timeout_and_late_acquire_compensation(topology: Topology) -> N
     assert_error_body(response, "kailash.agent.operation_timeout")
     assert 10 <= elapsed < 40, f"timeout should come from the 15s operation window, got {elapsed:.1f}s"
 
-    assert topology.acquire_operation_statuses(suffix) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
     assert "wait timed out" in topology.logs("control")[marker:]
 
     wait_log(topology, "control", marker, "late result recorded", timeout=60)
     wait_log(topology, "control", marker, "compensation created", timeout=30)
-    assert topology.acquire_operation_statuses(suffix) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
 
     schemas = topology.pg_schemas("postgres-b", suffix)
     assert len(schemas) == 1, f"late ACQUIRE should create exactly one schema, got {schemas}"
@@ -218,6 +219,7 @@ def test_05_disconnect_fails_fast_without_resource(topology: Topology) -> None:
     assert_placement(slot, "pg-b", "site-b", False)
     topology.cut_proxy()
     topology.wait_b_health(False, timeout=20)
+    journal_marker = topology.operation_marker()
     failed = topology.user.delete(
         f"{topology.base_url}/api/slots/{slot['slotId']}",
         timeout=45,
@@ -225,7 +227,7 @@ def test_05_disconnect_fails_fast_without_resource(topology: Topology) -> None:
     assert failed.status_code == 503, response_summary(failed)
     assert_error_body(failed, "kailash.agent.disconnected")
 
-    assert topology.acquire_operation_statuses(suffix, op="DEPROVISION") == []
+    assert topology.acquire_operation_statuses(journal_marker, op="DEPROVISION") == []
     assert len(topology.pg_schemas("postgres-b", suffix)) == 1
     topology.recover_proxy()
     topology.wait_b_health(True, timeout=30)
@@ -314,6 +316,7 @@ def test_09_credential_governance(topology: Topology) -> None:
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     assert result.returncode in (0, 1), result.stderr
     hardcoded = [line for line in result.stdout.splitlines() if "${" not in line]
@@ -379,17 +382,18 @@ def test_11_inflight_disconnect_reconcile_compensates(topology: Topology) -> Non
     topology.set_policy(["site-b"], False)
     suffix = f"rec{uniq()}"
     responses: list[requests.Response] = []
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def acquire_in_background() -> None:
         try:
             responses.append(
                 topology.acquire(pg_payload(suffix, ["SELECT pg_sleep(8)"], 300), timeout=60)
             )
-        except BaseException as exc:
+        except Exception as exc:  # noqa: BLE001 - 测试线程须把异常带回主线程断言
             errors.append(exc)
 
     agent_marker = len(topology.logs("agent-b"))
+    journal_marker = topology.operation_marker()
     thread = threading.Thread(target=acquire_in_background, daemon=True)
     thread.start()
 
@@ -404,7 +408,7 @@ def test_11_inflight_disconnect_reconcile_compensates(topology: Topology) -> Non
     assert response.status_code == 503, response_summary(response)
     assert_error_body(response, "kailash.agent.disconnected")
 
-    assert topology.acquire_operation_statuses(suffix) == ["DISCONNECTED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["DISCONNECTED"]
 
     wait_log(topology, "agent-b", agent_marker, " succeeded", timeout=60)
     assert len(topology.pg_schemas("postgres-b", suffix)) == 1
@@ -417,7 +421,7 @@ def test_11_inflight_disconnect_reconcile_compensates(topology: Topology) -> Non
     wait_log(topology, "control", control_marker, "reconnect reconcile finished", timeout=60)
     wait_log(topology, "control", control_marker, "compensation created", timeout=30)
     wait_schema_count(topology, "postgres-b", suffix, 0, timeout=60)
-    assert topology.acquire_operation_statuses(suffix) == ["SUCCEEDED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["SUCCEEDED"]
 
 def test_12_cross_slot_parallelism(topology: Topology) -> None:
 
@@ -426,7 +430,7 @@ def test_12_cross_slot_parallelism(topology: Topology) -> None:
     slots = [topology.acquire_ok(pg_payload(f"par{uniq()}", [], 300)) for _ in range(2)]
 
     sleep_seconds = 6
-    errors: list[BaseException] = []
+    errors: list[Exception] = []
 
     def provision(slot: dict[str, Any]) -> None:
         try:
@@ -441,7 +445,7 @@ def test_12_cross_slot_parallelism(topology: Topology) -> None:
                 timeout=60,
             )
             assert response.status_code == 200, response_summary(response)
-        except BaseException as exc:
+        except Exception as exc:  # noqa: BLE001 - 测试线程须把异常带回主线程断言
             errors.append(exc)
 
     started = time.monotonic()
@@ -468,20 +472,21 @@ def test_13_late_result_on_live_connection_compensates(topology: Topology) -> No
     topology.set_policy(["site-b"], False)
     suffix = f"slow{uniq()}"
     marker = len(topology.logs("control"))
+    journal_marker = topology.operation_marker()
     started = time.monotonic()
     response = topology.acquire(pg_payload(suffix, ["SELECT pg_sleep(20)"], 300), timeout=90)
     elapsed = time.monotonic() - started
     assert response.status_code == 503, response_summary(response)
     assert_error_body(response, "kailash.agent.operation_timeout")
     assert 13 <= elapsed < 30, f"timeout should come from the 15s operation window, got {elapsed:.1f}s"
-    assert topology.acquire_operation_statuses(suffix) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
     assert "wait timed out" in topology.logs("control")[marker:]
 
     wait_log(topology, "control", marker, "late result recorded", timeout=60)
     wait_log(topology, "control", marker, "compensation created", timeout=30)
     wait_schema_count(topology, "postgres-b", suffix, 0, timeout=60)
 
-    assert topology.acquire_operation_statuses(suffix) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
 
 def test_14_snapshot_delete_push_cleans_agent_local(topology: Topology) -> None:
 
@@ -522,6 +527,11 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
     )
     assert created.status_code == 200, response_summary(created)
 
+    with topology._session(username, password) as agent_session:
+        authorization = agent_session.headers["Authorization"]
+    assert authorization.startswith("Bearer ")
+    token = authorization.removeprefix("Bearer ")
+
     accepted_specs = [
         {
             "name": "pinned-agent-accepted",
@@ -540,7 +550,7 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
             "capacity": 12,
         },
     ]
-    closed = topology.agent_register_notify(username, password, accepted_specs)
+    closed = topology.agent_register_notify(token, accepted_specs)
     assert closed is None, (
         "valid routing-category declarations must be accepted (agent-only topology), "
         f"got close {closed!r}"
@@ -560,7 +570,7 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
         "managementUrl": None,
         "capacity": 12,
     }
-    closed = topology.agent_register_notify(username, password, [invalid_spec])
+    closed = topology.agent_register_notify(token, [invalid_spec])
     assert closed is not None, "invalid declaration should still be rejected by disconnect"
     close_code, reason = closed
     assert close_code == 1008, f"expected POLICY_VIOLATION close, got {close_code} {reason!r}"

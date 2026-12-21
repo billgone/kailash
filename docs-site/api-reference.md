@@ -11,10 +11,14 @@ debugging, though they aren't part of public OpenAPI.
 - **Base URL** — the examples on this site use `http://<your-host>:48080`;
   substitute your instance's host and API port.
 - **Authentication** — except for login, `/api/*` requests require authentication.
-  Use HTTP Basic or Bearer tokens. `POST /api/auth/login`, `/v3/api-docs`, and
-  `/actuator/health` permit anonymous access. `/actuator/metrics` and
-  `/actuator/prometheus` require ROOT; USER and AGENT receive 403. See
-  [Auth & Ownership](concepts/auth-ownership.md).
+  Call `POST /api/auth/login` with username and password, then send the returned
+  token as `Authorization: Bearer <token>` on each protected request. Tokens are
+  valid for 12 hours by default; after expiry, log in again. A `401` does not
+  trigger automatic re-login or replay the request. HTTP Basic is disabled by
+  default; set `KAILASH_AUTH_BASIC_ENABLED=true` only to verify the Basic channel
+  itself. `POST /api/auth/login`, `/v3/api-docs`, and `/actuator/health` permit
+  anonymous access. `/actuator/metrics` and `/actuator/prometheus` require ROOT;
+  USER and AGENT receive 403. See [Auth & Ownership](concepts/auth-ownership.md).
 - **Roles** — `ROOT` is the administrator role; "any user" below means `ROOT` or
   `USER`. `AGENT` is a service account for data-plane processes, not a human slot
   consumer; its allowlist is `/api/internal/dataplane/**`, read-only
@@ -197,9 +201,11 @@ report ([Instances & Enablement](administration/instances-and-enablement.md))
 
 ## Auth
 
-Token exchange for the Bearer channel. The full authentication model — Basic
-vs Bearer and the `?token=` fallback — is in
+Token exchange for the Bearer channel. The full authentication model — Bearer
+by default, the optional Basic channel, and the `?token=` fallback — is in
 [Auth & Ownership](concepts/auth-ownership.md).
+
+Authentication filters return `401` with `WWW-Authenticate: Bearer realm="kailash"` and `X-Kailash-Auth-Mode: local` or `external`. When the local Basic channel is explicitly enabled, the challenge lists both schemes: `Basic realm="kailash", Bearer realm="kailash"`. Clients should use `X-Kailash-Auth-Mode`, not the challenge scheme, to choose the login flow.
 
 CDP clients unable to set headers may use `?token=<bearer>` on
 the `/api/slots/{slotId}/cdp` WebSocket upgrade and
@@ -237,8 +243,8 @@ the WebSocket handshake, plus the `?token=` fallback noted above:
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| `POST` | `/api/auth/login` | anonymous | Validate credentials and return a Bearer token. The token TTL defaults to 12h (`kailash.auth.token-ttl`). Rate-limited: 5 failed attempts lock that IP + username pair for 5 minutes, and failures on the Basic channel count into the same window. |
-| `POST` | `/api/auth/logout` | authenticated | Revoke the Bearer token used for this request (idempotent). Calling it over Basic → 400. |
+| `POST` | `/api/auth/login` | anonymous | Validate credentials and return a Bearer token. The token TTL defaults to 12h (`kailash.auth.token-ttl`). Rate-limited: 5 failed attempts lock that IP + username pair for 5 minutes; failures on the optional Basic channel count into the same window. |
+| `POST` | `/api/auth/logout` | authenticated | Revoke the Bearer token used for this request (idempotent). A request without a Bearer token → 400. |
 
 ## MCP
 
@@ -251,7 +257,7 @@ the full client guide is
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| `POST` | `/api/mcp` | any user | MCP JSON-RPC over streamable HTTP. Authenticates with the same Basic/Bearer credentials as the REST API (the auth filter covers the path; AGENT allowlist accounts are denied like every other non-dataplane `/api/*` path) and every tool runs as the calling user — ownership rules apply. Requires `Accept: application/json, text/event-stream`. Stateless: no `Mcp-Session-Id` is issued or validated. |
+| `POST` | `/api/mcp` | any user | MCP JSON-RPC over streamable HTTP. Authenticates with a Bearer token from `POST /api/auth/login` (the auth filter covers the path; AGENT allowlist accounts are denied like every other non-dataplane `/api/*` path) and every tool runs as the calling user — ownership rules apply. Requires `Accept: application/json, text/event-stream`. Stateless: no `Mcp-Session-Id` is issued or validated. |
 | `GET` / `DELETE` | `/api/mcp` | any user | Answer `405` — the server never pushes server-initiated messages and keeps no session to close. |
 
 ## Data-plane internal endpoints
@@ -278,7 +284,7 @@ deployment side).
 An agent process authenticates with its dedicated AGENT service account (one
 account per agent — `agentId` equals the username; an embedded agent has no
 account, registering in-process instead) over a single reverse JSON-RPC
-WebSocket at `/api/internal/dataplane/agent-ws` (Basic or Bearer handshake;
+WebSocket at `/api/internal/dataplane/agent-ws` (Bearer handshake;
 AGENT or ROOT only). Registration is a full declared-inventory reconciliation
 sent as the `agent.register` notify on that channel: instances absent from
 the payload are retired, and admin credentials never leave the agent (the

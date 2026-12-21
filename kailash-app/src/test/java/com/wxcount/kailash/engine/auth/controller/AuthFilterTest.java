@@ -109,6 +109,9 @@ class AuthFilterTest {
       "Basic header: password check passes -> downstream sees identity + BASIC channel attribute"
           + " + ThreadLocal cleared after return")
   void basicHeader_authenticates() throws Exception {
+    AuthProperties basicEnabled = new AuthProperties();
+    basicEnabled.setBasicEnabled(true);
+    filter = seamFilter(authTokenService, basicEnabled);
     when(authTokenService.authenticateBasic("e2e-runner", "secret")).thenReturn(user());
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/slots");
@@ -179,6 +182,9 @@ class AuthFilterTest {
   @DisplayName(
       "header precedence: when a Basic header is present, ?token= is not consumed (pure fallback channel)")
   void headerPresent_queryIgnored() throws Exception {
+    AuthProperties basicEnabled = new AuthProperties();
+    basicEnabled.setBasicEnabled(true);
+    filter = seamFilter(authTokenService, basicEnabled);
     when(authTokenService.authenticateBasic("e2e-runner", "secret")).thenReturn(user());
 
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/slots");
@@ -201,14 +207,16 @@ class AuthFilterTest {
 
   @Test
   @DisplayName(
-      "401: both header and query token missing -> in-place 401 + WWW-Authenticate + chain not proceeding")
+      "401: both header and query token missing -> in-place 401 + Bearer challenge + local auth mode"
+          + " + chain not proceeding")
   void nothingPresent_unauthorized() throws Exception {
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/slots");
 
     MockHttpServletResponse response = run(request);
 
     assertThat(response.getStatus()).isEqualTo(401);
-    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Basic realm=\"kailash\"");
+    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("local");
     assertThat(downstreamUser.get()).isNull();
   }
 
@@ -246,7 +254,10 @@ class AuthFilterTest {
       assertThat(downstreamUser.get()).as("chain must not proceed for %s", query).isNull();
       assertThat(response.getHeader("WWW-Authenticate"))
           .as("401 shape for %s", query)
-          .isEqualTo("Basic realm=\"kailash\"");
+          .isEqualTo("Bearer realm=\"kailash\"");
+      assertThat(response.getHeader("X-Kailash-Auth-Mode"))
+          .as("401 auth mode for %s", query)
+          .isEqualTo("local");
     }
   }
 
@@ -265,7 +276,7 @@ class AuthFilterTest {
 
   @Test
   @DisplayName(
-      "401: with basic-enabled=false the Basic header is rejected as an unrecognized scheme"
+      "401: with Basic disabled by default the Basic header is rejected as an unrecognized scheme"
           + " (does not reveal the toggle, does not verify the password)")
   void basicDisabled_rejectsBasic() throws Exception {
     AuthProperties disabled = new AuthProperties();
@@ -290,7 +301,7 @@ class AuthFilterTest {
 
   @Test
   @DisplayName(
-      "with basic-enabled=false the Bearer channel is unaffected (login token exchange stays open)")
+      "with Basic disabled by default the Bearer channel is unaffected (login token exchange stays open)")
   void basicDisabled_bearerStillWorks() throws Exception {
     AuthProperties disabled = new AuthProperties();
     disabled.setBasicEnabled(false);
@@ -323,12 +334,18 @@ class AuthFilterTest {
   @Test
   @DisplayName("401: Basic channel Base64 decode failure (invalid Base64) -> 401 UNAUTHENTICATED")
   void basicBadBase64_unauthorized() throws Exception {
+    AuthProperties basicEnabled = new AuthProperties();
+    basicEnabled.setBasicEnabled(true);
+    filter = seamFilter(authTokenService, basicEnabled);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/slots");
     request.addHeader("Authorization", "Basic !!!not-valid-base64!!!");
 
     MockHttpServletResponse response = run(request);
 
     assertThat(response.getStatus()).isEqualTo(401);
+    assertThat(response.getHeader("WWW-Authenticate"))
+        .isEqualTo("Basic realm=\"kailash\", Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("local");
     assertThat(downstreamUser.get()).isNull();
   }
 
@@ -336,6 +353,9 @@ class AuthFilterTest {
   @DisplayName(
       "401: Basic channel decodes without a colon separator (not user:pass shape) -> 401 UNAUTHENTICATED")
   void basicNoColon_unauthorized() throws Exception {
+    AuthProperties basicEnabled = new AuthProperties();
+    basicEnabled.setBasicEnabled(true);
+    filter = seamFilter(authTokenService, basicEnabled);
     MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/slots");
     request.addHeader(
         "Authorization",
@@ -398,7 +418,8 @@ class AuthFilterTest {
 
     verify(authTokenService, never()).authenticateBearer( anyString());
 
-    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Basic realm=\"kailash\"");
+    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("local");
   }
 
   @Test
@@ -545,7 +566,8 @@ class AuthFilterTest {
     stubFilter.doFilter(request, response, new MockFilterChain(servlet));
 
     assertThat(response.getStatus()).isEqualTo(401);
-    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Basic realm=\"kailash\"");
+    assertThat(response.getHeader("WWW-Authenticate")).isEqualTo("Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("local");
     assertThat(downstreamUser.get()).isNull();
   }
 
@@ -573,15 +595,15 @@ class AuthFilterTest {
     assertThat(response.getContentAsString()).contains("kailash.auth.forbidden");
     assertThat(response.getContentAsString()).contains("AUTH-1004");
     assertThat(response.getHeader("WWW-Authenticate")).isNull();
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isNull();
     assertThat(downstreamUser.get()).isNull();
     assertThatThrownBy(AuthContext::get).isInstanceOf(UnauthorizedException.class);
   }
 
   @Test
   @DisplayName(
-      "401 challenge header: provider overrides the challenge value (external surface) -> the"
-          + " Filter's 401 response uses the provider's challenge header (Bearer), no longer"
-          + " hardcoded Basic")
+      "401 challenge header: provider overrides the challenge value and reports external mode -> the"
+          + " Filter's 401 response uses the provider's Bearer challenge and external auth mode")
   void stubProvider_customChallenge_filterUsesIt() throws Exception {
 
     AuthProvider bearerChallengeProvider =
@@ -596,6 +618,11 @@ class AuthFilterTest {
           public String wwwAuthenticateChallenge() {
             return "Bearer realm=\"kailash\"";
           }
+
+          @Override
+          public String authMode() {
+            return "external";
+          }
         };
     AuthFilter filter = new AuthFilter(bearerChallengeProvider, new ObjectMapper());
 
@@ -605,8 +632,8 @@ class AuthFilterTest {
 
     assertThat(response.getStatus()).isEqualTo(401);
     assertThat(response.getHeader("WWW-Authenticate"))
-        .as(
-            "external-mode 401 should advertise Bearer (provider-overridden value), not the local default Basic")
+        .as("external-mode 401 should advertise the provider's Bearer challenge")
         .isEqualTo("Bearer realm=\"kailash\"");
+    assertThat(response.getHeader("X-Kailash-Auth-Mode")).isEqualTo("external");
   }
 }

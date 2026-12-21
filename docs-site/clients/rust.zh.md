@@ -26,13 +26,19 @@ client 版本跟随 kailash 发版版本——用与你服务器一致的那个�
 ```rust
 use kailash_client::apis::slot_controller_api;
 use kailash_client::models::{AcquireRequest, RedisSlotSpec, SlotSpec};
+use kailash_client::Credentials;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = kailash_client::KailashClient::new(
+    let client = kailash_client::KailashClient::builder(
         "http://<your-host>:48080",
-        Some(("<user>", "<password>")),
-    );
+        Credentials::Password {
+            username: "<user>".to_string(),
+            password: "<password>".to_string(),
+        },
+    )
+    .build()
+    .await?;
 
     let mut request = AcquireRequest::new(SlotSpec::Redis(Box::new(RedisSlotSpec::new(
         "my-app".to_string(),
@@ -59,10 +65,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 认证 { #authentication }
 
-除登录端点外，`/api/*` 请求需要认证。可用以下两种方式：
+除登录端点外，`/api/*` 请求需要认证。用
+`KailashClient::builder(base_url, credentials).build().await?` 创建 client：
 
-- `KailashClient::new(base_url, Some((username, password)))` 每请求带 HTTP Basic。
-- `client.login(username, password).await?` 用凭证换 Bearer token（服务端 TTL 12h）并用于后续请求；`client.logout().await?` 吊销并回落 Basic（构造时没给 Basic 凭证则清掉认证头）。
+- `Credentials::Password { username, password }` 在 `build()` 时登录一次，之后每个
+  请求都带返回的 `Bearer` token。服务端 token 有效期为 12 小时。
+- `Credentials::Token(token)` 不登录，直接发送给定的 token。
+- `Credentials::None` 不登录，也不发送认证头。
+
+`.timeout(Duration::from_secs(30))` 等配置放在 `builder(...)` 和 `build()` 之间。
+`client.logout().await?` 吊销 token 后，client 不再发送认证头；要继续使用，调用
+`client.login(username, password).await?` 重新登录。收到 `401` 不会自动重新登录。
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
@@ -85,5 +98,6 @@ match slot_controller_api::acquire(&client.configuration, request).await {
 }
 ```
 
-需要超时时，用自己的设置创建 reqwest client，再赋给 `configuration.client`。
-Kailash client 不会额外设置超时或自动重试。
+在 `builder(...)` 和 `build()` 之间调用 `.timeout(Duration::from_secs(30))` 设置
+请求超时；登录请求和之后的每个请求都会使用它。Kailash client 缺省不额外设置超时，
+也不会自动重试。

@@ -354,8 +354,8 @@ slot，经 CDP 驱动远程 Chrome 打开 `http://127.0.0.1:<port>` 穿过隧道
 
 前置条件：
 
-- Python 3，装好 `kailash-client` 包（**0.10.x 或更新**）和 `playwright`
-  （含 Chromium）。
+- Python 3，装好 `kailash-client` 包（**0.10.x 或更新**）、`playwright`
+  （含 Chromium）和 `requests`。
 - 一个在跑的隧道 server，和一个能与它完成握手的 kailash 账号。
 - kailash server 启用了 `chrome` category。
 - 一个**没有被本机隧道 client 注册**的 SOCKS 端口（一个 client 一个端口；

@@ -94,6 +94,8 @@ public abstract class AbstractKailashRestIT {
 
   public static final String EXTERNAL_IT_PROFILE = "external-it";
 
+  public static final String BASIC_AUTH_IT_PROFILE = "basic-auth-it";
+
   protected static final String IT_USER = "it-runner";
 
   protected static final String IT_USER_PASSWORD = IT_USER + "-pass123";
@@ -127,7 +129,7 @@ public abstract class AbstractKailashRestIT {
           return execution.execute(request, body);
         };
     TestRestTemplate client = new TestRestTemplate(restTemplateBuilder.interceptors(bearer));
-    client.setUriTemplateHandler(anonRest.getRestTemplate().getUriTemplateHandler());
+    client.setUriTemplateHandler(anonRest().getRestTemplate().getUriTemplateHandler());
     return client;
   }
 
@@ -135,7 +137,11 @@ public abstract class AbstractKailashRestIT {
     if (externalAuth()) {
       return bearerRest(ExternalAuthTestSupport.rootToken());
     }
-    return anonRest.withBasicAuth("root", IT_ROOT_PASSWORD);
+    return localRootRest();
+  }
+
+  protected TestRestTemplate loginRest(String username, String password) {
+    return bearerRest(loginToken(username, password));
   }
 
   protected TestRestTemplate userRest(String username) {
@@ -155,7 +161,7 @@ public abstract class AbstractKailashRestIT {
           SystemErrorCode.ILLEGAL_STATE,
           "[kailash-test] userRest failed to create user: username=" + username + " → " + status);
     }
-    return anonRest.withBasicAuth(username, username + "-pass123");
+    return loginRest(username, username + "-pass123");
   }
 
   @SuppressFBWarnings("UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR")
@@ -225,7 +231,7 @@ public abstract class AbstractKailashRestIT {
 
   @BeforeEach
   protected void enableAllCategories() {
-    TestRestTemplate admin = externalAuth() ? rootRest() : localRootBearerRest();
+    TestRestTemplate admin = externalAuth() ? rootRest() : localRootRest();
     List<CategoryInfo> categories =
         admin
             .exchange("/api/categories", HttpMethod.GET, HttpEntity.EMPTY, CATEGORY_LIST_TYPE)
@@ -250,16 +256,8 @@ public abstract class AbstractKailashRestIT {
     }
   }
 
-  private TestRestTemplate localRootBearerRest() {
-    ResponseEntity<LoginResult> login =
-        anonRest.postForEntity(
-            "/api/auth/login", new LoginRequest("root", IT_ROOT_PASSWORD), LoginResult.class);
-    if (!login.getStatusCode().is2xxSuccessful() || login.getBody() == null) {
-      throw new InternalErrorException(
-          SystemErrorCode.ILLEGAL_STATE,
-          "[kailash-test] root login failed: " + login.getStatusCode());
-    }
-    return bearerRest(login.getBody().token());
+  protected TestRestTemplate localRootRest() {
+    return loginRest("root", IT_ROOT_PASSWORD);
   }
 
   protected String loginToken(String username, String password) {
@@ -267,8 +265,21 @@ public abstract class AbstractKailashRestIT {
         anonRest()
             .postForEntity(
                 "/api/auth/login", new LoginRequest(username, password), LoginResult.class);
-    assertEquals(HttpStatus.OK, resp.getStatusCode(), "登录应 200: username=" + username);
-    return resp.getBody().token();
+    if (resp.getStatusCode() != HttpStatus.OK || resp.getBody() == null) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "[kailash-test] login failed: username=" + username + ", status=" + resp.getStatusCode());
+    }
+    String token = resp.getBody().token();
+    if (token == null || token.isBlank()) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "[kailash-test] login response missing token: username="
+              + username
+              + ", status="
+              + resp.getStatusCode());
+    }
+    return token;
   }
 
   protected static void assertBearerRevoked(ResponseEntity<String> resp, String label) {

@@ -24,9 +24,12 @@ default) and acquire a slot from the zero-dependency in-memory `demo` category
 enable it via `POST /api/categories/demo/enable`):
 
 ```ts
-import { KailashClient } from "kailash-client-ts";
+import { Credentials, KailashClient } from "kailash-client-ts";
 
-const client = new KailashClient("http://localhost:18080", ["user", "password"]);
+const client = await KailashClient.builder(
+  "http://localhost:18080",
+  Credentials.password("user", "password"),
+).build();
 
 const slot = await client.slots.acquire({
   acquireRequest: {
@@ -47,20 +50,32 @@ await client.slots.release({ slotId: slot.slotId! });
 The `spec` field is a tagged union keyed by `category` — every category has its
 own shape, e.g. `category: "postgresql"`, `category: "redis"`.
 
-For advanced wiring (middleware chains, a custom `fetch`), build the generated
-`Configuration` yourself and pass it to the generated API classes directly —
-the kailash web UI consumes the client this way.
+For advanced wiring, configure a custom `fetch` and middleware on the builder
+before calling `build()`:
+
+```ts
+const client = await KailashClient.builder(baseUrl, Credentials.token(bearerToken))
+  .fetchApi(customFetch)
+  .middleware(requestLogger)
+  .build();
+```
 
 ## Authentication
 
-kailash requires authentication on all `/api/*` endpoints (Basic or Bearer):
+kailash requires authentication on all `/api/*` endpoints. The client supports
+three credential kinds:
 
-- `new KailashClient(baseUrl, [username, password])` sends HTTP Basic on every
-  request.
-- `await client.login(username, password)` exchanges the credentials for a
-  Bearer token (TTL 12h on the server) and uses it for subsequent requests;
-  `await client.logout()` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials.password(username, password)` logs in once during `build()` and
+  sends `Authorization: Bearer <token>` on every later request.
+- `Credentials.token(token)` skips login and sends the supplied Bearer token on
+  every request.
+- `Credentials.none()` skips login and sends no `Authorization` header.
+
+The client does not send HTTP Basic credentials. `await client.login(username,
+password)` remains available for an explicit re-login, for example after
+`await client.logout()`. Logout clears the current token without falling back to
+Basic or logging in again. A business-request 401 is returned to the caller; the
+client does not automatically re-login or replay the request.
 
 ## Error handling
 
@@ -80,9 +95,20 @@ try {
 
 ## Timeouts and retries
 
-The client does not impose its own timeouts or automatic retries — inject a
-custom `fetchApi` (e.g. with `AbortSignal.timeout(...)`) via the third
-constructor argument. See the
+The client does not impose a default timeout or automatic retries. Set a
+per-request timeout on the builder when needed:
+
+```ts
+const client = await KailashClient.builder(baseUrl, Credentials.password("user", "password"))
+  .timeout(30_000)
+  .build();
+```
+
+`timeout(ms)` applies to both the login request made by `build()` and later
+business requests. It wraps the configured `fetchApi` with an `AbortController`
+and clears the timer as soon as response headers arrive, so reading a streaming
+response body is not cut off. If a request already provides its own
+`init.signal`, the client leaves that signal unchanged. See the
 [main README](https://github.com/qiangyt/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 

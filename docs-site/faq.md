@@ -10,8 +10,23 @@ to read implementation code. Use [API Reference](api-reference.md) for all
 fields and error codes, or [Concepts](concepts/slots-lifecycle.md) for states
 and permissions.
 
-All examples assume the API at `http://<your-host>:48080` and Basic
-authentication — swap in your instance's host/port and your credentials.
+All examples assume the API at `http://<your-host>:48080`. The curl commands
+require `curl` and `jq`. Replace `<user>` and `<password>` with your account
+credentials, log in once at the first example, and reuse the shell variable
+`$TOKEN` for the protected requests that follow. The token is valid for
+12 hours; after it expires, log in again and use the new token.
+
+## `curl -u` gets 401
+
+**You see:** a request made with `curl -u` is rejected with `401`.
+
+**Why:** HTTP Basic is disabled by default. The username and password must first
+be exchanged for a Bearer token.
+
+**What to do:** call `POST /api/auth/login`, extract the returned token with `jq`
+as shown in the first example, and send `Authorization: Bearer $TOKEN` on each
+protected request. Set `KAILASH_AUTH_BASIC_ENABLED=true` only when deliberately
+testing the Basic channel itself, not as the normal client configuration.
 
 ## Acquire fails with 400: validation failed
 
@@ -30,7 +45,11 @@ authentication — swap in your instance's host/port and your credentials.
 field's constraints). The error message names the rejected field.
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600}}'
 ```
@@ -82,7 +101,7 @@ instead of creating another. Follow the response: back off on an in-progress
 by restoring the original request, using a new key, or releasing first:
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600},"idempotencyKey":"run-1:redis-main"}'
 ```
@@ -108,7 +127,7 @@ is gated.
 **What to do:** enable it (requires ROOT), then acquire again:
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/enable
 ```
 
@@ -134,7 +153,7 @@ immediately, until it reconnects and re-registers.
 **What to do:** look at the instances and their health:
 
 ```bash
-curl -sS -u <user>:<password> http://<your-host>:48080/api/categories/redis/instances
+curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories/redis/instances
 ```
 
 - Instance `healthy: false` → check that the resource is actually reachable at
@@ -161,10 +180,10 @@ release them individually. First check that the run is no longer active.
 A non-ROOT user receives 403 for another user's slot.
 
 ```bash
-curl -sS -u <user>:<password> \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   'http://<your-host>:48080/api/slots?callerApp=my-app&callerRun=run-42&size=100'
 
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
@@ -185,7 +204,7 @@ template snapshot is decoupled from the slot's housekeeping, survives the
 release, and can be distributed onto new slots afterwards:
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot \
   -H 'Content-Type: application/json' \
   --data '{"autoDeleteOnRelease": false}'
@@ -317,7 +336,7 @@ audit rows are gone (retention or purge), only ROOT can query — ROOT sees the
 (most likely empty) list, the former owner gets 403:
 
 ```bash
-curl -sS -u <user>:<password> \
+curl -sS -H "Authorization: Bearer $TOKEN" \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/history
 ```
 

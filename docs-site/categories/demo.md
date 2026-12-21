@@ -63,8 +63,14 @@ API directly: acquire, load a seed, snapshot and restore, probe, then release.
 Give the slot a label and two strings. A successful inline seed returns it
 at `PROVISIONED`:
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"demo","label":"hello","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -91,20 +97,20 @@ Exercise the lifecycle — snapshot, restore, delete, release:
 
 ```bash
 # capture the current entries
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot
 
 # roll the entries back to the snapshot
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/snapshots/snap-k7Fj3KcYx0mQ9pL2wN8aB/restore
 
 # delete the snapshot (default snapshots are deleted with their source slot;
 # set autoDeleteOnRelease:false to keep one across release)
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   http://<your-host>:48080/api/snapshots/snap-k7Fj3KcYx0mQ9pL2wN8aB
 
 # release the slot
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

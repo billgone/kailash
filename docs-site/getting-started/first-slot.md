@@ -6,14 +6,21 @@ PostgreSQL schema, load a seed, query it, take a snapshot, and acquire a new slo
 from that snapshot—with the response and cleanup steps along the way.
 
 Start the full stack using [Deploy Your Own](deploy-your-own.md). These examples
-use `http://<your-host>:48080` and HTTP Basic auth (`-u <user>:<password>`);
-standard and embedded use ports `12080` and `14080`. For just an acquire and
-release, start with the [Quickstart](quickstart.md).
+use `http://<your-host>:48080` and Bearer authentication; standard and embedded
+use ports `12080` and `14080`. The curl commands require `jq` to extract the token
+from the login response. The token is valid for 12 hours; after it expires, log
+in again and use the new token. Replace `<user>` and `<password>` with your
+account credentials before running them. For just an acquire and release, start
+with the [Quickstart](quickstart.md).
 
 ## 1. Acquire
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"postgresql","schemaSuffix":"demo","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}'
 ```
@@ -67,7 +74,7 @@ Response `200` (values abbreviated):
 ## 2. Seed (provision)
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/provision \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/provision \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","seedSql":[
@@ -113,7 +120,7 @@ psql "postgresql://ku_a1b2c3d4:<password>@<your-host>:45432/kailash?options=-c%2
 ## 4. Snapshot
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot \
   -H 'Content-Type: application/json' \
   -d '{"autoDeleteOnRelease": false}'
@@ -135,7 +142,7 @@ also deletes the snapshot. Either kind is private to its owner and ROOT.
 ## 5. Release the source slot
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
@@ -147,7 +154,7 @@ untouched — because it was created with `autoDeleteOnRelease: false`.
 Add the top-level `snapshotId` to a normal acquire:
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"replay","callerApp":"my-suite","callerRun":"run-002","timeoutSeconds":900},
@@ -175,9 +182,9 @@ attached to it — then delete the template snapshot created in step 4. Template
 do not cascade-delete with their source slot, so they require explicit deletion:
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/<secondSlotId>'
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/snapshots/snap-k7Fj3KcYx0mQ9pL2wN8aB'
 ```
 

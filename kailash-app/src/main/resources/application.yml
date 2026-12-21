@@ -10,7 +10,7 @@ kailash:
 
     root-password: ${KAILASH_ROOT_PASSWORD:}
 
-    basic-enabled: ${KAILASH_AUTH_BASIC_ENABLED:true}
+    basic-enabled: ${KAILASH_AUTH_BASIC_ENABLED:false}
 
     bearer-cache:
       enabled: ${KAILASH_AUTH_BEARER_CACHE_ENABLED:true}

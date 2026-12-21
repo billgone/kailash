@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -13,12 +14,12 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType, SimpleNamespace, TracebackType
 from typing import Any
 
-import pytest
-
 import probe_loopback as pl
+import pytest
+import requests
 
 @pytest.fixture()
 def cfg(tmp_path: Path) -> pl.ProbeConfig:
@@ -459,20 +460,45 @@ class FakeSlotApi:
     def release(self, slot_id: str) -> None:
         self.release_calls.append(slot_id)
 
+class FakeCredentials:
+
+    def __init__(self, username: str, password: str) -> None:
+        self.username = username
+        self.plainPassword = password
+
+    @classmethod
+    def password(cls, username: str, password: str) -> FakeCredentials:
+        return cls(username, password)
+
+class FakeKailashClientBuilder:
+
+    def __init__(self, client_type: type[FakeKailashClient], base_url: str, credentials: FakeCredentials) -> None:
+        self.client_type = client_type
+        self.base_url = base_url
+        self.credentials = credentials
+
+    def build(self) -> FakeKailashClient:
+        client = self.client_type(self.base_url, self.credentials)
+        client.login_calls += 1
+        return client
+
 class FakeKailashClient:
 
-    last_instance: "FakeKailashClient | None" = None
+    last_instance: FakeKailashClient | None = None
     preset_response: Any = None
     preset_acquire_error: Exception | None = None
 
-    def __init__(self, base_url: str | None = None, auth: Any = None) -> None:
+    def __init__(self, base_url: str, credentials: FakeCredentials) -> None:
+        self.base_url = base_url
+        self.credentials = credentials
         self.login_calls = 0
         self.logout_calls = 0
         self.slots = FakeSlotApi()
         FakeKailashClient.last_instance = self
 
-    def login(self, user: str, password: str) -> None:
-        self.login_calls += 1
+    @classmethod
+    def builder(cls, base_url: str, credentials: FakeCredentials) -> FakeKailashClientBuilder:
+        return FakeKailashClientBuilder(cls, base_url, credentials)
 
     def logout(self) -> None:
         self.logout_calls += 1
@@ -490,6 +516,7 @@ def _install_fake_kailash_client(monkeypatch: pytest.MonkeyPatch) -> None:
     setattr(fake_models, "ChromeSlotSpec", lambda **kw: SimpleNamespace(**kw))
     setattr(fake_models, "SlotSpec", lambda **kw: SimpleNamespace(**kw))
     setattr(fake_generated, "models", fake_models)
+    fake_package.Credentials = FakeCredentials  # type: ignore[attr-defined]
     setattr(fake_package, "KailashClient", FakeKailashClient)
     setattr(fake_package, "generated", fake_generated)
     monkeypatch.setitem(sys.modules, "kailash_client", fake_package)
@@ -510,6 +537,9 @@ def test_acquire_chrome_slot_success_returns_client_slot_id_and_ws(
 
     assert slot_id == "slot-7"
     assert ws_url == "ws://relay/x"
+    assert client.base_url == cfg.api_base
+    assert client.credentials.username == cfg.user
+    assert client.credentials.plainPassword == cfg.password
     assert client.login_calls == 1
     assert client.logout_calls == 0
     assert client.slots.release_calls == []
@@ -558,3 +588,225 @@ def test_acquire_chrome_slot_acquire_error_logs_out_and_reraises(
     assert client is not None
     assert client.logout_calls == 1
     assert client.slots.release_calls == []
+
+def test_login_token_posts_credentials_and_returns_bearer(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, dict[str, str], float]] = []
+
+    def post(url: str, *, json: dict[str, str], timeout: float) -> Any:
+        calls.append((url, json, timeout))
+        return SimpleNamespace(status_code=200, json=lambda: {"token": "tok-1"})
+
+    monkeypatch.setattr(requests, "post", post)
+
+    assert pl._login_token("http://api:48080", "tester", "pw") == "tok-1"
+    assert calls == [("http://api:48080/api/auth/login", {"username": "tester", "password": "pw"}, 30)]
+
+def test_login_token_rejects_non_200_without_printing_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: SimpleNamespace(status_code=401))
+
+    with pytest.raises(pl.ProbeError) as error:
+        pl._login_token("http://api:48080", "tester", "secret-password")
+
+    message = str(error.value)
+    assert "401" in message
+    assert "tester" not in message
+    assert "secret-password" not in message
+
+def test_login_token_rejects_missing_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        requests,
+        "post",
+        lambda *args, **kwargs: SimpleNamespace(status_code=200, json=dict),
+    )
+
+    with pytest.raises(pl.ProbeError, match="token"):
+        pl._login_token("http://api:48080", "tester", "pw")
+
+def test_cdp_handshake_uses_bearer_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    class FakePage:
+        def set_default_timeout(self, timeout: int) -> None:
+            captured["page_timeout"] = timeout
+
+        def goto(self, url: str, *, wait_until: str, timeout: int) -> None:
+            captured["goto"] = (url, wait_until, timeout)
+
+        def content(self) -> str:
+            return "marker-hit"
+
+    class FakeContext:
+        def __init__(self) -> None:
+            self.pages = [FakePage()]
+
+    class FakeBrowser:
+        def __init__(self) -> None:
+            self.contexts = [FakeContext()]
+
+        def close(self) -> None:
+            captured["closed"] = True
+
+    class FakeChromium:
+        def connect_over_cdp(self, ws_url: str, *, headers: dict[str, str], timeout: int) -> FakeBrowser:
+            captured["ws_url"] = ws_url
+            captured["headers"] = headers
+            captured["timeout"] = timeout
+            return FakeBrowser()
+
+    class FakePlaywright:
+        chromium = FakeChromium()
+
+    class FakeSyncPlaywright:
+        def __enter__(self) -> FakePlaywright:
+            return FakePlaywright()
+
+        def __exit__(
+            self,
+            exc_type: type[BaseException] | None,
+            exc: BaseException | None,
+            traceback: TracebackType | None,
+        ) -> None:
+            return None
+
+    playwright_module = ModuleType("playwright")
+    playwright_module.__path__ = []
+    sync_api = ModuleType("playwright.sync_api")
+    sync_api.Error = RuntimeError  # type: ignore[attr-defined]
+    sync_api.sync_playwright = FakeSyncPlaywright  # type: ignore[attr-defined]
+    playwright_module.sync_api = sync_api  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "playwright", playwright_module)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", sync_api)
+
+    pl.cdp_page_assert_contains(
+        "ws://relay/slot-1",
+        "tok-1",
+        "http://127.0.0.1:1234/loopback",
+        "marker-hit",
+        step=4,
+        allow_failure=False,
+    )
+
+    assert captured["headers"] == {"Authorization": "Bearer tok-1"}
+    assert captured["ws_url"] == "ws://relay/slot-1"
+    assert captured["timeout"] == pl.CDP_CONNECT_TIMEOUT_MS
+    assert captured["closed"] is True
+
+def _mock_run_probe_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+    cfg: pl.ProbeConfig,
+    events: list[tuple[Any, ...]],
+    *,
+    cdp_error: Exception | None = None,
+    logout_error: Exception | None = None,
+) -> None:
+
+    class FakeHttpServer:
+        def __init__(self, loopback_marker: str, extra_marker: str) -> None:
+            pass
+
+        def start(self) -> int:
+            return 12345
+
+        def shutdown(self) -> None:
+            pass
+
+    class FakeTunnelProcess:
+        def __init__(self, *args: Any) -> None:
+            pass
+
+        def start(self) -> None:
+            pass
+
+        def stop(self) -> None:
+            pass
+
+    status = SimpleNamespace(
+        run_id="run-1",
+        connection_state=pl.STATE_CONNECTED,
+        denied_dials=1,
+        summary=lambda: "status-ok",
+    )
+    monkeypatch.setattr(pl, "assert_no_installed_instance", lambda: None)
+    monkeypatch.setattr(pl, "client_env", lambda home: {})
+    monkeypatch.setattr(pl, "pick_extra_target_ip", lambda server_host: "10.0.0.2")
+    monkeypatch.setattr(pl, "MarkerHttpServer", FakeHttpServer)
+    monkeypatch.setattr(pl, "acquire_chrome_slot", lambda cfg: (SimpleNamespace(), "slot-1", "ws://relay"))
+    monkeypatch.setattr(pl, "stage_installed_files", lambda cfg, home: SimpleNamespace(cli=cfg.cli))
+    monkeypatch.setattr(pl, "TunnelProcess", FakeTunnelProcess)
+    monkeypatch.setattr(pl, "configure_tunnel", lambda *args: None)
+    monkeypatch.setattr(pl, "query_status", lambda *args: status)
+    monkeypatch.setattr(pl, "wait_until", lambda **kwargs: None)
+    monkeypatch.setattr(pl, "release_chrome_slot", lambda *args: None)
+
+    def login(base_url: str, username: str, password: str) -> str:
+        token = f"tok-{sum(event[0] == 'login' for event in events) + 1}"
+        events.append(("login", token))
+        return token
+
+    def cdp(ws_url: str, token: str, url: str, marker: str, step: int, allow_failure: bool) -> None:
+        events.append(("cdp", token, step))
+        if cdp_error is not None:
+            raise cdp_error
+
+    def post(url: str, *, headers: dict[str, str], timeout: float) -> Any:
+        assert url == f"{cfg.api_base}/api/auth/logout"
+        authorization = headers["Authorization"]
+        assert authorization.startswith("Bearer ")
+        events.append(("logout", authorization.removeprefix("Bearer ")))
+        if logout_error is not None:
+            raise logout_error
+        return SimpleNamespace(status_code=200)
+
+    monkeypatch.setattr(pl, "_login_token", login)
+    monkeypatch.setattr(pl, "cdp_page_assert_contains", cdp)
+    monkeypatch.setattr(requests, "post", post)
+
+def test_run_probe_logs_in_before_each_cdp_and_logs_out_all_tokens(
+    monkeypatch: pytest.MonkeyPatch, cfg: pl.ProbeConfig
+) -> None:
+    events: list[tuple[Any, ...]] = []
+    _mock_run_probe_runtime(monkeypatch, cfg, events)
+
+    assert pl.run_probe(cfg) == 0
+
+    assert events == [
+        ("login", "tok-1"),
+        ("cdp", "tok-1", 4),
+        ("login", "tok-2"),
+        ("cdp", "tok-2", 5),
+        ("login", "tok-3"),
+        ("cdp", "tok-3", 6),
+        ("logout", "tok-1"),
+        ("logout", "tok-2"),
+        ("logout", "tok-3"),
+    ]
+
+def test_run_probe_logout_failure_warns_and_preserves_primary_error(
+    monkeypatch: pytest.MonkeyPatch,
+    cfg: pl.ProbeConfig,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    events: list[tuple[Any, ...]] = []
+    _mock_run_probe_runtime(
+        monkeypatch,
+        cfg,
+        events,
+        cdp_error=pl.ProbeError("cdp boom"),
+        logout_error=RuntimeError("logout boom"),
+    )
+
+    with (
+        caplog.at_level(logging.WARNING, logger=pl.log.name),
+        pytest.raises(pl.ProbeError, match="cdp boom"),
+    ):
+        pl.run_probe(cfg)
+
+    assert ("logout", "tok-1") in events
+    assert any(
+        record.levelno == logging.WARNING
+        and "CDP token 吊销失败" in record.message
+        and record.exc_info is not None
+        for record in caplog.records
+    )
+    assert all("tok-1" not in record.message for record in caplog.records)
+    assert "tok-1" not in caplog.text

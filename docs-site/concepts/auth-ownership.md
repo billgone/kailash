@@ -13,19 +13,26 @@ variable; kailash refuses to start without it), and ROOT creates further USER
 accounts for people and AGENT accounts for data-plane processes via the API.
 Every `/api/*` request is authenticated; the login endpoint itself,
 `/actuator/health`, and `/v3/api-docs` are anonymous. `/actuator/metrics` and
-`/actuator/prometheus` require ROOT. Authentication uses two channels:
+`/actuator/prometheus` require ROOT. Authenticate in this order:
 
-- **Basic** — `Authorization: Basic ...` on every request. Convenient for
-  scripts and CI; it can be turned off with `kailash.auth.basic-enabled=false`
-  for hardened deployments, since it sends a reversible credential each time.
-- **Login for a Bearer token** — `POST /api/auth/login` with username and
-  password returns a token good for `kailash.auth.token-ttl` (default **12h**);
-  send it as `Authorization: Bearer ...`. Only the token's SHA-256 is stored;
-  `POST /api/auth/logout` revokes it early, and expired tokens are purged by a
-  periodic sweep. The server keeps each token's identity in an in-memory cache;
-  that cache entry is dropped immediately after `POST /api/auth/logout`, a
-  password change, deleting the user, or a profile update. You can turn the
-  cache off with `kailash.auth.bearer-cache.enabled=false` if you ever need to.
+1. Call `POST /api/auth/login` with the account's username and password. The
+   response contains a Bearer token.
+2. Send `Authorization: Bearer <token>` on every protected request. The token
+   is valid for `kailash.auth.token-ttl` (default **12 hours**). When it expires,
+   log in again and use the new token; a `401` does not trigger automatic
+   re-login or replay the request.
+3. Call `POST /api/auth/logout` with the same Bearer header to revoke the token
+   early. Only the token's SHA-256 is stored, and expired tokens are purged by a
+   periodic sweep.
+
+**HTTP Basic is disabled by default.** Set
+`KAILASH_AUTH_BASIC_ENABLED=true` only when deliberately testing the Basic
+channel itself; normal API clients must use the Bearer flow above.
+
+The server keeps each token's identity in an in-memory cache. That cache entry
+is dropped immediately after `POST /api/auth/logout`, a password change, deleting
+the user, or a profile update. You can turn the cache off with
+`kailash.auth.bearer-cache.enabled=false` if you ever need to.
 
 That cache has two boundaries. It is per-process: kailash currently supports
 single-instance deployments only, and cross-instance invalidation (a logout on
@@ -42,10 +49,9 @@ deployments the service must be recreated for a new variable to take effect
 (`docker compose restart` does not recreate the container, so the new value never
 gets in).
 
-Both channels are enumeration-safe: a wrong password and a nonexistent user
-return the identical `401 AUTH-1002` and take the same time; an expired,
-revoked, or unknown Bearer token all return the identical
-`401 AUTH-1003`.
+The login endpoint and the optional Basic channel are enumeration-safe: a wrong
+password and a nonexistent user return the identical `401 AUTH-1002` and take the
+same time. An expired, revoked, or unknown Bearer token returns `401 AUTH-1003`.
 
 In local mode, CDP (Chrome DevTools Protocol) clients that cannot set
 WebSocket request headers may use `?token=<bearer>`, but **only on CDP paths**:
@@ -114,10 +120,10 @@ The embedded agent instead runs inside the engine JVM.
 In `local` mode the full reference stack's `kailash-init-accounts` creates the AGENT
 accounts with `POST /api/users` using `role=AGENT` — one for the standalone
 CDP relay, one for the stack's data-plane agent. Each uses its account's
-username/password at `POST /api/auth/login`, caches the Bearer token, and logs
-in again once after a 401 before retrying the original request. A fail-closed
-allowlist rejects every other `/api/*` path for AGENT; it cannot acquire slots,
-manage users, or administer instances.
+username/password at `POST /api/auth/login` and sends the resulting Bearer token.
+A `401` is returned to the caller; the client does not automatically log in again
+or replay the request. A fail-closed allowlist rejects every other `/api/*` path
+for AGENT; it cannot acquire slots, manage users, or administer instances.
 
 ## Tenants
 

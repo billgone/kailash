@@ -140,12 +140,6 @@ export class {{classname}} extends runtime.BaseAPI {
         {{/isArray}}
         {{/headerParams}}
         {{#authMethods}}
-        {{#isBasic}}
-        {{#isBasicBasic}}
-        if (this.configuration && (this.configuration.username !== undefined || this.configuration.password !== undefined)) {
-            headerParameters["Authorization"] = "Basic " + btoa(this.configuration.username + ":" + this.configuration.password);
-        }
-        {{/isBasicBasic}}
         {{#isBasicBearer}}
         if (this.configuration && this.configuration.accessToken) {
             const token = this.configuration.accessToken;
@@ -156,7 +150,6 @@ export class {{classname}} extends runtime.BaseAPI {
             }
         }
         {{/isBasicBearer}}
-        {{/isBasic}}
         {{#isApiKey}}
         {{#isKeyInHeader}}
         if (this.configuration && this.configuration.apiKey) {

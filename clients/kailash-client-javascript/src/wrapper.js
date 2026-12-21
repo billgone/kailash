@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: MIT
  */
 import ApiClient from "./ApiClient.js";
+import { Credentials, getCredentialValues } from "./credentials.js";
 import { KailashApiError } from "./errors.js";
 import AuditControllerApi from "./api/AuditControllerApi.js";
 import AuthControllerApi from "./api/AuthControllerApi.js";
@@ -16,19 +17,76 @@ import SnapshotControllerApi from "./api/SnapshotControllerApi.js";
 import UserControllerApi from "./api/UserControllerApi.js";
 
 export const DEFAULT_BASE_URL = "http://localhost:18080";
+export { Credentials } from "./credentials.js";
 
 export { KailashApiError } from "./errors.js";
 
-export class KailashClient {
-  constructor(baseUrl = DEFAULT_BASE_URL, auth, apiClient) {
-    this.basic = auth
-      ? `Basic ${btoa(`${auth[0]}:${auth[1]}`)}`
-      : null;
-    this.apiClient = apiClient ?? new ApiClient();
-    this.apiClient.basePath = baseUrl;
-    if (this.basic) {
-      this.apiClient.defaultHeaders["Authorization"] = this.basic;
+function clearAuthorizationHeader(apiClient) {
+  for (const name of Object.keys(apiClient.defaultHeaders)) {
+    if (name.toLowerCase() === "authorization") {
+      delete apiClient.defaultHeaders[name];
     }
+  }
+}
+
+async function login(apiClient, username, password) {
+  const auth = new AuthControllerApi(apiClient);
+  const result = await new Promise((resolve, reject) => {
+    auth.login({ username, password }, (err, data) => (err ? reject(err) : resolve(data)));
+  });
+  if (!result?.token) {
+    throw new Error("kailash login response missing token");
+  }
+  apiClient.defaultHeaders["Authorization"] = `Bearer ${result.token}`;
+}
+
+export class KailashClientBuilder {
+  #baseUrl;
+  #credentials;
+  #apiClient;
+  #timeoutMs;
+
+  constructor(baseUrl, credentials) {
+    if (!credentials) {
+      throw new Error("kailash client: credentials is required");
+    }
+    this.#baseUrl = baseUrl;
+    this.#credentials = credentials;
+  }
+
+  timeout(ms) {
+    this.#timeoutMs = ms;
+    return this;
+  }
+
+  apiClient(client) {
+    this.#apiClient = client;
+    return this;
+  }
+
+  async build() {
+    const apiClient = this.#apiClient ?? new ApiClient();
+    apiClient.basePath = this.#baseUrl;
+    if (this.#timeoutMs !== undefined) {
+      apiClient.timeout = this.#timeoutMs;
+    }
+    clearAuthorizationHeader(apiClient);
+
+    const { kind, values } = getCredentialValues(this.#credentials);
+    if (kind === "password") {
+      await login(apiClient, values.username, values.password);
+    } else if (kind === "token") {
+      apiClient.defaultHeaders["Authorization"] = `Bearer ${values.token}`;
+    }
+
+    return new KailashClient(apiClient);
+  }
+}
+
+export class KailashClient {
+
+  constructor(apiClient) {
+    this.apiClient = apiClient;
     this.auth = new AuthControllerApi(this.apiClient);
     this.audit = new AuditControllerApi(this.apiClient);
     this.categories = new CategoryControllerApi(this.apiClient);
@@ -41,14 +99,12 @@ export class KailashClient {
     this.users = new UserControllerApi(this.apiClient);
   }
 
+  static builder(baseUrl = DEFAULT_BASE_URL, credentials) {
+    return new KailashClientBuilder(baseUrl, credentials);
+  }
+
   async login(username, password) {
-    const result = await new Promise((resolve, reject) => {
-      this.auth.login({ username, password }, (err, data) => (err ? reject(err) : resolve(data)));
-    });
-    if (!result.token) {
-      throw new Error("kailash login response missing token");
-    }
-    this.apiClient.defaultHeaders["Authorization"] = `Bearer ${result.token}`;
+    await login(this.apiClient, username, password);
   }
 
   async logout() {
@@ -57,11 +113,7 @@ export class KailashClient {
         this.auth.logout((err) => (err ? reject(err) : resolve(undefined)));
       });
     } finally {
-      if (this.basic) {
-        this.apiClient.defaultHeaders["Authorization"] = this.basic;
-      } else {
-        delete this.apiClient.defaultHeaders["Authorization"];
-      }
+      clearAuthorizationHeader(this.apiClient);
     }
   }
 

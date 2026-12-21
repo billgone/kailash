@@ -7,8 +7,8 @@ You'll also need `curl` and `redis-cli` to try the resource yourself.
 ## Prerequisites
 
 - Docker with Docker Compose v2
-- `curl`, and `redis-cli`
-  (`apt install redis-tools` / `brew install redis`)
+- `curl`, `jq`, and `redis-cli`
+  (`apt install curl jq redis-tools` / `brew install curl jq redis`)
 
 ## 1. Get the stack
 
@@ -57,11 +57,17 @@ additionally acquires, uses and releases a real slot.
 
 ## 4. Acquire your first slot (Redis)
 
-Every `/api/*` call is authenticated — anonymous requests get 401. The examples
-below authenticate as `root` with the password from `.env.local`:
+Every `/api/*` call is authenticated — anonymous requests get 401. Log in as
+`root` with the password from `.env.local`, then use the returned Bearer token.
+The token is valid for 12 hours; after it expires, log in again and use the new
+token. Replace `<password>` before running the commands:
 
 ```bash
-curl -sS -u root:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"root","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"quickstart","callerRun":"first-try","timeoutSeconds":300}}'
 ```
@@ -108,7 +114,7 @@ redis-cli -u redis://slot-slot-V1StGXR8-Z5jdHi6B-myT:<password>@<your-host>:4637
 ## 6. Release it
 
 ```bash
-curl -sS -u root:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

@@ -171,10 +171,16 @@ after restart? API changes to enabled are saved in the meta database.
 `KAILASH_PLUGIN_<NAME>_ENABLED` supplies the initial value only when no saved
 override exists:
 
+The Kailash API curl examples require `curl` and `jq`. Replace `<password>` with the ROOT password. The token is valid for 12 hours; log in again after it expires.
+
 ```bash
-curl -sS -u root:<password> -X POST \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"root","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/disable
-curl -sS -u root:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/categories/mysql/enable
 ```
 

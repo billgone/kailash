@@ -22,21 +22,28 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 ## Quickstart
 
-Point the client at a running kailash server (`http://localhost:18080` is the
-default) and acquire a slot from the zero-dependency in-memory `demo` category
+Point the client at a running kailash server (for example,
+`http://localhost:18080`) and acquire a slot from the zero-dependency in-memory
+`demo` category
 (note: `demo` is disabled by default on a stock deployment — a ROOT user can
 enable it via `POST /api/categories/demo/enable`):
 
 ```rust
 use kailash_client::apis::slot_controller_api;
 use kailash_client::models::{AcquireRequest, DemoSlotSpec, SlotSpec};
+use kailash_client::Credentials;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = kailash_client::KailashClient::new(
+    let client = kailash_client::KailashClient::builder(
         "http://localhost:18080",
-        Some(("user", "password")),
-    );
+        Credentials::Password {
+            username: "user".to_string(),
+            password: "password".to_string(),
+        },
+    )
+    .build()
+    .await?;
 
     let request = AcquireRequest::new(SlotSpec::Demo(Box::new(DemoSlotSpec::new(
         "my-app".to_string(),
@@ -58,14 +65,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Authentication
 
-kailash requires authentication on all `/api/*` endpoints (Basic or Bearer):
+kailash requires authentication on all `/api/*` endpoints. The facade sends
+Bearer tokens and has no HTTP Basic path:
 
-- `KailashClient::new(base_url, Some((username, password)))` sends HTTP Basic
-  on every request.
-- `client.login(username, password).await?` exchanges the credentials for a
-  Bearer token (TTL 12h on the server) and uses it for subsequent requests;
-  `client.logout().await?` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials::Password { username, password }` logs in once during
+  `KailashClient::builder(...).build().await` and sends the returned Bearer
+  token on subsequent requests. Login failure fails `build()` and returns no
+  client. Tokens expire after 12 hours on the server.
+- `Credentials::Token(token)` does not log in; every request sends
+  `Authorization: Bearer <token>`.
+- `Credentials::None` does not log in and sends no `Authorization` header;
+  it is only useful against endpoints or deployments that allow anonymous
+  access.
+
+`client.logout().await?` revokes the current token and clears the
+`Authorization` header. It never falls back to Basic or logs in again. Call
+`client.login(username, password).await?` explicitly to authenticate again.
 
 ## Error handling
 
@@ -90,14 +105,27 @@ match slot_controller_api::acquire(&client.configuration, request).await {
 
 ## Timeouts and retries
 
-The client does not impose its own timeouts or automatic retries — build a
-reqwest client with your own timeout and assign it to
-`configuration.client`. Note that `KailashClient` stores Basic/Bearer
-credentials as default headers on the reqwest client it builds — if you
-replace `configuration.client`, set the same `Authorization` default header
-on your client or every request will 401. See the
-[main README](https://github.com/qiangyt/kailash) for the full auth model,
-error contract, and plugin/category documentation.
+The client imposes no total timeout by default and performs no automatic
+retries. To set a timeout for both login and business requests, configure the
+builder before calling `build()`:
+
+```rust
+use std::time::Duration;
+
+let client = kailash_client::KailashClient::builder(
+    "http://localhost:18080",
+    kailash_client::Credentials::Token("existing-token".to_string()),
+)
+.timeout(Duration::from_secs(30))
+.build()
+.await?;
+```
+
+`KailashClient` stores the Bearer token as a default header on the reqwest
+client it builds. If you replace `configuration.client`, you also replace that
+header and the configured timeout, so set both on your replacement client.
+See the [main README](https://github.com/qiangyt/kailash) for the full auth
+model, error contract, and plugin/category documentation.
 
 ## Other clients
 

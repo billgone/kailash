@@ -24,9 +24,12 @@ default) and acquire a slot from the zero-dependency in-memory `demo` category
 enable it via `POST /api/categories/demo/enable`):
 
 ```js
-import { KailashClient } from "kailash-client-js/wrapper";
+import { KailashClient, Credentials } from "kailash-client-js/wrapper";
 
-const client = new KailashClient("http://localhost:18080", ["user", "password"]);
+const client = await KailashClient.builder(
+  "http://localhost:18080",
+  Credentials.password("user", "password"),
+).build();
 
 const slot = await new Promise((resolve, reject) => {
   client.slots.acquire(
@@ -49,9 +52,10 @@ await new Promise((resolve, reject) => {
 });
 ```
 
-The generated api methods are callback-style; the facade wraps `login`/`logout`
-in Promises. The `spec` object is a polymorphic payload keyed by `category` —
-every category has its own shape.
+The generated api methods are callback-style. `KailashClient.builder()` is
+synchronous and sends no requests; `await builder.build()` logs in when password
+credentials are supplied and returns the facade. The `spec` object is a
+polymorphic payload keyed by `category` — every category has its own shape.
 
 **Consuming from Node vs a bundler**: the generated api layer uses
 extensionless ESM imports (designed for bundler resolution). From a bundler
@@ -62,14 +66,25 @@ resolve hook for extensionless imports (see the repository's
 
 ## Authentication
 
-kailash requires authentication on all `/api/*` endpoints (Basic or Bearer):
+kailash requires authentication on `/api/*` endpoints through Bearer tokens.
+Construct every client through `KailashClient.builder(baseUrl, credentials)`.
+Before applying credentials, `build()` removes every default header whose name
+becomes `authorization` after lowercasing (for example `Authorization` or
+`authorization`), including headers pre-set on an injected `ApiClient`:
 
-- `new KailashClient(baseUrl, [username, password])` sends HTTP Basic on every
-  request.
-- `await client.login(username, password)` exchanges the credentials for a
-  Bearer token (TTL 12h on the server) and uses it for subsequent requests;
-  `await client.logout()` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Credentials.password(username, password)` sends one login request during
+  `await build()` without any injected authentication header, then uses the
+  returned Bearer token for subsequent requests. The client never sends HTTP Basic.
+- `Credentials.token(token)` uses an existing Bearer token and does not log in.
+- `Credentials.none()` clears every injected authentication header regardless of
+  casing, leaves the client without authentication, and does not log in.
+- Missing credentials throw `Error("kailash client: credentials is required")`
+  from the synchronous `builder()` call.
+
+`await client.logout()` revokes the current token and removes every client-managed
+default header whose name is `authorization` regardless of casing; it never
+restores Basic credentials. An explicit `await client.login(username, password)`
+replaces the header with a new Bearer token.
 
 ## Error handling
 
@@ -77,10 +92,13 @@ Server errors can be normalized to a structured triple (`status`, `message`,
 `messageKey`) for i18n/branching:
 
 ```js
-import { KailashApiError } from "kailash-client-js/wrapper";
+import { KailashApiError, Credentials } from "kailash-client-js/wrapper";
 
 try {
-  await client.login("user", "wrong-password");
+  await KailashClient.builder(
+    "http://localhost:18080",
+    Credentials.password("user", "wrong-password"),
+  ).build();
 } catch (e) {
   const err = KailashApiError.fromUnknown(e);
   console.log(err.status, err.message, err.messageKey);
@@ -89,10 +107,24 @@ try {
 
 ## Timeouts and retries
 
-The client does not impose its own timeouts or automatic retries — set
-`apiClient.timeout` (superagent, default 60s) on the generated `ApiClient` you
-pass to the facade. See the
-[main README](https://github.com/qiangyt/kailash) for the full auth model,
+Set `builder.timeout(ms)` to change the generated `ApiClient` timeout in
+milliseconds. It applies to the login request and generated business requests;
+when omitted, the generated default remains 60000 ms (60 seconds). A custom
+generated client can be supplied with `builder.apiClient(client)`.
+
+```js
+const client = await KailashClient.builder(
+  "http://localhost:18080",
+  Credentials.password("user", "password"),
+)
+  .timeout(30000)
+  .build();
+```
+
+The client does not retry automatically. The fetch-based
+`auditEventsExportStream()` has no total timeout and is not governed by
+`ApiClient.timeout`; its caller owns reading or cancelling the returned stream.
+See the [main README](https://github.com/qiangyt/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 
 ## Other clients

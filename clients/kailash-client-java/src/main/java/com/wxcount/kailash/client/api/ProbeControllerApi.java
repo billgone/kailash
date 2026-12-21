@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
@@ -12,6 +13,10 @@ import java.nio.charset.StandardCharsets;
 public class ProbeControllerApi implements com.wxcount.kailash.sdk.api.ProbeApi {
 
   private final ApiClient apiClient;
+
+  public ProbeControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public ProbeControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

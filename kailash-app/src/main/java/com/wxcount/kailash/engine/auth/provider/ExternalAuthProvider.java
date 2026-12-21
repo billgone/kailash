@@ -57,8 +57,8 @@ public class ExternalAuthProvider implements AuthProvider {
   }
 
   @Override
-  public String wwwAuthenticateChallenge() {
-    return "Bearer realm=\"kailash\"";
+  public String authMode() {
+    return "external";
   }
 
   @Override

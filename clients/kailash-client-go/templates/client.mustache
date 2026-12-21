@@ -500,13 +500,6 @@ func (c *APIClient) prepareRequest(
 		}
 
 		{{/hasOAuthMethods}}
-		{{#hasHttpBasicMethods}}
-
-		if auth, ok := ctx.Value(ContextBasicAuth).(BasicAuth); ok {
-			localVarRequest.SetBasicAuth(auth.UserName, auth.Password)
-		}
-
-		{{/hasHttpBasicMethods}}
 		{{#hasHttpBearerMethods}}
 
 		if auth, ok := ctx.Value(ContextAccessToken).(string); ok {
@@ -553,7 +546,7 @@ func (c *APIClient) prepareRequest(
 		{{/withAWSV4Signature}}
 	}
 
-	for header, value := range c.cfg.DefaultHeader {
+	for header, value := range c.cfg.DefaultHeaderSnapshot() {
 		localVarRequest.Header.Add(header, value)
 	}
 {{#withCustomMiddlewareFunction}}

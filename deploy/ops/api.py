@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import secrets
 import urllib.error
@@ -39,10 +38,6 @@ class ApiError(RuntimeError):
         self.status: int = status
         self.code: str | None = code
         self.body: str = body
-
-def basic_authorization(username: str, password: str) -> str:
-    token = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
-    return f"Basic {token}"
 
 def parse_response(status: int, body: bytes) -> object:
 

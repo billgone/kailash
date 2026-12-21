@@ -7,7 +7,8 @@ package com.wxcount.kailash.client.test;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.rest.ApiClient;
-import com.wxcount.kailash.client.KailashApiClient;
+import com.wxcount.kailash.client.Credentials;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.client.api.SlotControllerApi;
 import com.wxcount.kailash.client.api.SnapshotControllerApi;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
@@ -17,6 +18,7 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.Snapshot;
 import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
+import java.io.IOException;
 import java.util.Map;
 import org.apache.hc.core5.util.Timeout;
 
@@ -49,28 +51,34 @@ public final class KailashSlot implements AutoCloseable {
     this.snapshot = snapshot;
   }
 
-  public static KailashSlot acquire(
-      String baseUrl, SlotSpec spec, String authUser, String authPassword) {
-    return assemble(baseUrl, KailashSlot::buildWith, spec, authUser, authPassword);
+  public static KailashSlot acquire(String baseUrl, SlotSpec spec, Credentials credentials) {
+    return assemble(baseUrl, KailashSlot::buildWith, spec, credentials);
   }
 
   public static KailashSlot acquireWithoutSnapshot(
-      String baseUrl, SlotSpec spec, String authUser, String authPassword) {
-    return assemble(baseUrl, KailashSlot::acquireOnly, spec, authUser, authPassword);
+      String baseUrl, SlotSpec spec, Credentials credentials) {
+    return assemble(baseUrl, KailashSlot::acquireOnly, spec, credentials);
   }
 
+  @SuppressWarnings("PMD.CloseResource")
   private static KailashSlot assemble(
-      String baseUrl, SlotAssembler terminal, SlotSpec spec, String authUser, String authPassword) {
+      String baseUrl, SlotAssembler terminal, SlotSpec spec, Credentials credentials) {
 
-    ApiClient apiClient =
-        KailashApiClient.builder()
-            .baseUrl(baseUrl)
-            .basicAuth(authUser, authPassword)
-            .timeout(Timeout.ofSeconds(30))
-            .build();
-    SlotControllerApi slotApi = new SlotControllerApi(apiClient);
-    SnapshotControllerApi snapshotApi = new SnapshotControllerApi(apiClient);
-    return terminal.complete(apiClient, slotApi, snapshotApi, spec);
+    KailashClient client =
+        KailashClient.builder(baseUrl, credentials).timeout(Timeout.ofSeconds(30)).build();
+    try {
+      ApiClient apiClient = client.apiClient();
+      SlotControllerApi slotApi = new SlotControllerApi(client);
+      SnapshotControllerApi snapshotApi = new SnapshotControllerApi(client);
+      return terminal.complete(apiClient, slotApi, snapshotApi, spec);
+    } catch (RuntimeException | Error e) {
+      try {
+        client.close();
+      } catch (IOException closeException) {
+        e.addSuppressed(closeException);
+      }
+      throw e;
+    }
   }
 
   @FunctionalInterface

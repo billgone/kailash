@@ -45,18 +45,18 @@ default) and acquire a slot from the zero-dependency in-memory `demo` category
 enable it via `POST /api/categories/demo/enable`):
 
 ```java
-import com.wxcount.common.rest.ApiClient;
-import com.wxcount.kailash.client.KailashApiClient;
+import com.wxcount.kailash.client.Credentials;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.client.api.SlotControllerApi;
 import com.wxcount.kailash.plugin.demo.DemoSlotSpec;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 
-ApiClient apiClient = KailashApiClient.builder()
-    .baseUrl("http://localhost:18080")
-    .basicAuth("user", "password")
+KailashClient client = KailashClient.builder(
+        "http://localhost:18080", Credentials.password("user", "password"))
+    .timeout(org.apache.hc.core5.util.Timeout.ofSeconds(30))
     .build();
-SlotControllerApi slots = new SlotControllerApi(apiClient);
+SlotControllerApi slots = new SlotControllerApi(client);
 
 DemoSlotSpec spec = new DemoSlotSpec("smoke-label", null);
 spec.setCallerApp("my-app");
@@ -70,24 +70,56 @@ System.out.println(slot.slotId() + " -> " + slot.urls());
 slots.release(slot.slotId());
 ```
 
-`KailashApiClient.builder()` is the default entry point for the transport: it
-pre-mounts the serializer that registers the `Slot.connection` polymorphic
-subclasses (each category's connection class lives in its plugin sdk). A bare
-`ApiClient.builder()` — the generic wxcount-common transport — does not know
-those subclasses and throws `InvalidTypeIdException` on any payload carrying
-`connection`, so do not construct the client that way. With no plugin sdk on
-the classpath the mounted serializer degrades gracefully: `connection` reads
-back as `null` (the pre-connection-redesign shape) instead of throwing.
+`KailashClient.builder(url, credentials)` is the only public entry point. It
+does not make network calls; `build()` logs in once for `Credentials.password`,
+then sends `Authorization: Bearer <token>` on every later request. `build()`
+returns `KailashClient` so callers can use the public `login(...)` / `logout()`
+methods. The facade uses composition rather than extending `ApiClient`, so it
+does not inherit the generic no-arg `builder()` or a Basic-auth path. Generated
+APIs accept `KailashClient` directly; callers that need the generic transport
+can use `client.apiClient()`. The builder also accepts `timeout(...)`,
+`defaultHeader(...)`, and `errorMapper(...)`.
+A bare `ApiClient.builder()` — the generic wxcount-common transport — does not
+know the `Slot.connection` subclasses and throws `InvalidTypeIdException` on any
+payload carrying `connection`, so do not construct the client that way. With no
+plugin sdk on the classpath the mounted serializer degrades gracefully:
+`connection` reads back as `null` (the pre-connection-redesign shape) instead of
+throwing.
 
 ## Authentication
 
-kailash requires authentication on all `/api/*` endpoints (Basic or Bearer):
+kailash requires authentication on all `/api/*` endpoints. The client supports
+three credential values:
 
-- `KailashApiClient.builder().basicAuth(username, password)` sends HTTP Basic on
-  every request.
-- `new AuthControllerApi(apiClient).login(new LoginRequest(username, password))`
-  returns a `LoginResult` with a Bearer token (TTL 12h on the server) — apply
-  it with `KailashApiClient.builder().bearerToken(token)`; `logout(...)` revokes it.
+- `Credentials.password(username, password)` — `build()` calls
+  `POST /api/auth/login` once and keeps the returned Bearer token (12h TTL on
+  the server).
+- `Credentials.token(token)` — no login; every request carries the given
+  Bearer token.
+- `Credentials.none()` — no login and no `Authorization` header.
+
+There is no Basic-auth entry point. `login(username, password)` signs in again
+after `logout()`; `logout()` revokes the current token and clears the client's
+`Authorization` header, even if the logout endpoint returns an error. A 401 is
+returned to the caller without an automatic login or replay.
+
+`login(...)` and `logout()` only change authentication headers. They never
+replace or close the underlying HTTP client, so an existing `SlotControllerApi`
+(or any other generated API) remains usable: after `logout()` its requests are
+anonymous, and after `login(...)` they carry the new Bearer token. The same is
+true for a retained `client.exchange()` object. Login requests never carry the
+previous `Authorization` header, and a failed explicit login leaves the current
+authentication state unchanged. `Authorization` is owned by the credential
+value; a same-named `defaultHeader(...)` is ignored regardless of letter case.
+
+The transport defaults to a 10-second timeout. Override it before `build()`:
+
+```java
+KailashClient client = KailashClient.builder(url, Credentials.password(user, password))
+    .timeout(org.apache.hc.core5.util.Timeout.ofSeconds(30))
+    .defaultHeader("X-Trace-Id", "trace-1")
+    .build();
+```
 ## Error handling
 
 - 4xx/5xx responses are mapped to `com.wxcount.common.exception` types
@@ -104,7 +136,8 @@ acquire / per-test restore / release lifecycle for you:
 ```java
 @RegisterExtension
 static KailashSlotExtension kailash =
-    KailashSlotExtension.forSpec("http://localhost:18080", spec, "user", "password");
+    KailashSlotExtension.forSpec(
+        "http://localhost:18080", spec, Credentials.password("user", "password"));
 ```
 
 ## Other clients

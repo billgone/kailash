@@ -15,10 +15,16 @@ public interface AuthProvider {
 
   String CHANNEL_BEARER = "BEARER";
 
+  String AUTH_MODE_HEADER = "X-Kailash-Auth-Mode";
+
+  default String authMode() {
+    return "local";
+  }
+
   AuthContext.CurrentUser authenticate(HttpServletRequest request);
 
   default String wwwAuthenticateChallenge() {
-    return "Basic realm=\"kailash\"";
+    return "Bearer realm=\"kailash\"";
   }
 
   static String queryToken(HttpServletRequest request) {

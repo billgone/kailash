@@ -22,9 +22,12 @@ client 版本跟随 kailash 发版版本——用与你服务器一致的那个�
 `48080` 端口；用 standard 或 embedded 时分别改为 `12080`、`14080`。
 
 ```python
-from kailash_client import AcquireRequest, KailashClient, RedisSlotSpec, Slot, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, Slot, SlotSpec
 
-client = KailashClient("http://localhost:48080", auth=("<user>", "<password>"))
+client = KailashClient.builder(
+    "http://localhost:48080",
+    Credentials.password("<user>", "<password>"),
+).build()
 
 slot: Slot = client.slots.acquire(
     AcquireRequest(
@@ -50,10 +53,17 @@ finally:
 
 ## 认证 { #authentication }
 
-除登录端点外，`/api/*` 请求需要认证。可用以下两种方式：
+除登录端点外，`/api/*` 请求需要认证。用
+`KailashClient.builder(base_url, credentials).build()` 创建 client：
 
-- `KailashClient(base_url, auth=(username, password))` 每请求带 HTTP Basic。
-- `client.login(username, password)` 用凭证换 Bearer token（服务端 TTL 12h）并用于后续请求；`client.logout()` 吊销并回落 Basic（构造时没给 Basic 凭证则清掉认证头）。
+- `Credentials.password(username, password)` 在 `build()` 时登录一次，之后每个
+  请求都带返回的 `Bearer` token。服务端 token 有效期为 12 小时。
+- `Credentials.token(token)` 不登录，直接发送给定的 token。
+- `Credentials.none()` 不登录，也不发送认证头。
+
+`timeout(seconds)` 等配置放在 `builder(...)` 和 `build()` 之间。`client.logout()`
+吊销 token 后，client 不再发送认证头；要继续使用，调用
+`client.login(username, password)` 重新登录。收到 `401` 不会自动重新登录。
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
@@ -72,5 +82,5 @@ except ApiException as e:
     print(err.status, err.message, err.message_key)
 ```
 
-如果要限制请求耗时，每次调用传 `_request_timeout=...`，或调整生成层 `Configuration`
-中的 urllib3 连接池。client 本身不设置超时，也不会替你重试。
+在 `builder(...)` 和 `build()` 之间调用 `.timeout(seconds)` 设置请求超时；登录请求
+和之后的每个请求都会使用它。client 缺省不设超时，也不会自动重试。

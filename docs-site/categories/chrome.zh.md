@@ -45,7 +45,9 @@ acquire 响应里有：
 
 连接分两步：
 
-1. **用你的 kailash 账号认证**——就是你调 API 用的那套用户名/密码，放在 WebSocket 握手的 `Authorization` 头里：`Basic base64(<user>:<password>)`，或用 `POST /api/auth/login` 换来的 `Bearer <token>`。
+1. **用你的 kailash 账号认证**——先调 `POST /api/auth/login` 传入用户名和密码，再把返回的
+   token 放进 WebSocket 握手的 `Authorization` 头，形态为 `Bearer <token>`。
+   不能设置请求头的客户端可以改用 `?token=<token>` 查询参数。
 2. **通过 CDP 操作浏览器**——relay 改写并过滤命令与事件，将客户端访问限制在该 slot 的浏览器 context 内。
 
 relay 还在同一路径下代理 chrome 的 HTTP 发现端点（如 `GET {urls.http}/json/list`），所以先探测这些端点的工具链照常工作。
@@ -62,8 +64,14 @@ HTTP 会失败。要直连，自定义部署必须显式给 Chrome 接入可出�
 
 ## 最小例子
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+export TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"chrome","proxyPort":1080,"callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900}}
@@ -92,18 +100,19 @@ JSON
 }
 ```
 
-用任意支持 CDP 的客户端连 `urls.ws`——比如 Playwright：
+用任意支持 CDP 的客户端连 `urls.ws`——比如 Playwright。上面的登录命令导出了
+`TOKEN`，供这个 Python 示例读取：
 
 ```python
-import base64
+import os
 from playwright.sync_api import sync_playwright
 
 ws_url = slot.urls["ws"]
-auth = base64.b64encode(b"<user>:<password>").decode()
+token = os.environ["TOKEN"]
 
 with sync_playwright() as p:
     browser = p.chromium.connect_over_cdp(
-        ws_url, headers={"Authorization": f"Basic {auth}"}
+        ws_url, headers={"Authorization": f"Bearer {token}"}
     )
     context = browser.contexts[0]  # 你的 slot 的浏览器 context
     page = context.new_page()      # acquire 只建 context，不建页面
@@ -114,7 +123,7 @@ with sync_playwright() as p:
 用完释放——浏览器 context 连同其中的全部页面一起销毁：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 

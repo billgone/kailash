@@ -28,10 +28,11 @@ you in the release notes unless you prefer to stay anonymous.
 
 ## Authentication model (what is enforced)
 
-- Every `/api/*` endpoint requires authentication: HTTP Basic, or a Bearer token
-  obtained via `POST /api/auth/login` (opaque random token, default TTL 12 hours,
-  revocable via logout; password change revokes all sessions). `/actuator/health`
-  and `/v3/api-docs` remain anonymous. `/actuator/metrics` and
+- Every `/api/*` endpoint requires authentication: a Bearer token from
+  `POST /api/auth/login` (opaque random token, default TTL 12 hours, revocable via
+  logout; password change revokes all sessions). HTTP Basic is disabled by default
+  and is available only as an explicitly enabled verification channel.
+  `/actuator/health` and `/v3/api-docs` remain anonymous. `/actuator/metrics` and
   `/actuator/prometheus` require ROOT; USER and AGENT credentials receive 403.
 - With the Bearer identity cache enabled (the default), revocations made directly in the
   database (bypassing the API) take effect only after the cached entry expires (up to the
@@ -84,12 +85,16 @@ whether the product fits their environment.
    exposure but do not cure it: any script execution in the management origin can still
    read the token. A move to HttpOnly cookies is on the roadmap if Kailash grows a more
    public deployment story.
-3. **HTTP only — no built-in TLS.** Traffic between runners and Kailash (including
-   Basic credentials) is plaintext unless you terminate TLS in front of the service.
-   Put a reverse proxy in front of it when that matters for your network.
-4. **Basic authentication is enabled by default** for compatibility with common test
-   tooling. Deployments that only need Bearer tokens can set
-   `KAILASH_AUTH_BASIC_ENABLED=false`; the login/Bearer channel is always available.
+3. **HTTP only — no built-in TLS.** Traffic between runners and Kailash is
+   plaintext unless you terminate TLS in front of the service. A Bearer token is
+   equivalent to a session credential: anyone who obtains it can act as that user
+   until it expires or is revoked. Bearer tokens therefore need the same transport
+   protection as passwords. Put a reverse proxy in front of it when that matters
+   for your network.
+4. **HTTP Basic is disabled by default.** `KAILASH_AUTH_BASIC_ENABLED=true` turns
+   the channel back on; it exists to verify the Basic channel itself (the
+   `basic-auth-it` IT profile, the e2e stack's overridable key) and is not meant for
+   production deployments.
 5. **The bundled e2e stack uses shared weak credentials.** The git-tracked
    `e2e/stack/.env.local` contains team-shared passwords only for the isolated local
    test stack. They are not production credentials and must never be reused for a

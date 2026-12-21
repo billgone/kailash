@@ -15,7 +15,6 @@ import secrets
 import shutil
 import socket
 import sqlite3
-import stat
 import subprocess
 import time
 import uuid
@@ -28,6 +27,7 @@ import requests
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+log = logging.getLogger(__name__)
 TOPOLOGY_DIR = REPO_ROOT / "mixed-topology"
 RUNTIME_DIR = TOPOLOGY_DIR / "runtime"
 LOCAL_ENV = TOPOLOGY_DIR / ".env.local"
@@ -89,15 +89,14 @@ def response_summary(response: requests.Response) -> str:
 
 def derived_secret(seed: str, run_id: str, purpose: str) -> str:
 
-    return hmac.new(seed.encode("utf-8"), f"{run_id}:{purpose}".encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(seed.encode(), f"{run_id}:{purpose}".encode(), hashlib.sha256).hexdigest()
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-def _ws_connect(host: str, port: int, path: str, username: str, password: str) -> socket.socket:
+def _ws_connect(host: str, port: int, path: str, token: str) -> socket.socket:
 
     connection = socket.create_connection((host, port), timeout=5)
     key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
-    auth = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
     request = (
         f"GET {path} HTTP/1.1\r\n"
         f"Host: {host}:{port}\r\n"
@@ -105,7 +104,7 @@ def _ws_connect(host: str, port: int, path: str, username: str, password: str) -
         "Connection: Upgrade\r\n"
         f"Sec-WebSocket-Key: {key}\r\n"
         "Sec-WebSocket-Version: 13\r\n"
-        f"Authorization: Basic {auth}\r\n"
+        f"Authorization: Bearer {token}\r\n"
         "\r\n"
     )
     connection.sendall(request.encode("ascii"))
@@ -312,18 +311,31 @@ class Topology:
         self.tenant_id = tenant_id
         self.base_url = f"http://127.0.0.1:{values['MIXED_API_PORT']}"
         self.proxy_url = f"http://127.0.0.1:{values['MIXED_PROXY_CONTROL_PORT']}"
-        self.root = self._session("root", values["MIXED_ROOT_PASSWORD"])
-        self.user = self._session(values["MIXED_USER_USERNAME"], values["MIXED_USER_PASSWORD"])
+        self.root: requests.Session
+        self.user: requests.Session
         self.proxy_session = requests.Session()
         self.proxy_session.trust_env = False
         self.slot_ids: list[str] = []
 
-    @staticmethod
-    def _session(username: str, password: str) -> requests.Session:
+    def _session(self, username: str, password: str) -> requests.Session:
+
         session = requests.Session()
         session.trust_env = False
-        session.auth = (username, password)
         session.headers["Accept"] = "application/json"
+        response = session.post(
+            f"{self.base_url}/api/auth/login",
+            json={"username": username, "password": password},
+            timeout=30,
+        )
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"login for Bearer token failed (HTTP {response.status_code}): "
+                f"{response.text[:200]}"
+            )
+        token = response.json().get("token")
+        if not isinstance(token, str) or not token:
+            raise RuntimeError(f"login response missing token: {response.text[:200]}")
+        session.headers["Authorization"] = f"Bearer {token}"
         return session
 
     def compose(
@@ -343,7 +355,7 @@ class Topology:
             *args,
         ]
         result = subprocess.run(
-            cmd, cwd=TOPOLOGY_DIR, capture_output=True, text=True, timeout=timeout
+            cmd, cwd=TOPOLOGY_DIR, capture_output=True, text=True, timeout=timeout, check=False
         )
         if check and result.returncode != 0:
             raise RuntimeError(
@@ -369,7 +381,11 @@ class Topology:
             timeout=300,
         )
         self._wait_http_health()
+        self.root = self._session("root", self.values["MIXED_ROOT_PASSWORD"])
         self._create_tenant_and_accounts()
+        self.user = self._session(
+            self.values["MIXED_USER_USERNAME"], self.values["MIXED_USER_PASSWORD"]
+        )
         self.compose("up", "-d", "agent-a", "agent-b", "agent-provider", timeout=180)
         for category, name in (
             ("postgresql", "pg-a"),
@@ -394,14 +410,14 @@ class Topology:
                     service_log, encoding="utf-8"
                 )
         except OSError:
-            logging.warning("mixed topology proxy log save failed", exc_info=True)
+            log.warning("mixed topology proxy log save failed", exc_info=True)
         result = self.compose("down", "--remove-orphans", "--volumes", check=False)
         if result.returncode != 0:
-            logging.warning("mixed topology compose down failed: %s", result.stderr[-500:])
+            log.warning("mixed topology compose down failed: %s", result.stderr[-500:])
         try:
             shutil.rmtree(RUNTIME_DIR)
         except OSError:
-            logging.warning("mixed topology runtime cleanup failed", exc_info=True)
+            log.warning("mixed topology runtime cleanup failed", exc_info=True)
 
     def _wait_http_health(self) -> None:
         deadline = time.monotonic() + 180
@@ -486,12 +502,12 @@ class Topology:
                 if response.status_code in (200, 404):
                     self.slot_ids.remove(slot_id)
                 else:
-                    logging.warning("mixed slot cleanup failed: HTTP %s", response.status_code)
+                    log.warning("mixed slot cleanup failed: HTTP %s", response.status_code)
             except requests.RequestException:
-                logging.warning("mixed slot cleanup request failed", exc_info=True)
+                log.warning("mixed slot cleanup request failed", exc_info=True)
 
     def agent_register_notify(
-        self, username: str, password: str, instances: list[dict[str, Any]]
+        self, token: str, instances: list[dict[str, Any]]
     ) -> tuple[int, str] | None:
 
         parsed = urlparse(self.base_url)
@@ -499,8 +515,7 @@ class Topology:
             parsed.hostname or "127.0.0.1",
             parsed.port or 80,
             "/api/internal/dataplane/agent-ws",
-            username,
-            password,
+            token,
         )
         try:
             _ws_send_notify(connection, "agent.register", {"instances": instances})
@@ -588,15 +603,21 @@ class Topology:
         )
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
-    def acquire_operation_statuses(self, suffix: str, op: str = "ACQUIRE") -> list[str]:
+    def operation_marker(self) -> int:
 
-        assert suffix.isalnum(), "operation suffix must be alphanumeric"
+        database = RUNTIME_DIR / "data" / "kailash.db"
+        with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
+            row = connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM ka_operation").fetchone()
+        assert row is not None
+        return int(row[0])
+
+    def acquire_operation_statuses(self, after_rowid: int, op: str = "ACQUIRE") -> list[str]:
+
         database = RUNTIME_DIR / "data" / "kailash.db"
         with sqlite3.connect(f"file:{database}?mode=ro", uri=True) as connection:
             rows = connection.execute(
-                "SELECT status FROM ka_operation WHERE op = ? AND payload LIKE ?"
-                " ORDER BY created_at",
-                (op, f"%{suffix}%"),
+                "SELECT status FROM ka_operation WHERE op = ? AND rowid > ? ORDER BY rowid",
+                (op, after_rowid),
             ).fetchall()
         return [str(row[0]) for row in rows]
 

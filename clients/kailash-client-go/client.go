@@ -501,7 +501,7 @@ func (c *APIClient) prepareRequest(
 
 	}
 
-	for header, value := range c.cfg.DefaultHeader {
+	for header, value := range c.cfg.DefaultHeaderSnapshot() {
 		localVarRequest.Header.Add(header, value)
 	}
 	return localVarRequest, nil

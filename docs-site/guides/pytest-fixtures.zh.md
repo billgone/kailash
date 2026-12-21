@@ -15,12 +15,15 @@ slot，以及整个会话共享 slot、每个测试前恢复快照。client 安�
 
 ```python
 import pytest
-from kailash_client import AcquireRequest, KailashClient, Slot, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, Slot, SlotSpec
 from kailash_client.generated.models import PgSeedSpec, PgSlotSpec
 
 @pytest.fixture(scope="session")
 def kailash_client() -> KailashClient:
-    return KailashClient("http://<your-host>:48080", auth=("<user>", "<password>"))
+    return KailashClient.builder(
+        "http://<your-host>:48080",
+        Credentials.password("<user>", "<password>"),
+    ).build()
 
 @pytest.fixture
 def pg_slot(kailash_client: KailashClient) -> Slot:

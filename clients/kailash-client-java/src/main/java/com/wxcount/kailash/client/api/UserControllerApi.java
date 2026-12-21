@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.sdk.dto.ChangeOwnPasswordRequest;
 import com.wxcount.kailash.sdk.dto.ChangePasswordRequest;
 import com.wxcount.kailash.sdk.dto.CreateUserRequest;
@@ -16,6 +17,10 @@ import tools.jackson.core.type.TypeReference;
 public class UserControllerApi {
 
   private final ApiClient apiClient;
+
+  public UserControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public UserControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

@@ -66,8 +66,8 @@ export const useAuthStore = defineStore("auth", {
       }
       try {
         const resp = await fetch("/api/categories", { credentials: "omit" });
-        const challenge = resp.headers.get("WWW-Authenticate") ?? "";
-        this.mode = challenge.startsWith("Basic") ? "local" : challenge.startsWith("Bearer") ? "external" : null;
+        const mode = resp.headers.get("X-Kailash-Auth-Mode");
+        this.mode = mode === "external" || mode === "local" ? mode : null;
       } catch {
         this.mode = null;
       }

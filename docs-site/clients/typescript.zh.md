@@ -33,9 +33,12 @@ register("./extensionless-loader.mjs", import.meta.url);
 acquire 一个 `redis` slot、打印连接 URL、在 `finally` 里 release（这种形态会把底层资源一起清掉）。示例显式传 full 参考栈的本机地址（`48080`；standard 栈是 `12080`，embedded 栈是 `14080`）：
 
 ```ts
-import { KailashClient } from "kailash-client-ts";
+import { Credentials, KailashClient } from "kailash-client-ts";
 
-const client = new KailashClient("http://localhost:48080", ["<user>", "<password>"]);
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
 
 const slot = await client.slots.acquire({
   acquireRequest: {
@@ -58,15 +61,23 @@ try {
 
 门面组装生成层 `Configuration`，并把每个生成 api 挂成属性：`client.slots`、`client.snapshots`、`client.categories`、`client.instances`、`client.users`、`client.auth`、`client.slotList`、`client.probe`、`client.audit`、`client.cdp`。不传 `baseUrl` 时缺省 `http://localhost:18080`。
 
-需要 middleware 或自定义 `fetch` 时，可以自己创建生成层 `Configuration`，传给 API
-类。如果只是替换 `fetch`，直接用 `KailashClient` 的第三个参数 `fetchApi` 更直接。
+需要 middleware 或自定义 `fetch` 时，在 `build()` 前调用 builder 的
+`.middleware(...)` 或 `.fetchApi(...)`。
 
 ## 认证 { #authentication }
 
-除登录端点外，`/api/*` 请求需要认证。可用以下两种方式：
+除登录端点外，`/api/*` 请求需要认证。用
+`await KailashClient.builder(baseUrl, credentials).build()` 创建 client：
 
-- `new KailashClient(baseUrl, [username, password])` 每请求带 HTTP Basic。
-- `await client.login(username, password)` 用凭证换 Bearer token（服务端 TTL 12h）并用于后续请求；`await client.logout()` 吊销并回落 Basic（构造时没给 Basic 凭证则清掉认证头）。
+- `Credentials.password(username, password)` 在 `build()` 时登录一次，之后每个
+  请求都带返回的 `Bearer` token。服务端 token 有效期为 12 小时。
+- `Credentials.token(token)` 不登录，直接发送给定的 token。
+- `Credentials.none()` 不登录，也不发送认证头。
+
+`timeout(ms)`、`fetchApi(...)`、`middleware(...)` 等配置放在 `builder(...)` 和
+`build()` 之间。`await client.logout()` 吊销 token 后，client 不再发送认证头；
+要继续使用，调用 `await client.login(username, password)` 重新登录。收到 `401`
+不会自动重新登录。
 
 完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见[认证与归属](../concepts/auth-ownership.zh.md)。
 
@@ -85,5 +96,5 @@ try {
 }
 ```
 
-需要超时时，在自定义 `fetchApi` 中设置，例如使用 `AbortSignal.timeout(...)`，
-再通过第三个构造参数传入。client 自身不设置超时，也不会自动重试。
+在 `builder(...)` 和 `build()` 之间调用 `.timeout(ms)` 设置请求超时；登录请求和
+之后的每个请求都会使用它。client 缺省不设超时，也不会自动重试。

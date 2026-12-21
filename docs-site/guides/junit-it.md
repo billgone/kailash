@@ -13,9 +13,13 @@ the [Java guide](../clients/java.md).
 ## The declarative way: `KailashSlotExtension`
 
 Declare an `@RegisterExtension` field with your spec and connection settings.
-The extension acquires, restores, and releases through JUnit's callbacks:
+Creating the extension does not make network requests. With password
+credentials it logs in when `beforeAll` runs, or when you call `acquireNow()`;
+`Credentials.token(...)` and `Credentials.none()` do not log in. The extension
+acquires, restores, and releases through JUnit's callbacks:
 
 ```java
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.client.test.KailashSlotExtension;
 import com.wxcount.kailash.plugin.pg.PgSeedSpec;
 import com.wxcount.kailash.plugin.pg.PgSlotSpec;
@@ -38,7 +42,8 @@ class OrdersRepositoryIT {
 
   @RegisterExtension
   static KailashSlotExtension kailash =
-      KailashSlotExtension.forSpec("http://<your-host>:48080", spec(), "<user>", "<password>");
+      KailashSlotExtension.forSpec(
+          "http://<your-host>:48080", spec(), Credentials.password("<user>", "<password>"));
 
   // @BeforeAll: build your own JDBC / ES / ... client from kailash.urls(),
   // kailash.credentials() and kailash.resourceName() — the fixtures deliberately
@@ -66,10 +71,10 @@ which is normally `beforeAll`.
 
 If you don't need restore before every test, choose one of these variants:
 
-- `forSpec(baseUrl, spec, false, user, password)` — still snapshots at
+- `forSpec(baseUrl, spec, restoreEnabled, credentials)` — still snapshots at
   acquire, but skips the per-test restore. For suites that seed their own
   per-class fixture in `@BeforeAll` and share it across tests.
-- `forSpecWithoutSnapshot(baseUrl, spec, user, password)` — no snapshot at
+- `forSpecWithoutSnapshot(baseUrl, spec, credentials)` — no snapshot at
   all. For suites that only need the connection and the lifecycle (e.g. tests of
   the management surface itself). Calling `restore()` on such a slot fails
   fast.
@@ -94,10 +99,11 @@ Manage `KailashSlot` directly if you don't use JUnit callbacks or want to keep
 the fixture in your own static holder:
 
 ```java
+import com.wxcount.kailash.client.Credentials;
 import com.wxcount.kailash.client.test.KailashSlot;
 
 KailashSlot slot = KailashSlot.acquire(
-    "http://<your-host>:48080", spec(), "<user>", "<password>");
+    "http://<your-host>:48080", spec(), Credentials.password("<user>", "<password>"));
 try {
   // slot.urls(), slot.resourceName(), slot.credentials() ...
   slot.restore();   // roll back to the acquire-time snapshot

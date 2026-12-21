@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.sdk.dto.CreateTenantRequest;
 import com.wxcount.kailash.sdk.dto.UpdateTenantRequest;
 import java.util.List;
@@ -14,6 +15,10 @@ import tools.jackson.core.type.TypeReference;
 public class TenantControllerApi {
 
   private final ApiClient apiClient;
+
+  public TenantControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public TenantControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

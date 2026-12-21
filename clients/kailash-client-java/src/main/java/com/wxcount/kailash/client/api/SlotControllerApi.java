@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.ProvisionRequest;
 import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
@@ -13,6 +14,10 @@ import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
 public class SlotControllerApi implements com.wxcount.kailash.sdk.api.SlotApi {
 
   private final ApiClient apiClient;
+
+  public SlotControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public SlotControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

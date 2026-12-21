@@ -8,8 +8,6 @@ export interface ConfigurationParameters {
     fetchApi?: FetchAPI;
     middleware?: Middleware[];
     queryParamsStringify?: (params: HTTPQuery) => string;
-    username?: string;
-    password?: string;
     apiKey?: string | Promise<string> | ((name: string) => string | Promise<string>);
     accessToken?: string | Promise<string> | ((name?: string, scopes?: string[]) => string | Promise<string>);
     headers?: HTTPHeaders;
@@ -37,14 +35,6 @@ export class Configuration {
 
     get queryParamsStringify(): (params: HTTPQuery) => string {
         return this.configuration.queryParamsStringify || querystring;
-    }
-
-    get username(): string | undefined {
-        return this.configuration.username;
-    }
-
-    get password(): string | undefined {
-        return this.configuration.password;
     }
 
     get apiKey(): ((name: string) => string | Promise<string>) | undefined {

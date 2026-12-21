@@ -5,6 +5,7 @@
 package com.wxcount.kailash.client.api;
 
 import com.wxcount.common.rest.ApiClient;
+import com.wxcount.kailash.client.KailashClient;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -14,6 +15,10 @@ import tools.jackson.core.type.TypeReference;
 public class AuditControllerApi implements com.wxcount.kailash.sdk.api.AuditApi {
 
   private final ApiClient apiClient;
+
+  public AuditControllerApi(KailashClient client) {
+    this(client.apiClient());
+  }
 
   public AuditControllerApi(ApiClient apiClient) {
     this.apiClient = apiClient;

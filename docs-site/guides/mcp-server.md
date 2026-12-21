@@ -17,15 +17,38 @@ for tool descriptions and operating steps. The protocol is documented at
 
 - **URL**: `http://<kailash-host>:<port>/api/mcp` (e.g. `http://127.0.0.1:48080/api/mcp` for a
   local stack)
-- **Auth**: the example uses HTTP **Basic**. You can also use a Bearer token
-  obtained from `POST /api/auth/login`. Tools run as you, with the same
-  ownership checks.
+- **Auth**: a Bearer token obtained from `POST /api/auth/login`. Tools run as
+  you, with the same ownership checks. HTTP Basic is disabled by default; do not
+  configure MCP with Basic.
 - **Accept**: every request must carry `Accept: application/json, text/event-stream` (the MCP
   streamable-HTTP spec requires it; mainstream clients send it by default)
 
-Set the URL and authentication header in your client's MCP configuration.
-For Basic auth in local mode, use `Authorization: Basic <base64(user:password)>`.
-The surrounding configuration format depends on your client.
+Request a token with `curl` and `jq` (both are required). Replace `<user>` and
+`<password>` with your Kailash account credentials:
+
+```bash
+TOKEN=$(curl -sS -X POST http://<kailash-host>:<port>/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+```
+
+Set the URL and authentication header in your client's MCP configuration. The
+surrounding configuration format depends on your client; the header shape is:
+
+```json
+{
+  "mcpServers": {
+    "kailash": {
+      "url": "http://<kailash-host>:<port>/api/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+The token is valid on the server for **12 hours**. After it expires, MCP calls
+return `401`: log in again and update the configuration with the new token. Do
+not treat this token as a long-lived credential.
 
 ## Stateless by design
 
@@ -68,9 +91,10 @@ placed there is rejected with `400 SYS-3007`. See
 
 ## Troubleshooting
 
-- **401 on every call**: check credentials and the `Authorization` header.
-  Basic credentials have no token TTL; re-encoding the header does not fix a
-  wrong password. For Bearer tokens, check expiry and revocation.
+- **401 on every call**: check whether the Bearer token has expired (12-hour
+  lifetime) or was revoked with logout. If so, log in again and update the
+  `Authorization` header in the MCP configuration; also verify that the header
+  contains `Bearer <token>`.
 - **400 mentioning "Accept"**: send both `application/json` and `text/event-stream`.
 - **All tools unreachable**: check the URL, port, and network, then request
   `GET /actuator/health` to check the service.

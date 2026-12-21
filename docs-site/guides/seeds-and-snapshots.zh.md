@@ -13,8 +13,14 @@ tags: [guide]
 **第 1 步——acquire 时传入 seed。** 将 seed 放在 spec 中；初始化成功后，返回的 slot
 状态为 `PROVISIONED`：
 
+调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
+
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
+
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"base","callerApp":"my-suite","callerRun":"run-001","timeoutSeconds":900,
@@ -27,7 +33,7 @@ JSON
 **第 2 步——拍成模板快照。** `POST /api/slots/{slotId}/snapshot` 带 `autoDeleteOnRelease: false`，把 slot 的数据（PostgreSQL 是表定义加行数据）抓进服务端快照存储，成为长期模板。（不传旗标缺省是 `true`：快照会在第 3 步随 slot 一起被删——随 release 消亡的基线才是缺省，模板要显式 opt-in。）
 
 ```bash
-curl -sS -u <user>:<password> -X POST \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST \
   http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT/snapshot \
   -H 'Content-Type: application/json' \
   -d '{"autoDeleteOnRelease": false}'
@@ -42,7 +48,7 @@ curl -sS -u <user>:<password> -X POST \
 **第 4 步——从此从快照 acquire。** 在普通 acquire 里加顶层 `snapshotId`：
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   --data @- <<'JSON'
 {"spec":{"category":"postgresql","schemaSuffix":"run","callerApp":"my-suite","callerRun":"run-002","timeoutSeconds":900},
@@ -111,7 +117,7 @@ category，并返回可控的内部错误，而不是 `AbstractMethodError`。�
 模板快照（`autoDeleteOnRelease: false`）**没有 TTL**，sweeper 永远不动它——只能由属主（或 ROOT）显式删除。默认基线快照（`autoDeleteOnRelease: true`）则在源 slot 释放时自动删除：
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   http://<your-host>:48080/api/snapshots/snap-k7Fj3KcYx0mQ9pL2wN8aB
 ```
 

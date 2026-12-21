@@ -4,10 +4,10 @@ tags: [client]
 
 # Go
 
-Create a client with `NewKailashClient` when calling Kailash from Go tests or
-tools, then use the API service you need. The returned `KailashFacade` includes
-the typed APIs and models produced by openapi-generator, which remain directly
-accessible.
+Create a client with `NewKailashClientBuilder(baseURL, credentials)` and
+`Build(ctx)` when calling Kailash from Go tests or tools, then use the API
+service you need. `Build(ctx)` returns a `*KailashClient`, which embeds the
+generated `*APIClient`; the typed APIs and models remain directly accessible.
 
 ## Installation
 
@@ -38,7 +38,14 @@ import (
 
 func main() {
 	ctx := context.Background()
-	client := kailashclient.NewKailashClient("http://<your-host>:48080", "<user>", "<password>")
+	b := kailashclient.NewKailashClientBuilder(
+		"http://<your-host>:48080",
+		kailashclient.Password("<user>", "<password>"),
+	)
+	client, err := b.Build(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	request := kailashclient.AcquireRequest{
 		Spec: kailashclient.RedisSlotSpecAsSlotSpec(
@@ -70,26 +77,32 @@ resending the same key with an unchanged spec returns the existing slot
 instead of creating a second one. One key per logical acquisition; semantics
 and recipes: [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
 
-## The `KailashFacade`
+## The `KailashClient` facade
 
-`NewKailashClient(baseURL, auth...)` returns a `KailashFacade` (the credentials are an optional variadic argument)
-that embeds the generated `*APIClient`, so every generated api service is
-reachable directly: `client.SlotControllerAPI`,
-`client.SnapshotControllerAPI`, `client.CategoryControllerAPI`,
-`client.InstanceControllerAPI`, `client.AuthControllerAPI`,
-`client.UserControllerAPI`, and more.
+`NewKailashClientBuilder(baseURL, credentials)` creates a builder without
+sending requests. `Build(ctx)` returns a `*KailashClient` that embeds the
+generated `*APIClient`, so every generated api service is reachable directly:
+`client.SlotControllerAPI`, `client.SnapshotControllerAPI`,
+`client.CategoryControllerAPI`, `client.InstanceControllerAPI`,
+`client.AuthControllerAPI`, `client.UserControllerAPI`, and more.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. Use one of the
-following methods:
+Except for login, `/api/*` requests require authentication. Construct the
+client with `NewKailashClientBuilder(baseURL, credentials).Build(ctx)`:
 
-- `NewKailashClient(baseURL, auth...)` sends HTTP Basic on every
-  request.
-- `client.Login(ctx, username, password)` exchanges the credentials for a
-  Bearer token (12h TTL on the server) and uses it for subsequent requests;
-  `client.Logout(ctx)` revokes it and falls back to Basic (or clears the
-  header if no Basic credentials were given).
+- `Password(username, password)` logs in once during `Build(ctx)`; every later
+  request carries the returned `Bearer` token. The server token lifetime is
+  12 hours.
+- `Token(token)` skips login and sends the supplied token.
+- `NoCredentials()` skips login and sends no authentication header.
+
+Configure options such as `.Timeout(d)` or `.HTTPClient(hc)` between
+`NewKailashClientBuilder(...)` and `Build(ctx)`. After `client.Logout(ctx)`
+revokes the token, the client sends no authentication header; call
+`client.Login(ctx, username, password)` to authenticate again. A `401`
+response does not trigger an automatic login. The context passed to `Build`
+is used only for the login request; later API calls use their own context.
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -110,5 +123,6 @@ if err != nil {
 ```
 
 Bound call duration with a `context.Context` deadline or configure
-`kailashclient.NewConfiguration().HTTPClient`. The client itself sets no timeout
-and does not retry automatically.
+`.Timeout(d)` before `Build(ctx)`. For a custom transport, use
+`.HTTPClient(hc)`; `Build` copies it and applies the configured timeout. The
+client sets no timeout by default and does not retry automatically.

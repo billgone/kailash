@@ -163,12 +163,6 @@ class ApiClient {
         authNames.forEach((authName) => {
             var auth = this.authentications[authName];
             switch (auth.type) {
-                case 'basic':
-                    if (auth.username || auth.password) {
-                        request.auth(auth.username || '', auth.password || '');
-                    }
-
-                    break;
                 case 'bearer':
                     if (auth.accessToken) {
                         var localVarBearerToken = typeof auth.accessToken === 'function'

@@ -11,27 +11,19 @@ instance's OpenAPI spec if you want to generate your own client.
 
 ## Authentication
 
-Except for login, `/api/*` requests require authentication. The two methods
-below use `http://<your-host>:48080`.
+Except for login, `/api/*` requests require authentication. Log in once to
+obtain a token, then send `Authorization: Bearer <token>` on each request. The
+server token lifetime is 12 hours. HTTP Basic is disabled by default.
 
-- **HTTP Basic** — send credentials on every request:
+```bash
+TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
 
-  ```bash
-  curl -sS -u <user>:<password> http://<your-host>:48080/api/categories
-  ```
+curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories
+```
 
-- **Bearer token** — exchange the credentials once (token TTL is 12h on the
-  server), then send the token:
-
-  ```bash
-  TOKEN=$(curl -sS -X POST http://<your-host>:48080/api/auth/login \
-    -H 'Content-Type: application/json' \
-    -d '{"username":"<user>","password":"<password>"}' | jq -r .token)
-
-  curl -sS -H "Authorization: Bearer $TOKEN" http://<your-host>:48080/api/categories
-  ```
-
-  Revoke with `POST /api/auth/logout` (same `Authorization` header).
+Revoke with `POST /api/auth/logout` (same `Authorization` header).
 
 The full model — ROOT/USER/AGENT roles and slot ownership — is in
 [Auth & Ownership](../concepts/auth-ownership.md).
@@ -47,7 +39,7 @@ above that).
 (`callerApp`, `callerRun`, `timeoutSeconds` — required on every category):
 
 ```bash
-curl -sS -u <user>:<password> -X POST http://<your-host>:48080/api/slots \
+curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/slots \
   -H 'Content-Type: application/json' \
   -d '{"spec":{"category":"redis","callerApp":"my-app","callerRun":"run-1","timeoutSeconds":600}}'
 ```
@@ -92,7 +84,7 @@ unchanged `spec` returns the existing slot instead of creating a second one
 resource together with the slot record:
 
 ```bash
-curl -sS -u <user>:<password> -X DELETE \
+curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
