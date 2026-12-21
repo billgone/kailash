@@ -197,6 +197,21 @@ describe("KailashClient builder authentication", () => {
     expect(loginCalls(recorder.calls)).toHaveLength(1);
   });
 
+  it("build rejects when the login response carries an empty or blank token", async () => {
+
+    for (const token of ["", "   "]) {
+      const recorder = createFetchRecorder();
+      recorder.enqueue(jsonResponse(200, { token, expiresAt: "2026-09-09T12:00:00Z" }));
+
+      await expect(
+        KailashClient.builder(BASE_URL, Credentials.password("u", "p"))
+          .fetchApi(recorder.fetchMock)
+          .build(),
+      ).rejects.toThrow("kailash login response missing token");
+      expect(loginCalls(recorder.calls)).toHaveLength(1);
+    }
+  });
+
   it("build preserves the ResponseError type returned by login on 401", async () => {
     const buildRecorder = createFetchRecorder();
     buildRecorder.enqueue(jsonResponse(401, { code: "AUTH-1001", message: "unauthenticated" }));

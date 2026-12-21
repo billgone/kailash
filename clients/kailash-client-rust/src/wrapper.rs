@@ -58,6 +58,10 @@ impl KailashClientBuilder {
                 client.login(&username, &password).await?;
             }
             Credentials::Token(token) => {
+
+                if token.trim().is_empty() {
+                    return Err("kailash token is required (empty and blank are rejected)".into());
+                }
                 let bearer = format!("Bearer {token}");
                 client.configuration.client = client_with_auth(Some(&bearer), self.timeout)?;
             }
@@ -87,6 +91,10 @@ impl KailashClient {
         };
         let result = crate::apis::auth_controller_api::login(&self.configuration, request).await?;
         let token = result.token.ok_or("login response missing token")?;
+
+        if token.trim().is_empty() {
+            return Err("login response token is empty or blank".into());
+        }
         let bearer = format!("Bearer {token}");
         self.configuration.client = client_with_auth(Some(&bearer), self.timeout)?;
         Ok(())

@@ -28,4 +28,13 @@ describe("Credentials", () => {
     expect(credentials.kind).toBe("none");
     expect(Object.keys(credentials)).toEqual(["kind"]);
   });
+
+  it("token credentials reject null, empty and blank tokens at construction", () => {
+
+    for (const bad of [null, "", "   "] as unknown as string[]) {
+      expect(() => Credentials.token(bad), `token=${JSON.stringify(bad)}`).toThrowError(
+        /token is required/i,
+      );
+    }
+  });
 });

@@ -113,7 +113,7 @@ export class KailashClient {
 
   async login(username: string, password: string): Promise<void> {
     const result = await this.auth.login({ loginRequest: { username, password } });
-    if (!result.token) {
+    if (!result.token || result.token.trim().length === 0) {
       throw new Error("kailash login response missing token");
     }
     this.authState.token = result.token;

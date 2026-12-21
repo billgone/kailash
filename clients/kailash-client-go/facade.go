@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -15,6 +16,7 @@ type KailashClientBuilder struct {
 	baseURL     string
 	credentials Credentials
 	timeout     time.Duration
+	timeoutSet  bool
 	httpClient  *http.Client
 }
 
@@ -24,6 +26,7 @@ func NewKailashClientBuilder(baseURL string, credentials Credentials) *KailashCl
 
 func (b *KailashClientBuilder) Timeout(d time.Duration) *KailashClientBuilder {
 	b.timeout = d
+	b.timeoutSet = true
 	return b
 }
 
@@ -47,6 +50,10 @@ func (b *KailashClientBuilder) Build(ctx context.Context) (*KailashClient, error
 		}
 		cfg.AddDefaultHeader("Authorization", "Bearer "+token)
 	case credentialKindToken:
+
+		if strings.TrimSpace(b.credentials.token) == "" {
+			return nil, errors.New("kailashclient: token is required (null, empty and blank are rejected)")
+		}
 		cfg.AddDefaultHeader("Authorization", "Bearer "+b.credentials.token)
 	}
 	return &KailashClient{APIClient: NewAPIClient(cfg)}, nil
@@ -60,7 +67,9 @@ func (b *KailashClientBuilder) configuration() *Configuration {
 		copied := *httpClient
 		httpClient = &copied
 	}
-	httpClient.Timeout = b.timeout
+	if b.timeoutSet {
+		httpClient.Timeout = b.timeout
+	}
 
 	cfg := NewConfiguration()
 	cfg.Servers = ServerConfigurations{{URL: b.baseURL}}
@@ -93,7 +102,7 @@ func loginToken(ctx context.Context, apiClient *APIClient, username, password st
 	if err != nil {
 		return "", fmt.Errorf("kailash login: %w", err)
 	}
-	if result == nil || result.Token == nil || *result.Token == "" {
+	if result == nil || result.Token == nil || strings.TrimSpace(*result.Token) == "" {
 		return "", errors.New("kailash login: missing token in response")
 	}
 	return *result.Token, nil

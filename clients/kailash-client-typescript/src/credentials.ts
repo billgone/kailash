@@ -22,6 +22,9 @@ export class Credentials {
   }
 
   static token(token: string): Credentials {
+    if (token === null || token === undefined || token.trim().length === 0) {
+      throw new Error("A Bearer token is required (null, empty and blank are rejected)");
+    }
     const credentials = new Credentials("token");
     credentialValues.set(credentials, { kind: "token", token });
     return credentials;

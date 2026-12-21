@@ -34,7 +34,7 @@ async function login(apiClient, username, password) {
   const result = await new Promise((resolve, reject) => {
     auth.login({ username, password }, (err, data) => (err ? reject(err) : resolve(data)));
   });
-  if (!result?.token) {
+  if (!result?.token || result.token.trim().length === 0) {
     throw new Error("kailash login response missing token");
   }
   apiClient.defaultHeaders["Authorization"] = `Bearer ${result.token}`;
