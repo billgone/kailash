@@ -1,6 +1,6 @@
 {
   "name": "kailash-client-js",
-  "version": "0.10.5",
+  "version": "0.11.0",
   "description": "Kailash test-resource service JavaScript (ESM) client (generated apis+models plus KailashClient wrapper)",
   "license": "MIT",
   "repository": {
