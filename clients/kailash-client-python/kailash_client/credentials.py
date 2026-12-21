@@ -21,7 +21,11 @@ class Credentials:
         if self._kind == "password":
             valid = bool(self._username) and bool(self._password) and not self._token
         elif self._kind == "token":
-            valid = bool(self._token) and not self._username and not self._password
+            if not (self._token or "").strip():
+                raise ValueError(
+                    "kailash credentials: token is required (empty and blank are rejected)"
+                )
+            valid = not self._username and not self._password
         elif self._kind == "none":
             valid = not (self._username or self._password or self._token)
         else:

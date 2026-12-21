@@ -6,6 +6,6 @@ pub enum Credentials {
                 username: String,
                 password: String,
     },
-        Token(String),
+                Token(String),
         None,
 }

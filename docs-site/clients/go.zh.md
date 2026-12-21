@@ -110,5 +110,6 @@ if err != nil {
 ```
 
 给调用设置时限，可以传带 deadline 的 `context.Context`，也可以在 `Build(ctx)` 前
-配置 `.Timeout(d)`。需要自定义传输层时用 `.HTTPClient(hc)`；`Build` 会复制它并
-应用配置的超时。client 缺省不设置超时，也不会自动重试。
+配置 `.Timeout(d)`。需要自定义传输层时用 `.HTTPClient(hc)`；`Build` 会复制它，
+副本保留自己的 `Timeout`——除非你也调了 `Timeout(d)`，否则 builder 不会覆盖它。
+既不传 `HTTPClient` 也不调 `Timeout` 时 client 不设置超时；两种情况下都不会自动重试。

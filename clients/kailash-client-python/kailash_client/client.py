@@ -54,7 +54,7 @@ def _login(api_client: ApiClient, username: str, password: str) -> str:
     result = AuthControllerApi(api_client).login(
         LoginRequest(username=username, password=password)
     )
-    if not result.token:
+    if not result.token or not result.token.strip():
         raise RuntimeError("kailash login response missing token")
     return result.token
 

@@ -124,5 +124,6 @@ if err != nil {
 
 Bound call duration with a `context.Context` deadline or configure
 `.Timeout(d)` before `Build(ctx)`. For a custom transport, use
-`.HTTPClient(hc)`; `Build` copies it and applies the configured timeout. The
-client sets no timeout by default and does not retry automatically.
+`.HTTPClient(hc)`; `Build` copies it and leaves the copy's `Timeout` untouched
+unless you also call `Timeout(d)`. Without `HTTPClient` or `Timeout` the client
+sets no timeout; either way it does not retry automatically.

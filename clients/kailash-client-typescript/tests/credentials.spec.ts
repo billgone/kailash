@@ -31,7 +31,7 @@ describe("Credentials", () => {
 
   it("token credentials reject null, empty and blank tokens at construction", () => {
 
-    for (const bad of [null, "", "   "] as unknown as string[]) {
+    for (const bad of [null, undefined, "", "   ", " \t\n"] as unknown as string[]) {
       expect(() => Credentials.token(bad), `token=${JSON.stringify(bad)}`).toThrowError(
         /token is required/i,
       );

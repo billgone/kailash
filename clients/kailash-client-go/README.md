@@ -122,9 +122,11 @@ client, err := kailashclient.NewKailashClientBuilder(
 
 `HTTPClient(custom)` supplies a custom `*http.Client`, for example to configure
 a `Transport`. `Build` copies the supplied client, preserves its transport and
-other settings, and applies the builder's timeout without mutating the caller's
-instance. Constructing a `Configuration` yourself only feeds `NewAPIClient`,
-bypassing the builder's login and credential handling. See the
+other settings, and does not mutate the caller's instance. The copy keeps its own
+`Timeout` unless you call `Timeout(d)` explicitly — without that call the builder
+applies no timeout of its own. Constructing a `Configuration` yourself only
+feeds `NewAPIClient`, bypassing the builder's login and credential handling.
+See the
 [main README](https://github.com/qiangyt/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 
