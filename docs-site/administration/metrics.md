@@ -8,7 +8,11 @@ Everything kailash exposes comes out of one place: the engine's
 `/actuator/prometheus` endpoint. It is ROOT-only — anonymous requests get 401,
 USER and AGENT get 403 — so your Prometheus scrape config must send a ROOT
 token in the `Authorization: Bearer <token>` header (see
-[Auth & Ownership](../concepts/auth-ownership.md)). Engine's own series carry
+[Auth & Ownership](../concepts/auth-ownership.md)). The token comes from
+`POST /api/auth/login` and expires 12 hours after it is issued, so a token
+pasted into a static scrape config stops working after 12 hours and every
+scrape returns 401 until it is replaced; HTTP Basic is disabled by default and
+is not a way around this. Engine's own series carry
 the common label `kailash_source=engine`; metrics recorded inside a remote
 agent are pulled by the engine over the agent's WebSocket connection,
 validated, and merged into the same endpoint with

@@ -7,7 +7,9 @@ tags: [administration]
 kailash 暴露的全部指标都从一个地方出：engine 的 `/actuator/prometheus`。该端点仅
 ROOT 可用——匿名请求 401，USER 与 AGENT 403——所以 Prometheus 抓取配置必须在
 `Authorization: Bearer <token>` 头里带 ROOT token（角色与归属规则见
-[认证与归属](../concepts/auth-ownership.zh.md)）。engine 自身序列带公共标签
+[认证与归属](../concepts/auth-ownership.zh.md)）。token 由 `POST /api/auth/login`
+换取，签发后 12 小时过期——写死在抓取配置里的 token 12 小时后失效，之后每次抓取都
+返回 401，直到换上新 token；HTTP Basic 缺省关闭，不能用来绕过这一点。engine 自身序列带公共标签
 `kailash_source=engine`；远端 agent 内记录的指标由 engine 经 agent 的 WebSocket
 连接主动拉取、校验后合并进同一端点，每个数据点打 `kailash_source=<agentId>`。
 **agent 自身不开任何指标端口**——`/actuator/prometheus` 与 `/actuator/metrics`
