@@ -24,7 +24,7 @@ impl Default for Configuration {
     fn default() -> Self {
         Configuration {
             base_path: "http://localhost:18080".to_owned(),
-            user_agent: Some("OpenAPI-Generator/0.11.2/rust".to_owned()),
+            user_agent: Some("OpenAPI-Generator/0.11.3/rust".to_owned()),
             client: reqwest::Client::new(),
             oauth_access_token: None,
             bearer_access_token: None,
