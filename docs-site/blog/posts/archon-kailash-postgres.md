@@ -196,3 +196,31 @@ budget rather than assume the tradeoff goes away.
 If you want to try the mechanism, start with the
 [PostgreSQL resource guide](../../categories/postgresql.md) and the
 [slot lifecycle](../../concepts/slots-lifecycle.md).
+
+## Follow-up (2026-12-22): the regression flipped
+
+After publication, the consumer-side stack (Chrome whitelist, SOCKS tunnel
+registration) and the stale page-level assertions were fixed, and the
+Kailash control plane shipped the Bearer auth channel with a server-side
+token cache (0.11.x). The helper now logs in once per process and reuses
+that client. Re-running the full 14-step kailash phase, three rounds with
+the same 807 tests (`kailash-client-ts@0.11.4`, server 0.11.4, same local
+stack form and PG 18.4):
+
+| | Basic rounds (0.10.4) | **Bearer rounds (0.11.4)** |
+|---|---:|---:|
+| suite wall median | 255.618 s | **210.049 s** |
+| vs baseline (220.153 s) | +35.465 s | **−10.104 s** |
+| slot acquire p50 | 0.104 s | **0.051–0.058 s** |
+| K3 / slot events | 0 flips, 538=538 | 0 flips, 538=538, 0 errors |
+
+The +35.465 s regression did not just recover — the Bearer phase now runs
+**10.1 s faster than the hand-written baseline** (the 501-slot conformance
+step: 223.139 → 179.395 s). Honest attribution: this comparison bundles
+Bearer auth, the server-side identity cache, and per-process client reuse,
+shipped together in 0.11.x, on a different control-plane version than the
+Basic rounds (0.10.4); the per-change isolation is the controlled A/B
+published alongside the cache work. The new rounds are reported separately
+and are not pooled with the Basic rounds above. Raw artifacts and the
+comparison live in the companion repository under
+`results/archon/kailash-bearer/`.
