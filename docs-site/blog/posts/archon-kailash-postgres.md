@@ -224,3 +224,20 @@ published alongside the cache work. The new rounds are reported separately
 and are not pooled with the Basic rounds above. Raw artifacts and the
 comparison live in the companion repository under
 `results/archon/kailash-bearer/`.
+
+## Network-distance follow-up (2026-12-23)
+
+The Bearer suite was then run against two remote positions. The LAN deployment
+(the LAN deployment, 0.475 ms average RTT) completed all 807 tests in 277.113 s with
+538 acquire / 538 release events and zero residuals. The cross-segment shared
+deployment (the cross-segment deployment, 12.838 ms average RTT) stopped at step 10 after
+1319.455 s: 43 tests hit the existing 5000 ms per-test timeout and 3 failed
+timing assertions; steps 11–14 were not run.
+
+The same three timing assertions pass in every local Bearer round and in the
+LAN round. An isolated cross-segment re-run produced 1 pass and 2 timeouts, so
+these are latency-sensitive timing failures rather than stable functional
+defects. The measured matrix is therefore: loopback 210.049 s median, LAN
+277.113 s, cross-segment failed at 1319.455 s before completing the suite.
+Raw evidence is in `results/archon/network-matrix.json` and the two remote
+result directories.
