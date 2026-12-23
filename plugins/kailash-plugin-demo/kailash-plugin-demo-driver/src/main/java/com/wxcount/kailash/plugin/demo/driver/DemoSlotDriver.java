@@ -181,4 +181,9 @@ public class DemoSlotDriver implements SlotDriver {
     long count = slotData.getOrDefault(slot.slotId(), List.of()).size();
     return new ProbeResult.StatsProbe(slot.slotId(), count, "0b", Map.of());
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

@@ -5,6 +5,7 @@
 package com.wxcount.kailash.plugin.pg.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
@@ -20,7 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 @Slf4j
 final class PgInstanceConnections {
 
-  private static final int POOL_MAX_SIZE = 4;
+  static final int POOL_MAX_SIZE = 4;
 
   private static final long POOL_IDLE_TIMEOUT_MS = 60_000L;
 
@@ -66,19 +67,30 @@ final class PgInstanceConnections {
     return req.instance();
   }
 
-  static JdbcTemplate adminJdbcTemplate(InstanceHandle instance) {
-    return wrapJdbcTemplate(adminPoolConfig(instance));
+  static JdbcTemplate adminJdbcTemplate(InstanceHandle instance, int poolSize) {
+    if (poolSize < 1) {
+      throw new BadRequestException(
+          SystemErrorCode.INVALID_ARGUMENT,
+          "kailash.plugin.pg.pool-size must be >= 1, got: " + poolSize);
+    }
+    HikariConfig config = adminPoolConfig(instance, poolSize);
+    return wrapJdbcTemplate(config);
   }
 
   static JdbcTemplate probeJdbcTemplate(InstanceHandle instance) {
     return wrapJdbcTemplate(probePoolConfig(instance));
   }
 
-  static HikariConfig adminPoolConfig(InstanceHandle instance) {
+  static HikariConfig adminPoolConfig(InstanceHandle instance, int poolSize) {
+    if (poolSize < 1) {
+      throw new BadRequestException(
+          SystemErrorCode.INVALID_ARGUMENT,
+          "kailash.plugin.pg.pool-size must be >= 1, got: " + poolSize);
+    }
     HikariConfig config = new HikariConfig();
     config.setPoolName("pg-" + instance.name());
     applyConnectionConfig(config, instance);
-    config.setMaximumPoolSize(POOL_MAX_SIZE);
+    config.setMaximumPoolSize(poolSize);
     return config;
   }
 

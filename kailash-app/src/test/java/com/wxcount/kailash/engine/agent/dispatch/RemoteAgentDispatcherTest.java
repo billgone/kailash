@@ -309,6 +309,9 @@ class RemoteAgentDispatcherTest {
     assertThatThrownBy(() -> dispatcher.probeInstanceHealth(handle()))
         .isInstanceOf(InternalErrorException.class)
         .hasMessage(expected);
+    assertThatThrownBy(() -> dispatcher.prepareInstance(handle()))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessage(expected);
     assertThatThrownBy(() -> dispatcher.restoreCrossNamespace(shellRequest(), "snap-1"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessage(expected);

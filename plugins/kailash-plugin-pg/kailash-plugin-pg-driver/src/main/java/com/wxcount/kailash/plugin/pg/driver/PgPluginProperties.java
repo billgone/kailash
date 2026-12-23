@@ -14,6 +14,8 @@ public class PgPluginProperties {
 
   private int maxCapacity = 50;
 
+  private int poolSize = 4;
+
   private String dumpBinary = "pg_dump";
 
   public List<String> getExtensions() {
@@ -38,5 +40,13 @@ public class PgPluginProperties {
 
   public void setDumpBinary(String dumpBinary) {
     this.dumpBinary = dumpBinary;
+  }
+
+  public int getPoolSize() {
+    return poolSize;
+  }
+
+  public void setPoolSize(int poolSize) {
+    this.poolSize = poolSize;
   }
 }

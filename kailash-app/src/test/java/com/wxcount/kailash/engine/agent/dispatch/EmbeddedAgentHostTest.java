@@ -98,6 +98,35 @@ class EmbeddedAgentHostTest {
   }
 
   @Test
+  @DisplayName("startup preparation runs once per declared instance before registerEmbedded")
+  void onApplicationReady_preparesInstanceBeforeRegister() {
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+
+    host.onApplicationReady(null);
+
+    var inOrder = org.mockito.Mockito.inOrder(driver, facade);
+    inOrder.verify(driver).prepareInstance(any());
+    inOrder.verify(facade).registerEmbedded(any());
+  }
+
+  @Test
+  @DisplayName("startup preparation failure propagates before registerEmbedded")
+  void onApplicationReady_preparationFailureFailsFast() {
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "missing extension hstore"))
+        .when(driver)
+        .prepareInstance(any());
+
+    assertThatThrownBy(() -> host.onApplicationReady(null))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("missing extension hstore");
+
+    verify(facade, never()).registerEmbedded(any());
+
+    verify(facade, never()).heartbeatEmbedded(any());
+  }
+
+  @Test
   @DisplayName("healthy probe reports healthy=true via the same-JVM heartbeatEmbedded channel")
   void heartbeatOnce_reportsHealthyViaDirectCall() {
     when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());

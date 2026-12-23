@@ -966,4 +966,9 @@ public class RedisNsSlotDriver implements SlotDriver {
           e);
     }
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

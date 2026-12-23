@@ -131,6 +131,11 @@ class SlotDriversCompositionTest {
     public ProbeResult.StatsProbe probeStats(Slot slot) {
       throw new UnsupportedOperationException();
     }
+
+    @Override
+    public void prepareInstance(InstanceHandle instance) {
+
+    }
   }
 
   private static ShellRequest shellRequest() {

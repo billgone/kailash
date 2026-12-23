@@ -69,6 +69,11 @@
     </Match>
     <Match>
 
+        <Bug pattern="CWO_CLOSED_WITHOUT_OPENED"/>
+        <Class name="~com\.wxcount\.kailash\.plugin\.pg\.driver\.PostgresSlotDriver"/>
+    </Match>
+    <Match>
+
         <Bug pattern="SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE"/>
         <Class name="~com\.wxcount\.kailash\.plugin\.pg\.driver\.PostgresSlotDriver"/>
     </Match>

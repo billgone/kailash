@@ -336,4 +336,9 @@ public class RemoteAgentDispatcher implements SlotDriver {
   private <T> T readResult(String resultJson, Class<T> type) {
     return mapper.readValue(resultJson, type);
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+    throw new InternalErrorException(SystemErrorCode.ILLEGAL_STATE, STATIC_METADATA_UNAVAILABLE);
+  }
 }

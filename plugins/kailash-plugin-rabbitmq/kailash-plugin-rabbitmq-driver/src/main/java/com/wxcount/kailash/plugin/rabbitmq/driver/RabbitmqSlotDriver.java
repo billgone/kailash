@@ -610,4 +610,9 @@ public class RabbitmqSlotDriver implements SlotDriver {
           "invalid rabbitmq instance endpoint: " + detail + ": " + endpoint);
     }
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

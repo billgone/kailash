@@ -459,6 +459,11 @@ class DefaultAgentKernelTest {
       reconcileCalls.add(new ReconcileCall(instance, slots));
       return reconcileResultToReturn;
     }
+
+    @Override
+    public void prepareInstance(InstanceHandle instance) {
+
+    }
   }
 
   @Test

@@ -729,4 +729,9 @@ public class ElasticsearchSlotDriver implements SlotDriver {
   private static String slotIdPlaceholder() {
     return "rollback";
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

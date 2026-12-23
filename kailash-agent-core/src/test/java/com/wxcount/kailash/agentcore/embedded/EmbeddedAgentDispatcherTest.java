@@ -226,6 +226,7 @@ class EmbeddedAgentDispatcherTest {
     assertUoe(() -> dispatcher.maxCapacity());
     assertUoe(() -> dispatcher.pickResourceSlot(List.of("kg-x")));
     assertUoe(() -> dispatcher.probeInstanceHealth(handleOf(CATEGORY, "inst-1")));
+    assertUoe(() -> dispatcher.prepareInstance(handleOf(CATEGORY, "inst-1")));
     assertUoe(() -> dispatcher.restoreCrossNamespace(shellRequest("slot-8"), "ref-8"));
     assertUoe(() -> dispatcher.restoreCrossNamespace(seedRequest("slot-8"), "ref-8"));
 

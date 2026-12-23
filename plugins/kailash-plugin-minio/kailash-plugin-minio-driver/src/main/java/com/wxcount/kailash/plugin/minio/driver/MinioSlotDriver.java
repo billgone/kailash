@@ -674,4 +674,9 @@ public class MinioSlotDriver implements SlotDriver {
   Map<String, String> debugSlotToGroup() {
     return groupState.debugSlotToGroup();
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

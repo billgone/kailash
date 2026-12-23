@@ -8,6 +8,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.zaxxer.hikari.HikariConfig;
@@ -126,7 +127,7 @@ class PgInstanceConnectionsTest {
   void probeAndAdminPools_differOnlyInSize() {
     InstanceHandle handle = handle(INSTANCE_NAME);
     HikariConfig probe = PgInstanceConnections.probePoolConfig(handle);
-    HikariConfig admin = PgInstanceConnections.adminPoolConfig(handle);
+    HikariConfig admin = PgInstanceConnections.adminPoolConfig(handle, 4);
 
     assertThat(probe.getMaximumPoolSize()).isEqualTo(1);
     assertThat(admin.getMaximumPoolSize()).isEqualTo(4);
@@ -135,8 +136,36 @@ class PgInstanceConnectionsTest {
     assertThat(probe.getUsername()).isEqualTo(admin.getUsername());
     assertThat(probe.getConnectionTimeout()).isEqualTo(admin.getConnectionTimeout());
     assertThat(probe.getIdleTimeout()).isEqualTo(admin.getIdleTimeout());
-    assertThat(probe.getMinimumIdle()).isEqualTo(admin.getMinimumIdle());
-    assertThat(probe.getDataSourceProperties()).isEqualTo(admin.getDataSourceProperties());
+  }
+
+  @Test
+  void adminPoolConfig_poolSizeConfigurable() {
+    InstanceHandle handle = handle(INSTANCE_NAME);
+    HikariConfig admin = PgInstanceConnections.adminPoolConfig(handle, 16);
+
+    assertThat(admin.getMaximumPoolSize()).isEqualTo(16);
+
+    HikariConfig defaultPool = PgInstanceConnections.adminPoolConfig(handle, 4);
+    assertThat(admin.getJdbcUrl()).isEqualTo(defaultPool.getJdbcUrl());
+    assertThat(admin.getConnectionTimeout()).isEqualTo(defaultPool.getConnectionTimeout());
+  }
+
+  @Test
+  void adminPoolConfig_poolSizeBelowOne_failsFast() {
+    InstanceHandle handle = handle(INSTANCE_NAME);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> PgInstanceConnections.adminPoolConfig(handle, 0))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("kailash.plugin.pg.pool-size");
+  }
+
+  @Test
+  void adminJdbcTemplate_poolSizeBelowOne_failsFast() {
+    InstanceHandle handle = handle(INSTANCE_NAME);
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> PgInstanceConnections.adminJdbcTemplate(handle, 0))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("kailash.plugin.pg.pool-size");
   }
 
   private static InstanceHandle handle(String name) {

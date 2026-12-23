@@ -49,8 +49,6 @@ services:
       KAILASH_PLUGIN_MYSQL_ENABLED: "true"
       KAILASH_PLUGIN_RABBITMQ_ENABLED: "true"
       KAILASH_PLUGIN_CHROME_ENABLED: "true"
-
-      KAILASH_PLUGIN_PG_EXTENSIONS: "ltree,pg_trgm,hstore,pgcrypto,btree_gin"
       LOGGING_FILE_NAME: /logs/kailash.log
       KAILASH_SLOT_MAX_TIMEOUT: 12h
 
@@ -111,6 +109,14 @@ services:
       kailash: { condition: service_healthy }
 
       kailash-init-accounts: { condition: service_completed_successfully }
+
+      pg-1: { condition: service_healthy }
+      es-1: { condition: service_healthy }
+      redis-b: { condition: service_healthy }
+      minio-1: { condition: service_healthy }
+      mysql-8: { condition: service_healthy }
+      rabbitmq-1: { condition: service_healthy }
+      chrome-1: { condition: service_started }
     environment:
 
       KAILASH_PUBLIC_AGENT_USERNAME: ${KAILASH_PUBLIC_AGENT_USERNAME:?missing KAILASH_PUBLIC_AGENT_USERNAME}
@@ -138,6 +144,8 @@ services:
 
       CAMELLIA_ADMIN_API_KEY: ${CAMELLIA_ADMIN_API_KEY:?missing CAMELLIA_ADMIN_API_KEY}
       CAMELLIA_HELPER_PASSWORD: ${CAMELLIA_HELPER_PASSWORD:?missing CAMELLIA_HELPER_PASSWORD}
+
+      KAILASH_PLUGIN_PG_EXTENSIONS: "ltree,pg_trgm,hstore,pgcrypto,btree_gin"
     volumes:
 
       - ./runtime/agent-runtime.yml:/agent/agent-runtime.yml:ro

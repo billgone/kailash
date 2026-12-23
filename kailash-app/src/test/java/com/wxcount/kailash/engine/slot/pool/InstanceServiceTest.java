@@ -1987,6 +1987,11 @@ class InstanceServiceTest {
     public ProbeResult.StatsProbe probeStats(Slot slot) {
       throw new UnsupportedOperationException("stub driver: probeStats not used in this test");
     }
+
+    @Override
+    public void prepareInstance(InstanceHandle instance) {
+
+    }
   }
 
   static final class PgStubSpecModule implements SpecModule {

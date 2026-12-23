@@ -165,4 +165,9 @@ public class EmbeddedAgentDispatcher implements SlotDriver {
         full,
         req.tenantId());
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+    throw new InternalErrorException(SystemErrorCode.ILLEGAL_STATE, STATIC_METADATA_UNAVAILABLE);
+  }
 }

@@ -76,7 +76,10 @@ import java.util.OptionalInt;
  * staying on this interface. A fourth default, {@link
  * #validateInstanceDeclaration(InstanceHandle)}, adds only the universal non-null instance check by
  * default. All these defaults keep absence explicit rather than silently hiding an unsupported
- * operation, consistent with this principle.
+ * operation, consistent with this principle. The 2026-12-23 PG extension-preinstall migration
+ * (kailash repo docs/55 (PG acquire serial-region shrink design) §10.1) added {@link
+ * #prepareInstance(InstanceHandle)} as an abstract method for the same reason — startup instance
+ * preparation either exists explicitly per driver or not at all, never as an inherited no-op.
  *
  * <p>An implementation-level concept that exists only inside the Kailash server process; clients
  * never touch it directly, analogous to a JDBC Driver. The SPI is defined in the contract layer
@@ -139,6 +142,33 @@ public interface SlotDriver extends SlotOperations {
   default void validateInstanceDeclaration(InstanceHandle instance) {
     Objects.requireNonNull(instance, "instance must not be null");
   }
+
+  /**
+   * Startup instance preparation (2026-12-23 PG extension-preinstall migration — design doc kailash
+   * repo docs/55 (PG acquire serial-region shrink design) §10.1): one-time work an instance needs
+   * before it carries any slot (PG = verify the configured extension list against the instance and
+   * install the missing ones).
+   *
+   * <p>Called by the agent startup orchestration — the standalone agent ({@code
+   * AgentConnectionRunner#run}) and the embedded host ({@code
+   * EmbeddedAgentHost#onApplicationReady}) — for every declared instance, after local declaration
+   * validation and before login/connect/ registration. Any failure must throw: the host aborts
+   * startup, so an unprepared instance is never registered as healthy (the engine marks instances
+   * healthy upon registration, and acquire-time installation would turn a misconfigured list into a
+   * 500 on every acquire). No concurrency: the startup orchestration is single-threaded and runs
+   * before registration.
+   *
+   * <p>Implementations must be idempotent (every agent start re-runs this) and may use the admin
+   * credentials carried by the handle. Categories without startup preparation declare that with an
+   * explicit empty body and a comment (SPI full-abstraction rule — no silent defaults).
+   *
+   * @param instance handle of the instance to prepare (endpoint + admin credentials)
+   * @throws com.wxcount.common.exception.BadRequestException a locally decidable configuration
+   *     problem (e.g. the instance does not provide a configured extension)
+   * @throws com.wxcount.common.exception.InternalErrorException the instance is unreachable or a
+   *     preparation step failed against it
+   */
+  void prepareInstance(InstanceHandle instance);
 
   /**
    * Whether this category's driver supports slot delivery/reconciliation through instances declared

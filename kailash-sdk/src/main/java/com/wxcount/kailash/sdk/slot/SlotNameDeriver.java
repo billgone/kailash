@@ -18,7 +18,8 @@ import java.util.function.Predicate;
  * scan via existsFn, and the first collision-free one wins; all 4 windows colliding →
  * SystemException. Pure and stateless; the caller must already hold its own driver's serial lock
  * (atomicity of "scan + claim" — the existsFn catalog lookup and the caller's claim must live in
- * the same critical section).
+ * the same critical section). PG since 2026-12-23 claims by executing CREATE SCHEMA and retrying on
+ * 42P06 (duplicate schema) instead — its existsFn is a pure in-memory tried-set (no DB probing).
  *
  * <p>Name shapes: the hyphen variant (es/minio/mysql). The pg schema uses the underscore variant
  * (PG unquoted identifiers cannot contain hyphens); the pg driver applies {@code

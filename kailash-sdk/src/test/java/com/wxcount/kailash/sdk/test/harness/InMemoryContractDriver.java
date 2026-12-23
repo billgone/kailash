@@ -330,4 +330,9 @@ public class InMemoryContractDriver implements SlotDriver {
     return new ProbeResult.StatsProbe(
         slot.slotId(), count, String.valueOf(count), Map.of("fake", true));
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

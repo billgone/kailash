@@ -45,7 +45,9 @@ import org.junit.jupiter.api.Test;
 import org.postgresql.PGConnection;
 import org.postgresql.copy.CopyManager;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.NonTransientDataAccessResourceException;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -57,6 +59,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
@@ -242,7 +245,7 @@ class PostgresSlotDriverGuardTest {
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class);
 
-    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + out.resourceName() + "\" CASCADE");
+    verify(jdbc, never()).execute(startsWith("DROP SCHEMA"));
     verify(jdbc, never()).execute(startsWith("DROP ROLE"));
   }
 
@@ -287,7 +290,10 @@ class PostgresSlotDriverGuardTest {
                 new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null)));
 
     stubRoleExists();
-    doThrow(new DataAccessException("revoke boom") {}).when(jdbc).execute(startsWith("REVOKE"));
+
+    doThrow(new DataAccessException("revoke boom") {})
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
 
     assertThatThrownBy(() -> driver.deprovision(shell(provisionedSlot(out))))
         .isInstanceOf(InternalErrorException.class);
@@ -302,7 +308,10 @@ class PostgresSlotDriverGuardTest {
             SLOT_ID, "kg_" + DERIVED_HEX + "_it_x", new SlotCredentials("ku_x", "pw", null));
 
     stubRoleExists();
-    doThrow(new DataAccessException("revoke boom") {}).when(jdbc).execute(startsWith("REVOKE"));
+
+    doThrow(new DataAccessException("revoke boom") {})
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
 
     assertThatThrownBy(() -> driver.deprovision(shell(slot)))
         .isInstanceOf(InternalErrorException.class);
@@ -311,7 +320,9 @@ class PostgresSlotDriverGuardTest {
 
   @Test
   void acquire_initialDropSchemaFails_rollbackCleanupAlsoFails() {
-    doThrow(new DataAccessException("drop boom") {}).when(jdbc).execute(startsWith("DROP"));
+    doThrow(new DataAccessException("drop boom") {})
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
     Slot slot = newSlot(SLOT_ID, "placeholder");
 
     assertThatThrownBy(
@@ -322,22 +333,21 @@ class PostgresSlotDriverGuardTest {
 
     String schema = "kg_" + DERIVED_HEX + "_it_x";
 
-    verify(jdbc, times(2)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
+    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
     verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
   }
 
   @Test
   void acquire_roleAndSchemaCollideOnWindow0_advancesToWindow1() {
+
     when(jdbc.queryForList(
             eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), anyString()))
         .thenReturn(List.of("ku_collide"))
         .thenReturn(List.of());
-    when(jdbc.queryForList(
-            eq("SELECT schema_name FROM information_schema.schemata WHERE schema_name = ?"),
-            eq(String.class),
-            anyString()))
-        .thenReturn(List.of("kg_collide"))
-        .thenReturn(List.of());
+
+    DataAccessException dupSchema =
+        new DuplicateKeyException("dup", new java.sql.SQLException("relation exists", "42P06", 0));
+    when(jdbc.execute(any(ConnectionCallback.class))).thenThrow(dupSchema).thenReturn(null);
 
     AcquireResult out =
         driver.acquire(
@@ -347,8 +357,7 @@ class PostgresSlotDriverGuardTest {
 
     assertThat(out.credentials().username()).isEqualTo("ku_ccccdddd");
     assertThat(out.resourceName()).isEqualTo("kg_ccccdddd_it_x");
-    verify(jdbc).execute("CREATE SCHEMA \"kg_ccccdddd_it_x\"");
-    verify(jdbc, never()).execute(startsWith("CREATE ROLE \"ku_aaaabbbb\""));
+    verify(jdbc, times(2)).execute(any(ConnectionCallback.class));
   }
 
   @Test
@@ -1018,7 +1027,7 @@ class PostgresSlotDriverGuardTest {
     AcquireResult out = driver.acquire(shell(slot, spec));
 
     assertThat(out.resourceName()).isEqualTo("kg_" + DERIVED_HEX);
-    verify(jdbc).execute("CREATE SCHEMA \"kg_" + DERIVED_HEX + "\"");
+    assertThat(runAcquireCallback()).contains("CREATE SCHEMA \"kg_" + DERIVED_HEX + "\"");
   }
 
   @Test
@@ -1033,23 +1042,23 @@ class PostgresSlotDriverGuardTest {
             new InMemorySnapshotStore(),
             handle -> jdbc,
             meterRegistry);
-    Slot slot = newSlot(SLOT_ID, "placeholder");
 
-    assertThatThrownBy(
-            () ->
-                nullExtDriver.acquire(
-                    shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
+    assertThatThrownBy(() -> nullExtDriver.prepareInstance(INSTANCE_HANDLE))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("invalid extension name");
 
-    verify(jdbc, times(1)).execute(startsWith("CREATE EXTENSION"));
+    verify(jdbc, never()).execute(anyString());
   }
 
   @Test
   void acquire_grantVerificationNotEffective_throwsProvisionFailedAndRollsBack() {
     Slot slot = newSlot(SLOT_ID, "placeholder");
-    when(jdbc.queryForObject(contains("has_database_privilege"), eq(Boolean.class), anyString()))
-        .thenReturn(Boolean.FALSE);
+
+    doThrow(
+            new NonTransientDataAccessResourceException(
+                "createSchemaPrivilege=true but GRANT CREATE ON DATABASE did not take effect"))
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
 
     assertThatThrownBy(
             () ->
@@ -1062,7 +1071,7 @@ class PostgresSlotDriverGuardTest {
 
     String schema = "kg_" + DERIVED_HEX + "_it_x";
 
-    verify(jdbc, times(2)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
+    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
     verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
   }
 
@@ -1586,5 +1595,30 @@ class PostgresSlotDriverGuardTest {
         slot.credentials(),
         new PgConnection("postgresql", "ut", 5432, "kailash", null, null),
         INSTANCE_HANDLE);
+  }
+
+  @SuppressWarnings("unchecked")
+  private String runAcquireCallback() {
+    org.mockito.ArgumentCaptor<org.springframework.jdbc.core.ConnectionCallback<Void>> captor =
+        org.mockito.ArgumentCaptor.forClass(org.springframework.jdbc.core.ConnectionCallback.class);
+    verify(jdbc, atLeastOnce()).execute(captor.capture());
+    var all = captor.getAllValues();
+    ConnectionCallback<Void> callback = all.get(all.size() - 1);
+    java.sql.Connection connection = mock(java.sql.Connection.class);
+    java.sql.Statement statement = mock(java.sql.Statement.class);
+    java.util.List<String> sqls = new java.util.concurrent.CopyOnWriteArrayList<>();
+    try {
+      when(connection.createStatement()).thenReturn(statement);
+      when(statement.execute(anyString()))
+          .thenAnswer(
+              inv -> {
+                sqls.add(inv.getArgument(0, String.class));
+                return false;
+              });
+      callback.doInConnection(connection);
+    } catch (java.sql.SQLException e) {
+      throw new IllegalStateException("acquire callback run failed", e);
+    }
+    return String.join(";\n", sqls);
   }
 }

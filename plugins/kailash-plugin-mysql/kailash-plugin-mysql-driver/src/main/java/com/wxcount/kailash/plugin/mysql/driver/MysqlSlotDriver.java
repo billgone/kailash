@@ -246,4 +246,9 @@ public class MysqlSlotDriver implements SlotDriver {
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
     return probe.probeLogs(req, page, size, query);
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

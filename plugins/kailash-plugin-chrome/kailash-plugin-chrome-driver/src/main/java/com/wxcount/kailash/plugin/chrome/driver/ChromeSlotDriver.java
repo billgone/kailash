@@ -423,4 +423,9 @@ public class ChromeSlotDriver implements SlotDriver {
   private static UnsupportedOperationException unsupported(String message) {
     return new UnsupportedOperationException(message);
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

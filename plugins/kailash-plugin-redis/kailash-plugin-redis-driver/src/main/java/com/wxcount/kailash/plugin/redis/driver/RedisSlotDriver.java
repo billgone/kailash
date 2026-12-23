@@ -579,4 +579,9 @@ public class RedisSlotDriver implements SlotDriver {
           cleanupEx);
     }
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

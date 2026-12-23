@@ -105,6 +105,49 @@ class AgentInstancePropertiesTest {
   }
 
   @Test
+  void duplicateInstanceNameRejected() {
+    assertThat(
+            validateMessage(
+                valid(
+                    p -> {
+                      Instance first = instance();
+                      Instance second = instance();
+                      second.setEndpoint("pg-1:5433");
+                      p.setInstances(List.of(first, second));
+                    })))
+        .contains("agent.instances duplicate name: inst-1");
+  }
+
+  @Test
+  void duplicateEndpointInSameCategoryRejected() {
+    assertThat(
+            validateMessage(
+                valid(
+                    p -> {
+                      Instance first = instance();
+                      Instance second = instance();
+                      second.setName("pg-2");
+                      p.setInstances(List.of(first, second));
+                    })))
+        .contains("agent.instances duplicate endpoint in category testcat");
+  }
+
+  @Test
+  void sameEndpointAcrossCategoriesAllowed() {
+    assertThatCode(
+            () ->
+                valid(
+                    p -> {
+                      Instance pg = instance();
+                      Instance es = instance();
+                      es.setName("es-1");
+                      es.setCategory("elasticsearch");
+                      p.setInstances(List.of(pg, es));
+                    }))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
   void maxConcurrentOpsDefaultsAndMustBePositive() {
     AgentInstanceProperties fresh = new AgentInstanceProperties();
     assertThat(fresh.getMaxConcurrentOps()).as("缺省 16（agent.max-concurrent-ops）").isEqualTo(16);

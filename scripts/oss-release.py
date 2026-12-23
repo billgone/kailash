@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
+import os
 import re
 import shutil
 import sys
@@ -145,9 +147,12 @@ def stage_jars(version: str) -> None:
 
     _stage_camellia_mit_license("kailash-camellia")
 
-def _download(url: str, dest: Path) -> None:
+def _download(url: str, dest: Path, auth_header: str | None = None) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "kailash-oss-release"})
+    headers = {"User-Agent": "kailash-oss-release"}
+    if auth_header is not None:
+        headers["Authorization"] = auth_header
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=120) as response, dest.open("wb") as out:
         shutil.copyfileobj(response, out)
     if dest.stat().st_size == 0:
@@ -187,15 +192,23 @@ def download_chrome() -> None:
     print(f"[oss-release] chrome zip ready: {dest} ({dest.stat().st_size} bytes)", flush=True)
 
 def download_chisel() -> None:
+    user = os.environ.get("GITEA_PYPI_USER", "").strip()
+    token = os.environ.get("GITEA_PYPI_TOKEN", "").strip()
+    if not user or not token:
+        raise SystemExit(
+            "[oss-release] ERROR: 缺 gitea2 凭证（GITEA_PYPI_USER/GITEA_PYPI_TOKEN，"
+            "仓根 .env.local 层）——chisel 走 gitea2 下载需认证"
+        )
+    auth = "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode("ascii")
     pinned_sha256 = {"amd64": CHISEL_AMD64_SHA256, "arm64": CHISEL_ARM64_SHA256}
     for arch in ("amd64", "arm64"):
         url = (
-            "https://github.com/qiangyt/chisel/releases/download/"
+            "https://gitea2.wxcount.com/api/packages/kailash/generic/chisel-fork/"
             f"v{CHISEL_VERSION}/chisel_linux_{arch}"
         )
         dest = ROOT / "kailash-chisel" / f"chisel-linux-{arch}"
         print(f"[oss-release] downloading {url}", flush=True)
-        _download(url, dest)
+        _download(url, dest, auth)
         _verify_sha256(dest, pinned_sha256[arch], f"chisel {arch}")
         dest.chmod(0o755)
         print(f"[oss-release] chisel {arch} ready: {dest}", flush=True)

@@ -107,13 +107,17 @@ set (`getClass()`-based, comparing the base `scheme`/`host`/`port` trio through 
 base declares neither method), and it must carry `@JsonTypeName("yourcat")` matching the spec's
 discriminator.
 
-## SlotDriver — the contract (23 methods, four defaults)
+## SlotDriver — the contract (24 methods, four defaults)
 
-19 abstract methods plus exactly four interface defaults (`supportsAgent()`,
+20 abstract methods plus exactly four interface defaults (`supportsAgent()`,
 `performsInlineSeedProvision()`, `validateInstanceDeclaration()`, `reconcile()`).
 The first three declare capability/validation behavior; `reconcile()` refuses by default.
 Each default is an explicit answer, never a silent fallback. For the abstract side, "this category has no such step" is an explicit empty body with a
 comment, never a silent inherited no-op.
+`prepareInstance(InstanceHandle)` (2026-12-23, PG extension-preinstall migration) is abstract:
+one-time startup work an instance needs before it carries slots — PG verifies the configured
+extension list and installs the missing ones; failure aborts agent startup. Categories without
+such work declare an explicit empty body.
 
 Identity & capacity:
 

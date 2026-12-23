@@ -969,4 +969,9 @@ public class RedisPinnedSlotDriver implements SlotDriver {
           cleanupEx);
     }
   }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
+  }
 }

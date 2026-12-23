@@ -134,6 +134,40 @@ class AgentConnectionRunnerTest {
   }
 
   @Test
+  void runFailsFastWhenInstancePreparationFails() {
+    driver.preparationFailure =
+        new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "instance pg-1 does not provide extension");
+
+    assertThatThrownBy(() -> runner.run(null))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("does not provide extension");
+    verify(client, never()).connect(any(), any());
+
+    verify(client, never()).notify(eq("agent.register"), any());
+
+  }
+
+  @Test
+  void runPreparesEachDeclaredInstanceExactlyOnce() throws Exception {
+    runner.run(null);
+
+    assertThat(driver.preparedInstances).containsExactly("inst-1");
+    verify(client).connect(EXPECTED_WS_URI, "Bearer tok-1");
+  }
+
+  @Test
+  void runSkipsPreparationWhenDriverMissing() {
+    properties.setInstances(List.of(instance("inst-x", "nosuchcat")));
+    runner = newRunner();
+
+    runner.run(null);
+
+    assertThat(driver.preparedInstances).isEmpty();
+    verify(client).connect(EXPECTED_WS_URI, "Bearer tok-1");
+  }
+
+  @Test
   void onConnectedResendsRegisterWithDeclaredInstances() {
     driver.versions = List.of("17", "16");
     runner.onConnected();
@@ -439,12 +473,24 @@ class AgentConnectionRunnerTest {
     InstanceHealth nextHealth = InstanceHealth.up("ok");
     RuntimeException probeFailure;
     RuntimeException declarationFailure;
+
+    final List<String> preparedInstances = new java.util.ArrayList<>();
+
+    RuntimeException preparationFailure;
     List<String> versions = List.of();
 
     @Override
     public void validateInstanceDeclaration(InstanceHandle instance) {
       if (declarationFailure != null) {
         throw declarationFailure;
+      }
+    }
+
+    @Override
+    public void prepareInstance(InstanceHandle instance) {
+      preparedInstances.add(instance.name());
+      if (preparationFailure != null) {
+        throw preparationFailure;
       }
     }
 

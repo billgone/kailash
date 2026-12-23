@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.StringUtils;
 
@@ -100,6 +101,29 @@ public class AgentInstanceProperties {
     }
     for (Instance instance : instances) {
       instance.validate();
+    }
+
+    Map<String, String> seenNames = new ConcurrentHashMap<>();
+    Map<String, String> seenEndpoints = new ConcurrentHashMap<>();
+    for (Instance instance : instances) {
+      String previousName = seenNames.put(instance.getName(), instance.getName());
+      if (previousName != null) {
+        throw configError("agent.instances duplicate name: " + instance.getName());
+      }
+      String endpointKey = instance.getCategory() + '\0' + instance.getEndpoint();
+      String previousEndpoint = seenEndpoints.put(endpointKey, instance.getName());
+      if (previousEndpoint != null) {
+        throw configError(
+            "agent.instances duplicate endpoint in category "
+                + instance.getCategory()
+                + ": "
+                + instance.getEndpoint()
+                + " (declared as "
+                + previousEndpoint
+                + " and "
+                + instance.getName()
+                + ")");
+      }
     }
   }
 

@@ -1773,6 +1773,11 @@ class AgentOperationExecutorTest {
       probeStatsCalls.add(slot);
       return new ProbeResult.StatsProbe(slot.slotId(), 7L, null, null);
     }
+
+    @Override
+    public void prepareInstance(InstanceHandle instance) {
+
+    }
   }
 
   record RecordedAcquireWithSnapshot(
