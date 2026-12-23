@@ -113,6 +113,8 @@ driver 操作由 agent 内核执行。所有 slot 操作——acquire、provisio
 
 两种形态下可观察的生命周期完全一致；一体式只是省掉了线上传输。一个运维差别：分离式部署里归属 agent 掉线（WebSocket 断开）时，其名下 slot 的任何写操作会以 `503 AGENT-1003`（`kailash.agent.disconnected`）fail-fast——不缓冲、不等待——agent 重连后自愈。
 
+分离式通道的单条文本消息上限为 **8 MiB（UTF-8）**。超限的 acquire/provision 会在任何内容发出前返回 `422 AGENT-1004`（`kailash.agent.message_too_large`），连接保持在线。acquire 还会按这个上限检查落库的 spec，因此申请成功的 slot 以后仍能用同一份 spec 执行释放、快照和探测。周期对账与其他通道消息也受同一上限保护。若 agent 的响应超限，调用方收到 `502 AGENT-1005`（`kailash.agent.response_too_large`）——指令可能已执行，重试前先核对 slot 或资源状态。
+
 ## 接下来
 
 slot 落在哪儿由实例池决定——见[实例池与放置](instances-placement.zh.md)；acquire 时传入的字段见 [spec 与凭证](specs-credentials.zh.md)。

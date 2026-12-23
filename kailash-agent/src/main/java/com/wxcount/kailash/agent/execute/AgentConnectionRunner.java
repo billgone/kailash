@@ -19,6 +19,7 @@ import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
 import java.net.URI;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -77,7 +78,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     this.client = client;
     this.wsUri = deriveWsUri(properties.getControlPlaneUrl());
 
-    executor.resultsSink(reports -> client.notify(NOTIFY_AGENT_RESULTS, reports));
+    executor.resultsSink(this::sendResults);
   }
 
   @Override
@@ -112,13 +113,43 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   }
 
   private void reportUnconfirmedResults() {
-    List<AgentMessages.OpReport> reports = executor.drainCompletedReports();
+    sendResults(executor.drainCompletedReports());
+  }
+
+  private void sendResults(List<AgentMessages.OpReport> reports) {
     if (reports.isEmpty()) {
       return;
     }
-    client.notify(NOTIFY_AGENT_RESULTS, reports);
+    if (reports.size() == 1) {
+      client.notify(NOTIFY_AGENT_RESULTS, reports);
+      return;
+    }
+    List<AgentMessages.OpReport> chunk = new ArrayList<>();
+    long emptyBytes = client.notifySize(NOTIFY_AGENT_RESULTS, List.of());
+    long envelopeBytes = emptyBytes - 2;
+    long chunkBytes = emptyBytes;
+    int chunks = 0;
+    for (AgentMessages.OpReport report : reports) {
+      long itemBytes = client.notifySize(NOTIFY_AGENT_RESULTS, List.of(report)) - envelopeBytes - 2;
+      long addedBytes = chunk.isEmpty() ? itemBytes : 1 + itemBytes;
+      if (!chunk.isEmpty() && chunkBytes + addedBytes > client.maxMessageBytes()) {
+        client.notify(NOTIFY_AGENT_RESULTS, List.copyOf(chunk));
+        chunks++;
+        chunk.clear();
+        chunkBytes = emptyBytes;
+        addedBytes = itemBytes;
+      }
+      chunk.add(report);
+      chunkBytes += addedBytes;
+    }
+    if (!chunk.isEmpty()) {
+      client.notify(NOTIFY_AGENT_RESULTS, List.copyOf(chunk));
+      chunks++;
+    }
     log.info(
-        "[kailash-agent] unconfirmed results reported via agent.results, count={}", reports.size());
+        "[kailash-agent] unconfirmed results reported via agent.results, count={}, chunks={}",
+        reports.size(),
+        chunks);
   }
 
   public ChannelHealth channelHealth() {

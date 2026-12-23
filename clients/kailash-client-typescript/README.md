@@ -93,6 +93,15 @@ try {
 }
 ```
 
+In split deployments, the control-plane ↔ agent channel caps each text message
+at 8 MiB (UTF-8). An oversized acquire/provision is rejected with `422
+AGENT-1004` (`kailash.agent.message_too_large`); `args` carries `[bytes, limit,
+target]`. The request is not sent and the agent connection stays online.
+Surface the code/messageKey/args and ask the caller to reduce the seed/spec;
+do not retry the unchanged request. An oversized agent response returns `502
+AGENT-1005` (`kailash.agent.response_too_large`); the instruction may already
+have executed, so check the slot/resource state before retrying.
+
 ## Timeouts and retries
 
 The client does not impose a default timeout or automatic retries. Set a

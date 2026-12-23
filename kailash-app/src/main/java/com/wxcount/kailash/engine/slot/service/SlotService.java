@@ -14,6 +14,7 @@ import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.common.misc.NanoIdGenerator;
 import com.wxcount.kailash.cdprelay.seam.RelayLifecycle;
 import com.wxcount.kailash.engine.agent.dispatch.AgentSlotDriverResolver;
+import com.wxcount.kailash.engine.agent.dispatch.RemoteAgentDispatcher;
 import com.wxcount.kailash.engine.agent.repository.AgentEntity;
 import com.wxcount.kailash.engine.agent.repository.AgentRepository;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -259,6 +260,11 @@ public class SlotService {
     slot.setIdempotencyKey(request.idempotencyKey());
     slot.setStatus(SlotStatus.ALLOCATING);
     slot.setStateChangedAt(Instant.now());
+
+    if (driverResolver.resolve(slot) instanceof RemoteAgentDispatcher) {
+      seedLimitValidator.validateAgentWire(
+          spec, requireSpecModule(category), snapshotAffinity != null);
+    }
 
     try {
       slotRepository.save(slot);
@@ -529,6 +535,10 @@ public class SlotService {
     }
   }
 
+  private SpecModule requireSpecModule(String category) {
+    return specModules.byCategory(category).get();
+  }
+
   private void validateVersion(SlotSpec spec, String category) {
     Optional<List<String>> supportedOpt = instanceService.supportedVersionsOf(category);
     if (supportedOpt.isEmpty()) {
@@ -616,6 +626,7 @@ public class SlotService {
 
   public void claimProvisioning(SlotEntity slot, ProvisionRequest request) {
     String slotId = slot.getSlotId();
+    requireKnownCategory(slot.getCategory());
     checkEnabled(slot.getCategory());
 
     SeedSpec seed = request == null ? null : request.spec();
@@ -629,6 +640,10 @@ public class SlotService {
               + "]");
     }
     seedLimitValidator.validateProvision(seed);
+    if (driverResolver.resolve(slot) instanceof RemoteAgentDispatcher) {
+      seedLimitValidator.validateProvisionAgentWire(
+          seed, slot, requireSpecModule(slot.getCategory()));
+    }
     if (slotRepository.claimTransition(
             slotId, SlotStatus.ALLOCATED, SlotStatus.PROVISIONING, Instant.now())
         == 0) {

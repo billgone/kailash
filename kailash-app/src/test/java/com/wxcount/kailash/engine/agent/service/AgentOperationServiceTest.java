@@ -57,9 +57,11 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.ResourceBundle;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -277,6 +279,47 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void responseTooLargeWithoutSizeDataFailsFast() {
+    assertMalformedChannelError(
+        new JsonRpcError(JsonRpcError.RESPONSE_TOO_LARGE, "too large", null),
+        "RESPONSE_TOO_LARGE error.data must be an object");
+  }
+
+  @Test
+  void responseTooLargeWithNonNumericSizeFailsFast() {
+    assertMalformedChannelError(
+        new JsonRpcError(
+            JsonRpcError.RESPONSE_TOO_LARGE, "too large", Map.of("bytes", "x", "limit", 1)),
+        "RESPONSE_TOO_LARGE error.data bytes/limit must be numbers");
+  }
+
+  @Test
+  void requestTooLargeWithoutSizeDataFailsFast() {
+    assertMalformedChannelError(
+        new JsonRpcError(JsonRpcError.REQUEST_TOO_LARGE, "too large", null),
+        "REQUEST_TOO_LARGE error.data must be an object");
+  }
+
+  @Test
+  void requestTooLargeWithNonNumericSizeFailsFast() {
+    assertMalformedChannelError(
+        new JsonRpcError(
+            JsonRpcError.REQUEST_TOO_LARGE, "too large", Map.of("bytes", 1, "limit", "x")),
+        "REQUEST_TOO_LARGE error.data bytes/limit must be numbers");
+  }
+
+  private void assertMalformedChannelError(JsonRpcError error, String expected) {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(CompletableFuture.completedFuture(JsonRpcResponse.failure(1, error)));
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining(expected);
+  }
+
+  @Test
   void invokeOnDisconnectedAgentFailsFast() {
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
         .thenReturn(rpcFailure(IjsonrpcErrorCode.NO_CONNECTION));
@@ -294,6 +337,186 @@ class AgentOperationServiceTest {
 
     assertThat(operations).isEmpty();
     verify(jsonRpcServer, never()).sendResultAck(anyString(), anyString());
+  }
+
+  @Test
+  void invokeMessageTooLargeFailsFastWith422AndDeletesJournal() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.failedFuture(
+                new JsonRpcException(
+                    IjsonrpcErrorCode.MESSAGE_TOO_LARGE,
+                    "message too large: bytes=9000, limit=8388608",
+                    9_000,
+                    8_388_608)));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .satisfies(
+            exception -> {
+              BaseException failure = (BaseException) exception;
+              assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE);
+              assertThat(((Number) failure.getArgs()[0]).longValue()).isEqualTo(9_000L);
+              assertThat(((Number) failure.getArgs()[1]).longValue()).isEqualTo(8_388_608L);
+              assertThat(failure.getArgs()[2]).isEqualTo(AGENT_A);
+            });
+
+    assertThat(operations).isEmpty();
+    verify(jsonRpcServer, never()).sendResultAck(anyString(), anyString());
+  }
+
+  @Test
+  void inboundResponseTooLargeMapsTo502FinalizesJournalAndAcks() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.failedFuture(
+                new JsonRpcException(
+                    IjsonrpcErrorCode.RESPONSE_TOO_LARGE,
+                    "inbound response too large: bytes=9000, limit=8388608",
+                    9_000,
+                    8_388_608)));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "probe_logs", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(BadGatewayException.class)
+        .satisfies(
+            exception -> {
+              BaseException failure = (BaseException) exception;
+              assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_RESPONSE_TOO_LARGE);
+              assertThat(((Number) failure.getArgs()[0]).longValue()).isEqualTo(9_000L);
+              assertThat(((Number) failure.getArgs()[1]).longValue()).isEqualTo(8_388_608L);
+            });
+
+    OperationEntity operation = onlyOperation();
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.FAILED);
+    assertThat(operation.getResult()).contains("kailash.agent.response_too_large");
+    verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+  }
+
+  @Test
+  void nonRpcInvokeFailureFallsBackToOperationTimeout() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("boom")));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(ServiceUnavailableException.class)
+        .satisfies(
+            exception ->
+                assertThat(((BaseException) exception).getErrorCode())
+                    .isEqualTo(AgentErrorCode.AGENT_OPERATION_TIMEOUT));
+  }
+
+  @Test
+  void inboundResponseTooLargeStillAcksWhenJournalAlreadyConverged() {
+    when(repository.complete(
+            anyString(), any(), eq(OperationStatus.FAILED), anyString(), any(Instant.class)))
+        .thenReturn(0);
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.failedFuture(
+                new JsonRpcException(
+                    IjsonrpcErrorCode.RESPONSE_TOO_LARGE,
+                    "inbound response too large",
+                    9_000,
+                    8_388_608)));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "probe_logs", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(BadGatewayException.class);
+    verify(jsonRpcServer).sendResultAck(eq(AGENT_A), anyString());
+  }
+
+  @Test
+  void inboundRequestTooLargeMapsTo422AndDoesNotClaimExecution() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(1, JsonRpcError.requestTooLarge(9_000, 8_388_608))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .satisfies(
+            exception -> {
+              BaseException failure = (BaseException) exception;
+              assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE);
+              assertThat(failure.getArgs()).contains(9_000, 8_388_608, "agent");
+            });
+    assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.FAILED);
+  }
+
+  @Test
+  void oversizedAgentResponseBecomes502FailureAndIsAcknowledged() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(
+                    1,
+                    new JsonRpcError(
+                        JsonRpcError.RESPONSE_TOO_LARGE,
+                        "response message too large: bytes=9000, limit=8388608",
+                        Map.of("bytes", 9_000, "limit", 8_388_608)))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "probe_logs", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(BadGatewayException.class)
+        .satisfies(
+            exception -> {
+              BaseException failure = (BaseException) exception;
+              assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_RESPONSE_TOO_LARGE);
+              assertThat(((Number) failure.getArgs()[0]).longValue()).isEqualTo(9_000L);
+              assertThat(((Number) failure.getArgs()[1]).longValue()).isEqualTo(8_388_608L);
+              assertThat(failure.getArgs()[2]).isEqualTo("agent response");
+            });
+
+    OperationEntity operation = onlyOperation();
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.FAILED);
+    assertThat(operation.getResult())
+        .contains("kailash.agent.response_too_large")
+        .contains("bytes=9000");
+    verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+  }
+
+  @Test
+  void agentSizeErrorMessagesDistinguishRejectedRequestFromExecutedResponse() {
+    ResourceBundle bundle = ResourceBundle.getBundle("i18n/kailash-messages", Locale.ENGLISH);
+    Object[] args = {9_000, 8_388_608, "agent response"};
+    String requestMessage =
+        new MessageFormat(bundle.getString(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE.messageKey()))
+            .format(args);
+    String responseMessage =
+        new MessageFormat(bundle.getString(AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey()))
+            .format(args);
+
+    assertThat(requestMessage).contains("request was not sent");
+    assertThat(responseMessage)
+        .contains("may have executed")
+        .doesNotContain("request was not sent");
+
+    ResourceBundle chinese =
+        ResourceBundle.getBundle("i18n/kailash-messages", Locale.SIMPLIFIED_CHINESE);
+    String chineseRequest =
+        new MessageFormat(chinese.getString(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE.messageKey()))
+            .format(args);
+    String chineseResponse =
+        new MessageFormat(chinese.getString(AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey()))
+            .format(args);
+    assertThat(chineseRequest).contains("请求没有发出");
+    assertThat(chineseResponse).contains("已经发出并可能已执行").doesNotContain("请求没有发出");
   }
 
   @Test
@@ -851,6 +1074,23 @@ class AgentOperationServiceTest {
                 assertThat(((BaseException) exception).getArgs())
                     .as("无 args 字段的旧报文重建出 null args")
                     .isNull());
+  }
+
+  @Test
+  void lateResponseTooLargeUsesSame502MappingAsWaitingPath() {
+    OperationEntity operation =
+        saveOperation(OperationType.PROBE_LOGS, AGENT_A, OperationStatus.CANCELLED);
+    JsonRpcResponse response =
+        JsonRpcResponse.failure(1, JsonRpcError.responseTooLarge(9_000, 8_388_608));
+
+    service.recordLateResult(AGENT_A, operation.getId(), response);
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    assertThat(operation.getResult())
+        .contains("kailash.agent.response_too_large")
+        .contains("\"httpStatus\":502")
+        .contains("\"args\":[9000,8388608,\"agent response\"]");
+    verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
   }
 
   @Test

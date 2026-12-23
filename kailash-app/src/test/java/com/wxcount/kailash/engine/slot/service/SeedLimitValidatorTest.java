@@ -13,10 +13,16 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.UnprocessableEntityException;
 import com.wxcount.kailash.engine.config.SeedLimitProperties;
+import com.wxcount.kailash.engine.slot.repository.SlotEntity;
+import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SeedEntryCountUnsupportedException;
+import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedSpec;
+import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
+import com.wxcount.kailash.sdk.spi.SpecModule;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -26,6 +32,8 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class SeedLimitValidatorTest {
 
@@ -87,6 +95,38 @@ class SeedLimitValidatorTest {
     }
   }
 
+  @JsonTypeName("seed-limit-test")
+  record TestPayload(@JsonProperty("entries") List<String> entries) implements SeedPayload {}
+
+  @JsonTypeName("seed-limit-test")
+  static class TestConnection extends ResourceConnection {
+    TestConnection() {
+      super("postgresql", "localhost", 5432);
+    }
+
+    @Override
+    public String category() {
+      return "seed-limit-test";
+    }
+  }
+
+  @JsonTypeName("seed-limit-test")
+  static class BrokenConnection extends ResourceConnection {
+    BrokenConnection() {
+      super("postgresql", "localhost", 5432);
+    }
+
+    @Override
+    public String category() {
+      return "seed-limit-test";
+    }
+
+    @Override
+    public String scheme() {
+      throw new IllegalStateException("broken connection");
+    }
+  }
+
   static final class LegacySeed extends SeedSpec {
     @Override
     public String category() {
@@ -100,7 +140,14 @@ class SeedLimitValidatorTest {
   }
 
   private final JsonMapper mapper =
-      JsonMapper.builder().registerSubtypes(TestSeed.class, TestSlotSpec.class).build();
+      JsonMapper.builder()
+          .registerSubtypes(
+              TestSeed.class,
+              TestSlotSpec.class,
+              TestPayload.class,
+              TestConnection.class,
+              BrokenConnection.class)
+          .build();
 
   private static TestSlotSpec spec(SeedSpec seed) {
     return new TestSlotSpec(seed, "seed-limit-test");
@@ -210,6 +257,128 @@ class SeedLimitValidatorTest {
     assertThatThrownBy(() -> validator.validate(new TestSlotSpec(null, "x".repeat(2048))))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("spec envelope exceeds max bytes");
+  }
+
+  @Test
+  void agentWireCapacity_acceptsLargeSeed_andRejectsOverLimitBeforeSlotCreation() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+
+    TestSeed normal = new TestSeed(List.of("x".repeat(100 * 1024)));
+    TestSlotSpec normalSpec = spec(normal);
+    when(module.toSeedPayload(normalSpec)).thenReturn(new TestPayload(normal.entries));
+    assertThatCode(() -> validator.validate(normalSpec, module)).doesNotThrowAnyException();
+
+    TestSeed huge = new TestSeed(List.of("x".repeat(9 * 1024 * 1024)));
+    TestSlotSpec hugeSpec = spec(huge);
+    when(module.toSeedPayload(hugeSpec)).thenReturn(new TestPayload(huge.entries));
+    assertThatThrownBy(() -> validator.validate(hugeSpec, module))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .satisfies(
+            exception -> {
+              Object[] args = ((UnprocessableEntityException) exception).getArgs();
+              assertThat(((Number) args[1]).longValue()).isEqualTo(8_388_608L);
+              assertThat(args[2]).isEqualTo("seed-limit-test");
+            });
+  }
+
+  @Test
+  void bareAcquireIsNotChargedForSnapshotOnlySeedCopy() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+    TestSeed fiveMiB = new TestSeed(List.of("x".repeat(5 * 1024 * 1024)));
+    TestSlotSpec spec = spec(fiveMiB);
+    when(module.toSeedPayload(spec)).thenReturn(new TestPayload(fiveMiB.entries));
+
+    assertThatCode(() -> validator.validateAgentWire(spec, module, false))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(() -> validator.validateAgentWire(spec, module, true))
+        .isInstanceOf(UnprocessableEntityException.class);
+  }
+
+  @Test
+  void provisionAgentWireCapacity_usesSlotTruth_andRejectsOversizedSeed() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+    TestSlotSpec persisted = spec(new TestSeed(List.of()));
+    SlotEntity slot = new SlotEntity();
+    slot.setCategory("seed-limit-test");
+    slot.setResourceName("resource");
+    slot.setSpec(persisted);
+
+    TestSeed normal = new TestSeed(List.of("x".repeat(100 * 1024)));
+    when(module.toSeedPayload(persisted, normal)).thenReturn(new TestPayload(normal.entries));
+    assertThatCode(() -> validator.validateProvision(normal, slot, module))
+        .doesNotThrowAnyException();
+
+    TestSeed huge = new TestSeed(List.of("x".repeat(9 * 1024 * 1024)));
+    when(module.toSeedPayload(persisted, huge)).thenReturn(new TestPayload(huge.entries));
+    assertThatThrownBy(() -> validator.validateProvision(huge, slot, module))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .satisfies(
+            exception -> {
+              Object[] args = ((UnprocessableEntityException) exception).getArgs();
+              assertThat(((Number) args[1]).longValue()).isEqualTo(8_388_608L);
+              assertThat(args[2]).isEqualTo("seed-limit-test");
+            });
+  }
+
+  @Test
+  void provisionWireValidationSkipsNullSeedAndNullPayload() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+    SlotEntity slot = new SlotEntity();
+    slot.setCategory("seed-limit-test");
+    slot.setSpec(spec(new TestSeed(List.of())));
+
+    assertThatCode(() -> validator.validateProvisionAgentWire(null, slot, module))
+        .doesNotThrowAnyException();
+    TestSeed seed = new TestSeed(List.of("x"));
+    when(module.toSeedPayload(slot.getSpec(), seed)).thenReturn(null);
+    assertThatCode(() -> validator.validateProvisionAgentWire(seed, slot, module))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void provisionWireValidationUsesTenantCredentialsAndConnection() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+    TestSlotSpec persisted = spec(new TestSeed(List.of()));
+    SlotEntity slot = new SlotEntity();
+    slot.setCategory("seed-limit-test");
+    slot.setResourceName("resource");
+    slot.setTenantId("tenant-1");
+    slot.setSpec(persisted);
+    slot.setCredentials(new SlotCredentials("slot-user", "slot-pass", null));
+    slot.setConnection(new TestConnection());
+    TestSeed seed = new TestSeed(List.of("x"));
+    when(module.toSeedPayload(persisted, seed)).thenReturn(new TestPayload(seed.entries));
+
+    assertThatCode(() -> validator.validateProvisionAgentWire(seed, slot, module))
+        .doesNotThrowAnyException();
+
+    slot.setCredentials(new SlotCredentials(null, null, "slot-token"));
+    slot.setConnection(null);
+    assertThatCode(() -> validator.validateProvisionAgentWire(seed, slot, module))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void provisionWireValidationFailsFastOnBrokenConnectionSerialization() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SpecModule module = mock(SpecModule.class);
+    TestSlotSpec persisted = spec(new TestSeed(List.of()));
+    SlotEntity slot = new SlotEntity();
+    slot.setCategory("seed-limit-test");
+    slot.setResourceName("resource");
+    slot.setSpec(persisted);
+    slot.setConnection(new BrokenConnection());
+    TestSeed seed = new TestSeed(List.of("x"));
+    when(module.toSeedPayload(persisted, seed)).thenReturn(new TestPayload(seed.entries));
+
+    assertThatThrownBy(() -> validator.validateProvisionAgentWire(seed, slot, module))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("agent wire connection serialization failed");
   }
 
   @Test

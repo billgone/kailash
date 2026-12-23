@@ -7,6 +7,7 @@ package com.wxcount.kailash.agentcore.kernel;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.exception.BusinessException;
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
@@ -475,6 +476,73 @@ class AgentOperationExecutorTest {
     JsonNode error = MAPPER.readTree(resultOf(response).result());
     assertThat(resultOf(response).status()).isEqualTo("FAILED");
     assertThat(error.get("message").asString()).contains("page");
+  }
+
+  @Test
+  void oversizedResultBecomesCompact502FailureAndRemainsAcknowledgeable() {
+    driver.logsProbeResultToReturn =
+        new ProbeResult.LogsProbe(
+            "slot-pl-large", 1, 50, 1L, List.of(Map.of("line", "x".repeat(9 * 1024 * 1024))));
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.probe_logs",
+            "op-pl-large",
+            "slot-pl-large",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final\",\"page\":1,\"size\":50}");
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+    assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+    assertThat(error.get("args").get(1).asLong()).isEqualTo(8_388_608L);
+    assertThat(executor.reconcileReport("op-pl-large").state())
+        .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
+    assertThat(executor.reconcileReport("op-pl-large").outcome().status()).isEqualTo("FAILED");
+    executor.handleAck("op-pl-large");
+    assertThat(executor.reconcileReport("op-pl-large").state())
+        .isEqualTo(AgentOperationExecutor.ReconcileState.NOT_RECEIVED);
+  }
+
+  @Test
+  void resultAtBareLimitButOverNotifyEnvelopeIsCompacted() {
+    long limit = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
+    String operationId = "op-envelope-boundary";
+    ProbeResult.LogsProbe baseline =
+        new ProbeResult.LogsProbe("slot-boundary", 1, 50, 1L, List.of(Map.of("line", "")));
+    AgentMessages.OpReport baselineReport =
+        new AgentMessages.OpReport(
+            operationId, "completed", "SUCCEEDED", MAPPER.writeValueAsString(baseline));
+    long baselineBytes = JsonRpcMessageLimits.utf8Length(MAPPER.writeValueAsString(baselineReport));
+    int extra = (int) (limit - baselineBytes);
+    assertThat(extra).isPositive();
+
+    driver.logsProbeResultToReturn =
+        new ProbeResult.LogsProbe(
+            "slot-boundary", 1, 50, 1L, List.of(Map.of("line", "x".repeat(extra))));
+    AgentMessages.OpReport boundaryReport =
+        new AgentMessages.OpReport(
+            operationId,
+            "completed",
+            "SUCCEEDED",
+            MAPPER.writeValueAsString(driver.logsProbeResultToReturn));
+    long bareBytes = JsonRpcMessageLimits.utf8Length(MAPPER.writeValueAsString(boundaryReport));
+    long notifyBytes =
+        JsonRpcMessageLimits.utf8Length(
+            MAPPER.writeValueAsString(
+                JsonRpcRequest.notify("agent.results", List.of(boundaryReport))));
+    assertThat(bareBytes).isLessThanOrEqualTo(limit);
+    assertThat(notifyBytes).isGreaterThan(limit);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.probe_logs",
+            operationId,
+            "slot-boundary",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final\",\"page\":1,\"size\":50}");
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+    assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
   }
 
   @Test
@@ -1462,6 +1530,8 @@ class AgentOperationExecutorTest {
         new com.wxcount.kailash.sdk.dto.ReconcileResult(
             java.util.Set.of("slot-rec"), java.util.Set.of(), java.util.Set.of(), true);
 
+    ProbeResult.LogsProbe logsProbeResultToReturn;
+
     record ReconcileCall(InstanceHandle instance, java.util.Collection<Slot> slots) {}
 
     RuntimeException acquireFailure;
@@ -1599,7 +1669,9 @@ class AgentOperationExecutorTest {
     @Override
     public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
       probeLogsCalls.add(new RecordedLogsProbe(req, page, size, query));
-      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+      return logsProbeResultToReturn != null
+          ? logsProbeResultToReturn
+          : new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
     }
 
     @Override

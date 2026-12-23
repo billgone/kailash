@@ -324,9 +324,11 @@ docs site 的 [Plugin Development](https://qiangyt.github.io/kailash/plugin-deve
 | `409 SLOT-1022` | 放置冲突（租户站点耗尽 / 凭证组钉住的实例不可用 / 配额耗尽） | 响应 `message` 写明了具体原因——先读它再重试 |
 | `503 SLOT-1010 NO_AVAILABLE_INSTANCE` | 没有健康的已注册实例（含所求版本），或压根没申报实例 | `GET /api/categories/{cat}/instances`；DOWN 的实例靠 agent 下一拍健康心跳恢复，地址/凭证变了的要改 `agent.yml` 并重启 agent |
 | `503 AGENT-1003 kailash.agent.disconnected` | slot 的归属 agent 掉线（WebSocket 断开，分离式部署） | 设计如此 fail-fast；agent 重连即自愈——找运维 |
+| `422 AGENT-1004 kailash.agent.message_too_large` | 分离式通道消息超过 8 MiB（UTF-8）；`args = [bytes, limit, target]` | 请求没有发出，agent 仍在线；减小种子或规格内容后重试——别无脑重试原请求 |
+| `502 AGENT-1005 kailash.agent.response_too_large` | agent 响应超过 8 MiB（UTF-8）；`args = [bytes, limit, target]` | 指令可能已执行；重试前先核对 slot 或资源状态——agent 仍在线 |
 | `503 SLOT-1015 NO_CAPACITY` | 有健康实例但全满了 | 释放泄露的 slot，或在 agent 清单里申报更多实例 |
 | `411 SYS-3007` | 请求体是 chunked 发的（`Transfer-Encoding: chunked`），没有 `Content-Length` | 用已知长度的方式发——`curl -d`、`curl --data-binary @file.json`；不要流式上传（`curl -T -`） |
-| `413 SYS-3007` | 请求体超过单请求上限 69 MiB（在进入处理逻辑之前检查） | 缩小请求体——内联 seed 上限 64 MiB |
+| `413 SYS-3007` | 请求体超过单请求上限 69 MiB（在进入处理逻辑之前检查） | 缩小请求体；分离式部署还有更低的 agent 通道上限 8 MiB（`AGENT-1004`） |
 | 几分钟前还好用的 slot 现在 `404` | 它的 TTL 到期被 sweeper 回收了（或有人释放了） | 按真实需要定 `timeoutSeconds`；用完主动释放 |
 | Chrome relay 上 `410 SLOT-1016` | relay 背后的 slot 过期了 | 同上——重新 acquire |
 | release 报 `403` | slot 属于别人（归属隔离） | 让 owner 自己释放，或找 ROOT |

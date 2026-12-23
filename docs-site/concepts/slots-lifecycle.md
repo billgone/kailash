@@ -216,6 +216,16 @@ skips the wire. One operational consequence: if the owning agent is offline
 fast with `503 AGENT-1003` (`kailash.agent.disconnected`) — no buffering, no
 waiting — and resolves itself when the agent reconnects.
 
+The split-deployment channel caps each text message at **8 MiB (UTF-8)**. An
+oversized acquire/provision is rejected with `422 AGENT-1004`
+(`kailash.agent.message_too_large`) before anything is sent; the connection
+stays online. Acquire also checks the stored spec against this cap, so a slot
+that was accepted can still be released, snapshotted, and probed with the same
+spec. Periodic reconciliation and other channel messages use the same cap. If the
+agent's response is too large, the caller receives `502 AGENT-1005`
+(`kailash.agent.response_too_large`): the instruction may already have executed,
+so check the slot/resource state before retrying.
+
 ## What's next
 
 Where a slot lands is decided by the instance pool — see

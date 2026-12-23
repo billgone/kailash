@@ -932,7 +932,8 @@ public class AgentOperationService {
       OperationType operationType,
       Duration timeout,
       Throwable exception) {
-    IjsonrpcErrorCode code = rpcErrorCode(exception);
+    RpcFailure failure = rpcFailure(exception);
+    IjsonrpcErrorCode code = failure.code();
     if (code == IjsonrpcErrorCode.NO_CONNECTION) {
 
       repository.deleteById(operationId);
@@ -942,6 +943,38 @@ public class AgentOperationService {
           agentId);
       return new ServiceUnavailableException(
           AgentErrorCode.DISCONNECTED, "agent not connected: " + agentId);
+    }
+    if (code == IjsonrpcErrorCode.MESSAGE_TOO_LARGE) {
+
+      repository.deleteById(operationId);
+      log.warn(
+          "[agent-operation] dispatch rejected, message too large, operationId={}, agentId={}, op={}, detail={}",
+          operationId,
+          agentId,
+          operationType,
+          exception.getMessage());
+      return new UnprocessableEntityException(
+          AgentErrorCode.AGENT_MESSAGE_TOO_LARGE,
+          new Object[] {failure.bytes(), failure.limit(), agentId});
+    }
+    if (code == IjsonrpcErrorCode.RESPONSE_TOO_LARGE) {
+
+      String resultJson =
+          responseTooLargeResultJson(failure.bytes(), failure.limit(), exception.getMessage());
+      int completed =
+          repository.complete(
+              operationId, UNRESOLVED_STATES, OperationStatus.FAILED, resultJson, Instant.now());
+      jsonRpcServer.sendResultAck(agentId, operationId);
+      log.warn(
+          "[agent-operation] inbound response too large, operationId={}, agentId={}, applied={}, bytes={}, limit={}",
+          operationId,
+          agentId,
+          completed == 1,
+          failure.bytes(),
+          failure.limit());
+      return new BadGatewayException(
+          AgentErrorCode.AGENT_RESPONSE_TOO_LARGE,
+          new Object[] {failure.bytes(), failure.limit(), agentId});
     }
     if (code == IjsonrpcErrorCode.CONNECTION_FAILED) {
 
@@ -1196,10 +1229,64 @@ public class AgentOperationService {
       return result == null ? null : objectMapper.writeValueAsString(result);
     }
     JsonRpcError error = response.error();
+    if (error.code() == JsonRpcError.RESPONSE_TOO_LARGE) {
+      return responseTooLargeResultJson(response);
+    }
+    if (error.code() == JsonRpcError.REQUEST_TOO_LARGE) {
+      return requestTooLargeResultJson(response);
+    }
     JsonNode data = error.data() == null ? null : objectMapper.valueToTree(error.data());
     if (data == null || !data.isObject()) {
       throw malformedResult("FAILED rpc error.data must be an object {httpStatus, messageKey}");
     }
+    ObjectNode wrapper = objectMapper.createObjectNode();
+    wrapper.set("error", data);
+    return objectMapper.writeValueAsString(wrapper);
+  }
+
+  private String responseTooLargeResultJson(JsonRpcResponse response) {
+    JsonRpcError error = response.error();
+    JsonNode sizeData = error.data() == null ? null : objectMapper.valueToTree(error.data());
+    if (sizeData == null || !sizeData.isObject()) {
+      throw malformedResult("RESPONSE_TOO_LARGE error.data must be an object {bytes, limit}");
+    }
+    JsonNode bytes = requiredField(sizeData, "bytes", "RESPONSE_TOO_LARGE error.data");
+    JsonNode limit = requiredField(sizeData, "limit", "RESPONSE_TOO_LARGE error.data");
+    if (!bytes.isNumber() || !limit.isNumber()) {
+      throw malformedResult("RESPONSE_TOO_LARGE error.data bytes/limit must be numbers");
+    }
+    return responseTooLargeResultJson(bytes.longValue(), limit.longValue(), error.message());
+  }
+
+  private String responseTooLargeResultJson(long bytes, long limit, String message) {
+    ObjectNode data = objectMapper.createObjectNode();
+    data.put("httpStatus", AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.httpStatus());
+    data.put("messageKey", AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey());
+    data.put("message", message);
+    data.set("args", objectMapper.valueToTree(new Object[] {bytes, limit, "agent response"}));
+    ObjectNode wrapper = objectMapper.createObjectNode();
+    wrapper.set("error", data);
+    return objectMapper.writeValueAsString(wrapper);
+  }
+
+  private String requestTooLargeResultJson(JsonRpcResponse response) {
+    JsonRpcError error = response.error();
+    JsonNode sizeData = error.data() == null ? null : objectMapper.valueToTree(error.data());
+    if (sizeData == null || !sizeData.isObject()) {
+      throw malformedResult("REQUEST_TOO_LARGE error.data must be an object {bytes, limit}");
+    }
+    JsonNode bytes = requiredField(sizeData, "bytes", "REQUEST_TOO_LARGE error.data");
+    JsonNode limit = requiredField(sizeData, "limit", "REQUEST_TOO_LARGE error.data");
+    if (!bytes.isNumber() || !limit.isNumber()) {
+      throw malformedResult("REQUEST_TOO_LARGE error.data bytes/limit must be numbers");
+    }
+    ObjectNode data = objectMapper.createObjectNode();
+    data.put("httpStatus", AgentErrorCode.AGENT_MESSAGE_TOO_LARGE.httpStatus());
+    data.put("messageKey", AgentErrorCode.AGENT_MESSAGE_TOO_LARGE.messageKey());
+    data.put("message", error.message());
+    data.set(
+        "args",
+        objectMapper.valueToTree(new Object[] {bytes.longValue(), limit.longValue(), "agent"}));
     ObjectNode wrapper = objectMapper.createObjectNode();
     wrapper.set("error", data);
     return objectMapper.writeValueAsString(wrapper);
@@ -1216,6 +1303,21 @@ public class AgentOperationService {
       current = current.getCause();
     }
     return null;
+  }
+
+  private record RpcFailure(IjsonrpcErrorCode code, long bytes, long limit) {}
+
+  private static RpcFailure rpcFailure(Throwable throwable) {
+    Throwable current = throwable;
+    for (int depth = 0; current != null && depth < 8; depth++) {
+      if (current instanceof JsonRpcException jsonRpcException
+          && jsonRpcException.getErrorCode() instanceof IjsonrpcErrorCode code) {
+        return new RpcFailure(
+            code, jsonRpcException.messageBytes(), jsonRpcException.messageLimit());
+      }
+      current = current.getCause();
+    }
+    return new RpcFailure(null, -1, -1);
   }
 
   private boolean hasSnapshotRef(String payloadJson) {

@@ -31,7 +31,21 @@ public enum AgentErrorCode implements StandardErrorCode {
    * The agent is offline (WebSocket not connected); fail-fast — no buffering, no waiting (503
    * Service Unavailable).
    */
-  DISCONNECTED("AGENT", 1003, "kailash.agent.disconnected", 503);
+  DISCONNECTED("AGENT", 1003, "kailash.agent.disconnected", 503),
+
+  /**
+   * A control-plane-to-agent message exceeds the single-message limit (422 Unprocessable Entity).
+   * The request was rejected before it was written to the WebSocket, so the agent connection stays
+   * online and other requests are unaffected. The message includes the actual byte count and limit.
+   */
+  AGENT_MESSAGE_TOO_LARGE("AGENT", 1004, "kailash.agent.message_too_large", 422),
+
+  /**
+   * The agent produced a response larger than the single-message limit (502 Bad Gateway). The
+   * instruction was already delivered and may have executed; only the response was replaced by a
+   * compact error. Check the slot/resource state before retrying.
+   */
+  AGENT_RESPONSE_TOO_LARGE("AGENT", 1005, "kailash.agent.response_too_large", 502);
 
   private final String modulePrefix;
   private final int sequence;

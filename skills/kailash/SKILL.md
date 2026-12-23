@@ -357,8 +357,10 @@ Bearer auth) when no MCP client is at hand. Work the questions in order:
 | `503 SLOT-1010 NO_AVAILABLE_INSTANCE` | no healthy registered instance (for the requested version), or none declared at all | `GET /api/categories/{cat}/instances`; a DOWN instance recovers via the agent's next healthy heartbeat report, a moved/rotated one needs an `agent.yml` edit + agent restart |
 | `503 SLOT-1015 NO_CAPACITY` | healthy instances exist but all are full | release leaked slots, or declare more instances in the agent's inventory |
 | `503 AGENT-1003 kailash.agent.disconnected` | the slot's owning agent is offline (WebSocket down, split deployments) | fail-fast by design; it heals when the agent reconnects — ask the operator |
+| `422 AGENT-1004 kailash.agent.message_too_large` | a split-deployment channel message exceeds 8 MiB (UTF-8); `args = [bytes, limit, target]` | the request was not sent and the agent stays online; reduce the seed/spec size and retry — do not retry unchanged |
+| `502 AGENT-1005 kailash.agent.response_too_large` | the agent response exceeds 8 MiB (UTF-8); `args = [bytes, limit, target]` | the instruction may already have executed; check the slot/resource state before retrying — the agent stays online |
 | `411 SYS-3007` | the request body was sent chunked (`Transfer-Encoding: chunked`) with no `Content-Length` | send the body with a known length — `curl -d`, `curl --data-binary @file.json`; never stream it (`curl -T -`) |
-| `413 SYS-3007` | the request body exceeds the 69 MiB per-request cap (checked before the handler runs) | shrink the body — an inline seed is capped at 64 MiB |
+| `413 SYS-3007` | the request body exceeds the 69 MiB per-request cap (checked before the handler runs) | shrink the body; split deployments also have a lower 8 MiB agent-channel cap (`AGENT-1004`) |
 | `404` on a slot that worked minutes ago | its TTL expired and the sweeper reclaimed it (or someone released it) | size `timeoutSeconds` to the real need; release proactively |
 | `410 SLOT-1016` on the Chrome relay | the slot behind the relay expired | same as above — re-acquire |
 | `403` on release | the slot belongs to someone else (ownership isolation) | ask the owner to release it, or a ROOT user |

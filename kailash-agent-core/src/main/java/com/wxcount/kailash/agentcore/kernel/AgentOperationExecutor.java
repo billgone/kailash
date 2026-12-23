@@ -9,6 +9,7 @@ import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
 import com.wxcount.ijsonrpc.JsonRpcError;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.ijsonrpc.JsonRpcMethodHandler;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
@@ -26,6 +27,7 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
+import com.wxcount.kailash.sdk.error.AgentErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
@@ -214,7 +216,7 @@ public class AgentOperationExecutor {
 
   private AgentMessages.ResultRequest executeSafely(AgentMessages.OperationView operation) {
     try {
-      return executeAndReport(operation);
+      return compactOversizedOutcome(operation, executeAndReport(operation));
     } catch (Exception e) {
       log.error(
           "[kailash-agent] operation {} escaped execution guard, converting to FAILED",
@@ -223,6 +225,33 @@ public class AgentOperationExecutor {
       RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
       return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
     }
+  }
+
+  private AgentMessages.ResultRequest compactOversizedOutcome(
+      AgentMessages.OperationView operation, AgentMessages.ResultRequest outcome) {
+    AgentMessages.OpReport report =
+        new AgentMessages.OpReport(
+            operation.id(), "completed", outcome.status(), reconciledResultOf(outcome));
+    long bytes =
+        JsonRpcMessageLimits.utf8Length(
+            mapper.writeValueAsString(JsonRpcRequest.notify("agent.results", List.of(report))));
+    long limit = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
+    if (bytes <= limit) {
+      return outcome;
+    }
+    log.warn(
+        "[kailash-agent] operation {} result too large for reconciliation, bytes={}, limit={},"
+            + " returning compact FAILED",
+        operation.id(),
+        bytes,
+        limit);
+    RemoteErrors.ErrorPayload error =
+        new RemoteErrors.ErrorPayload(
+            AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.httpStatus(),
+            AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey(),
+            "agent result too large for reconciliation",
+            new Object[] {bytes, limit, operation.op()});
+    return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
   }
 
   Object dispatchToStripe(String op, JsonRpcRequest request) {

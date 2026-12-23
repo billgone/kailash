@@ -43,6 +43,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -193,6 +194,37 @@ class AgentConnectionRunnerTest {
     sinkCaptor.getValue().accept(reports);
 
     verify(client).notify("agent.results", reports);
+  }
+
+  @Test
+  void resultsSinkSplitsOversizedBatchIntoSizeCheckedChunks() {
+    when(client.maxMessageBytes()).thenReturn(260);
+    when(client.notifySize(eq("agent.results"), any()))
+        .thenAnswer(
+            invocation -> {
+              int size = ((List<?>) invocation.getArgument(1)).size();
+              return size == 0 ? 50L : 50L + size * 100L + (size - 1);
+            });
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<Consumer<List<AgentMessages.OpReport>>> sinkCaptor =
+        ArgumentCaptor.forClass(Consumer.class);
+    verify(executor).resultsSink(sinkCaptor.capture());
+    List<AgentMessages.OpReport> reports =
+        List.of(
+            new AgentMessages.OpReport("op-1", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-2", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-3", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-4", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-5", "completed", "SUCCEEDED", "{}"));
+
+    sinkCaptor.getValue().accept(reports);
+
+    @SuppressWarnings("unchecked")
+    ArgumentCaptor<List<AgentMessages.OpReport>> sent = ArgumentCaptor.forClass(List.class);
+    verify(client, times(3)).notify(eq("agent.results"), sent.capture());
+    assertThat(sent.getAllValues()).extracting(List::size).containsExactly(2, 2, 1);
+    assertThat(sent.getAllValues().stream().flatMap(List::stream).toList())
+        .containsExactlyElementsOf(reports);
   }
 
   @Test

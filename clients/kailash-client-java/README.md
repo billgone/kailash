@@ -127,6 +127,16 @@ KailashClient client = KailashClient.builder(url, Credentials.password(user, pas
   `RemoteErrorCode` (code, messageKey, httpStatus) — catch `BaseException` and
   read `getErrorCode().messageKey()` for i18n/branching.
 
+In split deployments, the control-plane ↔ agent channel caps each text message
+at 8 MiB (UTF-8). An oversized acquire/provision is rejected with `422
+AGENT-1004` (`kailash.agent.message_too_large`); `BaseException.getArgs()`
+carries `[bytes, limit, target]`. The request is not sent and the agent
+connection stays online. Surface the code/messageKey/args and ask the caller to
+reduce the seed/spec; do not retry the unchanged request. An oversized agent
+response returns `502 AGENT-1005` (`kailash.agent.response_too_large`); the
+instruction may already have executed, so check the slot/resource state before
+retrying.
+
 ## JUnit 5 integration-test facilities
 
 For integration tests, `KailashSlot` (manual, `AutoCloseable`) and
