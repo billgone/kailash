@@ -80,12 +80,16 @@ public class AgentOperationExecutor {
 
   private static final int RPC_APP_ERROR_CODE = -32_000;
 
+  private static final int RESULT_ENVELOPE_SLACK_BYTES = 1024;
+
   private final LocalAgentInstanceCatalog catalog;
   private final AgentKernel kernel;
   private final AgentSpecModules specModules;
   private final SnapshotStore snapshotStore;
   private final ObjectMapper mapper;
   private final AgentStripeExecutor stripes;
+
+  private final int maxMessageBytes;
 
   private final Map<String, UnconfirmedEntry> unconfirmed = new ConcurrentHashMap<>();
 
@@ -102,13 +106,15 @@ public class AgentOperationExecutor {
       AgentSpecModules specModules,
       SnapshotStore snapshotStore,
       ObjectMapper mapper,
-      AgentStripeExecutor stripes) {
+      AgentStripeExecutor stripes,
+      int maxMessageBytes) {
     this.catalog = catalog;
     this.kernel = kernel;
     this.specModules = specModules;
     this.snapshotStore = snapshotStore;
     this.mapper = mapper;
     this.stripes = stripes;
+    this.maxMessageBytes = maxMessageBytes;
   }
 
   public void registerSlotHandlers(JsonRpcDispatcher dispatcher) {
@@ -216,7 +222,12 @@ public class AgentOperationExecutor {
 
   private AgentMessages.ResultRequest executeSafely(AgentMessages.OperationView operation) {
     try {
-      return compactOversizedOutcome(operation, executeAndReport(operation));
+      AgentMessages.ResultRequest outcome =
+          compactOversizedOutcome(operation, executeAndReport(operation));
+      if (STATUS_SUCCEEDED.equals(outcome.status())) {
+        log.info("[kailash-agent] operation {} succeeded", operation.id());
+      }
+      return outcome;
     } catch (Exception e) {
       log.error(
           "[kailash-agent] operation {} escaped execution guard, converting to FAILED",
@@ -229,14 +240,24 @@ public class AgentOperationExecutor {
 
   private AgentMessages.ResultRequest compactOversizedOutcome(
       AgentMessages.OperationView operation, AgentMessages.ResultRequest outcome) {
+    String reconciled = reconciledResultOf(outcome);
+
+    if (reconciled == null) {
+      if (RESULT_ENVELOPE_SLACK_BYTES <= maxMessageBytes) {
+        return outcome;
+      }
+    } else if (isAscii(reconciled)) {
+      long approximateBytes = escapedUtf8Length(reconciled) + RESULT_ENVELOPE_SLACK_BYTES;
+      if (approximateBytes <= maxMessageBytes) {
+        return outcome;
+      }
+    }
     AgentMessages.OpReport report =
-        new AgentMessages.OpReport(
-            operation.id(), "completed", outcome.status(), reconciledResultOf(outcome));
+        new AgentMessages.OpReport(operation.id(), "completed", outcome.status(), reconciled);
     long bytes =
         JsonRpcMessageLimits.utf8Length(
             mapper.writeValueAsString(JsonRpcRequest.notify("agent.results", List.of(report))));
-    long limit = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
-    if (bytes <= limit) {
+    if (bytes <= maxMessageBytes) {
       return outcome;
     }
     log.warn(
@@ -244,14 +265,51 @@ public class AgentOperationExecutor {
             + " returning compact FAILED",
         operation.id(),
         bytes,
-        limit);
+        maxMessageBytes);
     RemoteErrors.ErrorPayload error =
         new RemoteErrors.ErrorPayload(
             AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.httpStatus(),
             AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey(),
             "agent result too large for reconciliation",
-            new Object[] {bytes, limit, operation.op()});
+            new Object[] {bytes, maxMessageBytes, operation.op()});
     return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
+  }
+
+  static long escapedUtf8Length(String value) {
+    long bytes = 0;
+    int index = 0;
+    while (index < value.length()) {
+      char c = value.charAt(index);
+      if (c == '"' || c == '\\' || c == '\b' || c == '\t' || c == '\n' || c == '\f' || c == '\r') {
+        bytes += 2;
+      } else if (c < 0x20) {
+        bytes += 6;
+      } else if (c < 0x80) {
+        bytes += 1;
+      } else if (Character.isHighSurrogate(c)
+          && index + 1 < value.length()
+          && Character.isLowSurrogate(value.charAt(index + 1))) {
+        bytes += 4;
+        index++;
+      } else if (Character.isHighSurrogate(c) || Character.isLowSurrogate(c)) {
+        bytes += 6;
+      } else if (c < 0x800) {
+        bytes += 2;
+      } else {
+        bytes += 3;
+      }
+      index++;
+    }
+    return bytes;
+  }
+
+  private static boolean isAscii(String value) {
+    for (int index = 0; index < value.length(); index++) {
+      if (value.charAt(index) >= 0x80) {
+        return false;
+      }
+    }
+    return true;
   }
 
   Object dispatchToStripe(String op, JsonRpcRequest request) {
@@ -436,7 +494,6 @@ public class AgentOperationExecutor {
   private AgentMessages.ResultRequest executeAndReport(AgentMessages.OperationView operation) {
     try {
       String result = execute(operation);
-      log.info("[kailash-agent] operation {} succeeded", operation.id());
       return new AgentMessages.ResultRequest(STATUS_SUCCEEDED, result);
     } catch (Exception e) {
       RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);

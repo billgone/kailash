@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.engine.config;
 
+import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.kailash.agentcore.kernel.AgentKernel;
 import com.wxcount.kailash.engine.agent.dispatch.AgentSlotDriverResolver;
 import com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties;
@@ -31,8 +32,9 @@ public class KailashEngineBeans {
   public static final String KAILASH_META_JSON_INITIALIZER_BEAN = "kailashMetaJsonInitializer";
 
   @Bean
-  SeedLimitValidator seedLimitValidator(SeedLimitProperties properties, ObjectMapper objectMapper) {
-    return new SeedLimitValidator(properties, objectMapper);
+  SeedLimitValidator seedLimitValidator(
+      SeedLimitProperties properties, ObjectMapper objectMapper, JsonRpcServer jsonRpcServer) {
+    return new SeedLimitValidator(properties, objectMapper, jsonRpcServer.maxMessageBytes());
   }
 
   @Bean

@@ -80,7 +80,7 @@ public class KailashRelayAutoConfiguration {
 
   @Bean
   RelayWsContainerBuffers relayWebSocketContainer(RelayProperties relayProperties) {
-    return new RelayWsContainerBuffers((int) relayProperties.getMaxFrameSize().toBytes());
+    return new RelayWsContainerBuffers((int) relayProperties.getMaxRequestSize().toBytes());
   }
 
   @Bean

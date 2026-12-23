@@ -219,12 +219,20 @@ waiting — and resolves itself when the agent reconnects.
 The split-deployment channel caps each text message at **8 MiB (UTF-8)**. An
 oversized acquire/provision is rejected with `422 AGENT-1004`
 (`kailash.agent.message_too_large`) before anything is sent; the connection
-stays online. Acquire also checks the stored spec against this cap, so a slot
-that was accepted can still be released, snapshotted, and probed with the same
-spec. Periodic reconciliation and other channel messages use the same cap. If the
-agent's response is too large, the caller receives `502 AGENT-1005`
-(`kailash.agent.response_too_large`): the instruction may already have executed,
-so check the slot/resource state before retrying.
+stays online, and the error's `args` are `[bytes, limit, target]` where `target`
+names the operation type (`ACQUIRE`, `PROVISION`, ...). Acquire also checks the
+stored spec against this cap using a worst-case shell estimate (normally a
+deliberate upper bound). If the seed alone already exceeds the cap, the
+early rejection instead reports the seed's exact serialized size, a lower
+bound on the complete message. This ensures a slot that was accepted can still be
+released and snapshotted with the same spec. Probes are not covered by that
+guarantee: a probe carries a length-unbounded `query` parameter, so a probe
+against a spec sitting near the cap with a very long query can still get a 422
+(read-only failure, connection stays intact). Periodic reconciliation and other
+channel messages use the same cap. If the agent's response is too large, the
+caller receives `502 AGENT-1005` (`kailash.agent.response_too_large`): the
+instruction may already have executed, so check the slot/resource state before
+retrying.
 
 ## What's next
 

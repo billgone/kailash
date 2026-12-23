@@ -333,8 +333,8 @@ slot 调用方（分离式部署）：
 | `AGENT-1001` | 503 | 指令未在等待时限内完成——控制面已按超时收口。 |
 | `AGENT-1002` | 409 | 保留号，当前不返回——原承载它的 HTTP 结果上报端点已随反向 JSON-RPC 改造删除（新通道的重复上报是幂等，不再是冲突）。 |
 | `AGENT-1003` | 503 | agent 不在线（WS 未连接）——fail-fast：不缓冲、不等待。 |
-| `AGENT-1004` | 422 | 控制面发给 agent 的消息超过单条 8 MiB（UTF-8）上限。请求在写入 WebSocket 前已被拒绝，agent 连接保持在线，其他请求不受影响。`args` 为 `[bytes, limit, target]`；请减小种子或规格内容后重试。 |
-| `AGENT-1005` | 502 | agent 生成的响应超过单条 8 MiB（UTF-8）上限。指令已经发出并可能已执行，只有响应被替换成紧凑错误。`args` 为 `[bytes, limit, target]`；重试前请先核对 slot 或资源状态。agent 连接保持在线。 |
+| `AGENT-1004` | 422 | 控制面发给 agent 的消息超过单条 8 MiB（UTF-8）上限。请求在写入 WebSocket 前已被拒绝，agent 连接保持在线，其他请求不受影响。`args` 为 `[bytes, limit, target]`，`target` 是操作类型名（`ACQUIRE`、`PROVISION` 等）；acquire 的 `bytes` 通常是最坏外壳估计（刻意偏高的上界），但若 seed 自身已超限，早退拒绝报的是 seed 单体序列化的精确大小（完整报文的下界）；provision 是真实编码大小。请减小种子或规格内容后重试。 |
+| `AGENT-1005` | 502 | agent 生成的响应超过单条 8 MiB（UTF-8）上限。指令已经发出并可能已执行，只有响应被替换成紧凑错误。`args` 为 `[bytes, limit, target]`，`target` 是操作类型名；重试前请先核对 slot 或资源状态。agent 连接保持在线。 |
 
 ## OpenAPI spec { #the-openapi-spec }
 

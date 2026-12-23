@@ -197,6 +197,12 @@ public class SlotFacade implements SlotApi {
               () ->
                   self.getObject()
                       .acquireClaimInTransaction(request, owner, snapshot.affinity(), identity));
+    } catch (UnsupportedOperationException e) {
+
+      if (snapshot.snapshotRef() == null) {
+        throw e;
+      }
+      throw templateDistributionUnsupported(request.spec().category(), e);
     } catch (DataIntegrityViolationException e) {
 
       if (!SlotService.isIdempotencyKeyViolation(e)) {

@@ -12,6 +12,7 @@ import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.common.misc.NanoIdGenerator;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.kailash.cdprelay.seam.RelayLifecycle;
 import com.wxcount.kailash.engine.agent.dispatch.AgentSlotDriverResolver;
 import com.wxcount.kailash.engine.agent.dispatch.RemoteAgentDispatcher;
@@ -207,7 +208,8 @@ public class SlotService {
         .map(SpecModule::seedSpecType)
         .filter(type -> type != null)
         .forEach(builder::registerSubtypes);
-    return new SeedLimitValidator(new SeedLimitProperties(), builder.build());
+    return new SeedLimitValidator(
+        new SeedLimitProperties(), builder.build(), JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
   }
 
   private void checkEnabled(String category) {

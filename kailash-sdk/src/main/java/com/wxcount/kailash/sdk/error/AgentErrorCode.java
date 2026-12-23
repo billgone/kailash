@@ -37,6 +37,15 @@ public enum AgentErrorCode implements StandardErrorCode {
    * A control-plane-to-agent message exceeds the single-message limit (422 Unprocessable Entity).
    * The request was rejected before it was written to the WebSocket, so the agent connection stays
    * online and other requests are unaffected. The message includes the actual byte count and limit.
+   *
+   * <p>How {@code args[0]} (the reported byte count) is produced differs by operation: for
+   * provision it is the real encoded instruction size; for acquire it is normally an upper-bound
+   * estimate — the acquire-time recheck simulates the worst-case shell (max-length
+   * resource/tenant/instance fields plus the future deprovision message), so the reported number is
+   * deliberately at or above what the actual wire message would be. If the seed alone exceeds the
+   * limit, the early rejection reports the seed's exact serialized size instead, which is a lower
+   * bound on the complete message. The limit in {@code args[1]} and the operation type name in
+   * {@code args[2]} are exact either way.
    */
   AGENT_MESSAGE_TOO_LARGE("AGENT", 1004, "kailash.agent.message_too_large", 422),
 

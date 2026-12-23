@@ -14,6 +14,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.UnprocessableEntityException;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.kailash.engine.config.SeedLimitProperties;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
@@ -36,6 +37,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class SeedLimitValidatorTest {
+
+  private static final int LIMIT = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
 
   @JsonTypeName("seed-limit-test")
   static class TestSeed extends SeedSpec {
@@ -168,7 +171,9 @@ class SeedLimitValidatorTest {
     logger.addAppender(appender);
     try {
       assertThatThrownBy(
-              () -> new SeedLimitValidator(new SeedLimitProperties(), mapper).validate(spec(seed)))
+              () ->
+                  new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT)
+                      .validate(spec(seed)))
           .isInstanceOf(InternalErrorException.class)
           .hasMessageContaining("seedEntryCount")
           .hasMessageContaining("LegacySeed")
@@ -195,7 +200,7 @@ class SeedLimitValidatorTest {
     SeedLimitProperties properties = new SeedLimitProperties();
     properties.setMaxBytes(bytes);
     properties.setMaxEntries(1);
-    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper, LIMIT);
 
     assertThatCode(() -> validator.validate(spec(seed))).doesNotThrowAnyException();
 
@@ -216,7 +221,7 @@ class SeedLimitValidatorTest {
 
   @Test
   void defaultEntryLimit_accepts10000_andRejects10001() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     assertThat(validator.maxEntries()).isEqualTo(10_000);
     assertThat(validator.maxBytes()).isEqualTo(64L * 1024 * 1024);
     assertThat(validator.maxSpecEnvelopeBytes()).isEqualTo(1024L * 1024);
@@ -236,7 +241,7 @@ class SeedLimitValidatorTest {
     int envelopeBytes = mapper.writeValueAsBytes(spec(seed)).length - seedBytes;
     SeedLimitProperties properties = new SeedLimitProperties();
     properties.setMaxSpecEnvelopeBytes(envelopeBytes);
-    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper, LIMIT);
 
     assertThatCode(() -> validator.validate(spec(seed))).doesNotThrowAnyException();
 
@@ -253,7 +258,7 @@ class SeedLimitValidatorTest {
   void specWithoutSeed_isStillSubjectToEnvelopeLimit() {
     SeedLimitProperties properties = new SeedLimitProperties();
     properties.setMaxSpecEnvelopeBytes(1024);
-    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper, LIMIT);
     assertThatThrownBy(() -> validator.validate(new TestSlotSpec(null, "x".repeat(2048))))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("spec envelope exceeds max bytes");
@@ -261,30 +266,84 @@ class SeedLimitValidatorTest {
 
   @Test
   void agentWireCapacity_acceptsLargeSeed_andRejectsOverLimitBeforeSlotCreation() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
 
     TestSeed normal = new TestSeed(List.of("x".repeat(100 * 1024)));
     TestSlotSpec normalSpec = spec(normal);
     when(module.toSeedPayload(normalSpec)).thenReturn(new TestPayload(normal.entries));
-    assertThatCode(() -> validator.validate(normalSpec, module)).doesNotThrowAnyException();
+    assertThatCode(() -> validator.validate(normalSpec)).doesNotThrowAnyException();
+    assertThatCode(() -> validator.validateAgentWire(normalSpec, module, false))
+        .doesNotThrowAnyException();
 
     TestSeed huge = new TestSeed(List.of("x".repeat(9 * 1024 * 1024)));
     TestSlotSpec hugeSpec = spec(huge);
     when(module.toSeedPayload(hugeSpec)).thenReturn(new TestPayload(huge.entries));
-    assertThatThrownBy(() -> validator.validate(hugeSpec, module))
+    assertThatThrownBy(() -> validator.validateAgentWire(hugeSpec, module, false))
         .isInstanceOf(UnprocessableEntityException.class)
         .satisfies(
             exception -> {
               Object[] args = ((UnprocessableEntityException) exception).getArgs();
               assertThat(((Number) args[1]).longValue()).isEqualTo(8_388_608L);
-              assertThat(args[2]).isEqualTo("seed-limit-test");
+
+              assertThat(args[2]).isEqualTo("ACQUIRE");
+            });
+  }
+
+  @Test
+  void oversizedSeedShortCircuitsBeforeShellComputation() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
+    SpecModule module = mock(SpecModule.class);
+    TestSeed huge = new TestSeed(List.of("x".repeat(9 * 1024 * 1024)));
+    TestSlotSpec hugeSpec = spec(huge);
+    when(module.toSeedPayload(hugeSpec)).thenReturn(new TestPayload(huge.entries));
+    long seedBytes = mapper.writeValueAsBytes(huge).length;
+
+    assertThatCode(() -> validator.validate(hugeSpec)).doesNotThrowAnyException();
+
+    assertThatThrownBy(() -> validator.validateAgentWire(hugeSpec, module, false))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .satisfies(
+            exception -> {
+              Object[] args = ((UnprocessableEntityException) exception).getArgs();
+              assertThat(((Number) args[0]).longValue()).isEqualTo(seedBytes);
+              assertThat(args[2]).isEqualTo("ACQUIRE");
+            });
+  }
+
+  @Test
+  void nullSeedStillValidatesWireShell() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
+    TestSlotSpec spec = new TestSlotSpec(null, "caller");
+
+    assertThatCode(() -> validator.validateAgentWire(spec, mock(SpecModule.class), false))
+        .doesNotThrowAnyException();
+    assertThatCode(() -> validator.validateAgentWire(spec, mock(SpecModule.class), true))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void oversizedSeedShortCircuitsAtConfiguredSmallChannelLimit() {
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, 1024);
+    TestSeed seed = new TestSeed(List.of("x".repeat(2000)));
+    TestSlotSpec spec = spec(seed);
+    assertThat(mapper.writeValueAsBytes(seed).length).isGreaterThan(1024);
+
+    assertThatThrownBy(() -> validator.validateAgentWire(spec, mock(SpecModule.class), false))
+        .isInstanceOf(UnprocessableEntityException.class)
+        .hasStackTraceContaining("SeedLimitValidator.validateAgentWire")
+        .satisfies(
+            exception -> {
+              Object[] args = ((UnprocessableEntityException) exception).getArgs();
+              assertThat(((Number) args[0]).longValue()).isGreaterThan(1024);
+              assertThat(((Number) args[1]).longValue()).isEqualTo(1024);
+              assertThat(args[2]).isEqualTo("ACQUIRE");
             });
   }
 
   @Test
   void bareAcquireIsNotChargedForSnapshotOnlySeedCopy() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
     TestSeed fiveMiB = new TestSeed(List.of("x".repeat(5 * 1024 * 1024)));
     TestSlotSpec spec = spec(fiveMiB);
@@ -298,7 +357,7 @@ class SeedLimitValidatorTest {
 
   @Test
   void provisionAgentWireCapacity_usesSlotTruth_andRejectsOversizedSeed() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
     TestSlotSpec persisted = spec(new TestSeed(List.of()));
     SlotEntity slot = new SlotEntity();
@@ -308,24 +367,26 @@ class SeedLimitValidatorTest {
 
     TestSeed normal = new TestSeed(List.of("x".repeat(100 * 1024)));
     when(module.toSeedPayload(persisted, normal)).thenReturn(new TestPayload(normal.entries));
-    assertThatCode(() -> validator.validateProvision(normal, slot, module))
+    assertThatCode(() -> validator.validateProvision(normal)).doesNotThrowAnyException();
+    assertThatCode(() -> validator.validateProvisionAgentWire(normal, slot, module))
         .doesNotThrowAnyException();
 
     TestSeed huge = new TestSeed(List.of("x".repeat(9 * 1024 * 1024)));
     when(module.toSeedPayload(persisted, huge)).thenReturn(new TestPayload(huge.entries));
-    assertThatThrownBy(() -> validator.validateProvision(huge, slot, module))
+    assertThatThrownBy(() -> validator.validateProvisionAgentWire(huge, slot, module))
         .isInstanceOf(UnprocessableEntityException.class)
         .satisfies(
             exception -> {
               Object[] args = ((UnprocessableEntityException) exception).getArgs();
               assertThat(((Number) args[1]).longValue()).isEqualTo(8_388_608L);
-              assertThat(args[2]).isEqualTo("seed-limit-test");
+
+              assertThat(args[2]).isEqualTo("PROVISION");
             });
   }
 
   @Test
   void provisionWireValidationSkipsNullSeedAndNullPayload() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
     SlotEntity slot = new SlotEntity();
     slot.setCategory("seed-limit-test");
@@ -341,7 +402,7 @@ class SeedLimitValidatorTest {
 
   @Test
   void provisionWireValidationUsesTenantCredentialsAndConnection() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
     TestSlotSpec persisted = spec(new TestSeed(List.of()));
     SlotEntity slot = new SlotEntity();
@@ -365,7 +426,7 @@ class SeedLimitValidatorTest {
 
   @Test
   void provisionWireValidationFailsFastOnBrokenConnectionSerialization() {
-    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(new SeedLimitProperties(), mapper, LIMIT);
     SpecModule module = mock(SpecModule.class);
     TestSlotSpec persisted = spec(new TestSeed(List.of()));
     SlotEntity slot = new SlotEntity();
@@ -400,7 +461,7 @@ class SeedLimitValidatorTest {
     TestSeed seed = new TestSeed(List.of("a", "b"));
     SeedLimitProperties properties = new SeedLimitProperties();
     properties.setMaxEntries(1);
-    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper);
+    SeedLimitValidator validator = new SeedLimitValidator(properties, mapper, LIMIT);
     assertThatThrownBy(() -> validator.validate(spec(seed)))
         .isInstanceOf(BadRequestException.class);
 
@@ -413,7 +474,7 @@ class SeedLimitValidatorTest {
         };
     SeedLimitProperties global = new SeedLimitProperties();
     global.setMaxEntries(2);
-    SeedLimitValidator globalValidator = new SeedLimitValidator(global, mapper);
+    SeedLimitValidator globalValidator = new SeedLimitValidator(global, mapper, LIMIT);
     assertThat(globalValidator.effectiveEntryLimit(stricter)).isEqualTo(1);
     assertThatThrownBy(() -> globalValidator.validate(spec(stricter)))
         .isInstanceOf(BadRequestException.class);

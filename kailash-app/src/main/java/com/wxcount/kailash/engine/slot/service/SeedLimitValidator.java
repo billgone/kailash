@@ -30,8 +30,6 @@ import tools.jackson.databind.node.ObjectNode;
 @Slf4j
 public class SeedLimitValidator {
 
-  private static final int AGENT_MESSAGE_LIMIT = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
-
   private static final int MAX_RESOURCE_NAME_CHARS = 255;
 
   private static final int MAX_SLOT_USERNAME_CHARS = 255;
@@ -49,9 +47,13 @@ public class SeedLimitValidator {
   private final SeedLimitProperties properties;
   private final ObjectMapper objectMapper;
 
-  public SeedLimitValidator(SeedLimitProperties properties, ObjectMapper objectMapper) {
+  private final int maxAgentMessageBytes;
+
+  public SeedLimitValidator(
+      SeedLimitProperties properties, ObjectMapper objectMapper, int maxAgentMessageBytes) {
     this.properties = properties;
     this.objectMapper = objectMapper;
+    this.maxAgentMessageBytes = maxAgentMessageBytes;
   }
 
   public long maxBytes() {
@@ -82,16 +84,27 @@ public class SeedLimitValidator {
         spec.category());
   }
 
-  public void validate(SlotSpec spec, SpecModule module) {
-    validate(spec);
-    validateAgentWire(spec, module);
-  }
-
-  public void validateAgentWire(SlotSpec spec, SpecModule module) {
-    validateAgentWire(spec, module, false);
-  }
-
   public void validateAgentWire(SlotSpec spec, SpecModule module, boolean withSnapshot) {
+
+    SeedSpec seed = spec.seed();
+    if (seed == null) {
+      validateAgentWireShell(spec, module, withSnapshot);
+      return;
+    }
+    long seedBytes = serialize(seed, "seed").length;
+    if (seedBytes > maxAgentMessageBytes) {
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[seed-limit] agent channel short-circuit, seedBytes={}, limit={}",
+            seedBytes,
+            maxAgentMessageBytes);
+      }
+      throw oversizedAgentMessage(seedBytes, maxAgentMessageBytes, "ACQUIRE");
+    }
+    validateAgentWireShell(spec, module, withSnapshot);
+  }
+
+  private void validateAgentWireShell(SlotSpec spec, SpecModule module, boolean withSnapshot) {
     ObjectNode shell = shellPayload(spec);
     long deprovisionBytes = requestBytes("slot.deprovision", shell);
     long maxBytes = deprovisionBytes;
@@ -104,7 +117,7 @@ public class SeedLimitValidator {
       }
       maxBytes = Math.max(maxBytes, requestBytes("slot.acquire", acquire));
     }
-    validateAgentWireBytes(maxBytes, spec.category());
+    validateAgentWireBytes(maxBytes, "ACQUIRE");
   }
 
   public void validateProvision(SeedSpec seed) {
@@ -114,11 +127,6 @@ public class SeedLimitValidator {
     byte[] seedJson = serialize(seed, "seed");
     byte[] requestJson = serialize(new ProvisionRequest(seed), "provision request");
     validate(seed, seedJson, requestJson.length - seedJson.length, seed.category());
-  }
-
-  public void validateProvision(SeedSpec seed, SlotEntity slot, SpecModule module) {
-    validateProvision(seed);
-    validateProvisionAgentWire(seed, slot, module);
   }
 
   public void validateProvisionAgentWire(SeedSpec seed, SlotEntity slot, SpecModule module) {
@@ -136,7 +144,7 @@ public class SeedLimitValidator {
     putSlotCredentials(node, slot.getCredentials());
     putConnection(node, slot.getConnection());
     node.set("seed", objectMapper.valueToTree(payload));
-    validateAgentWireBytes(requestBytes("slot.provision", node), slot.getCategory());
+    validateAgentWireBytes(requestBytes("slot.provision", node), "PROVISION");
   }
 
   private ObjectNode shellPayload(SlotSpec spec) {
@@ -164,12 +172,16 @@ public class SeedLimitValidator {
     return "😀".repeat(chars);
   }
 
-  private void validateAgentWireBytes(long actual, String category) {
-    if (actual > AGENT_MESSAGE_LIMIT) {
-      throw new UnprocessableEntityException(
-          AgentErrorCode.AGENT_MESSAGE_TOO_LARGE,
-          new Object[] {actual, AGENT_MESSAGE_LIMIT, category});
+  private void validateAgentWireBytes(long actual, String operationType) {
+    if (actual > maxAgentMessageBytes) {
+      throw oversizedAgentMessage(actual, maxAgentMessageBytes, operationType);
     }
+  }
+
+  private static UnprocessableEntityException oversizedAgentMessage(
+      long actual, long limit, String operationType) {
+    return new UnprocessableEntityException(
+        AgentErrorCode.AGENT_MESSAGE_TOO_LARGE, new Object[] {actual, limit, operationType});
   }
 
   private static void putTenantId(ObjectNode node, String tenantId) {

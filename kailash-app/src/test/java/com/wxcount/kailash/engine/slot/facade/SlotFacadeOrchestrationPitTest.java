@@ -47,6 +47,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -206,6 +207,40 @@ class SlotFacadeOrchestrationPitTest {
 
     verify(slotService).driverDeprovision(claimed);
     verify(self).acquireAbortInTransaction(eq(claimed), any(RuntimeException.class), anyLong());
+  }
+
+  @Test
+  @DisplayName(
+      "acquire-with-snapshot UOE at claim leg: translated to 501, no abort leg (no row yet)")
+  void acquire_claimLegUoe_translatedWithoutAbort() {
+    when(slotService.findSnapshotOrThrow(SNAP_ID))
+        .thenReturn(snapshot(OWNER_ID, "ref-1", "engine-test"));
+    UnsupportedOperationException uoe =
+        new UnsupportedOperationException("template distribution not supported");
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenThrow(uoe);
+
+    assertThatThrownBy(() -> facade.acquire(acquireWithSnapshot(SNAP_ID)))
+        .isInstanceOfSatisfying(
+            SystemException.class,
+            e -> {
+              assertThat(e.getErrorCode())
+                  .isEqualTo(SlotErrorCode.TEMPLATE_DISTRIBUTION_UNSUPPORTED);
+              assertThat(e.getMessage()).contains("engine-test");
+            });
+
+    verify(slotService, never()).driverDeprovision(any());
+    verify(self, never()).acquireAbortInTransaction(any(), any(), anyLong());
+  }
+
+  @Test
+  @DisplayName("bare acquire UOE at claim leg: propagates untranslated")
+  void acquire_bareClaimLegUoe_propagatesUntranslated() {
+    UnsupportedOperationException uoe = new UnsupportedOperationException("non-empty seed UOE");
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenThrow(uoe);
+
+    assertThatThrownBy(
+            () -> facade.acquire(new AcquireRequest(new EngineTestSlotSpec("idx-aff", null))))
+        .isInstanceOf(UnsupportedOperationException.class);
   }
 
   @Test

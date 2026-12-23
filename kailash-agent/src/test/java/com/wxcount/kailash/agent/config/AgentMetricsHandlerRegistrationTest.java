@@ -5,6 +5,7 @@
 package com.wxcount.kailash.agent.config;
 
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.kernel.AgentMetricsSnapshotter;
@@ -31,7 +32,14 @@ class AgentMetricsHandlerRegistrationTest {
     try {
       JsonRpcDispatcher dispatcher =
           configuration.agentRpcDispatcher(
-              new AgentOperationExecutor(null, null, null, null, null, stripes),
+              new AgentOperationExecutor(
+                  null,
+                  null,
+                  null,
+                  null,
+                  null,
+                  stripes,
+                  JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES),
               new AgentSnapshotReconciler(snapshotDir),
               stripes,
               snapshotter);

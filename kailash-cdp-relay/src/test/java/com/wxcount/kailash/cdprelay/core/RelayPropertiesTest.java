@@ -73,4 +73,51 @@ class RelayPropertiesTest {
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("max-frame-size");
   }
+
+  @Test
+  @DisplayName("⑥ default maxRequestSize = 8MiB, independent of maxFrameSize")
+  void maxRequestSize_defaultIs8MiB() {
+    RelayProperties properties = new RelayProperties();
+    assertThat(properties.getMaxRequestSize()).isEqualTo(DataSize.ofMegabytes(8));
+
+    assertThat(properties.getMaxFrameSize()).isEqualTo(DataSize.ofMegabytes(64));
+    properties.setMaxRequestSize(DataSize.ofMegabytes(16));
+    properties.validate();
+    assertThat(properties.getMaxRequestSize()).isEqualTo(DataSize.ofMegabytes(16));
+    assertThat(properties.getMaxFrameSize()).isEqualTo(DataSize.ofMegabytes(64));
+  }
+
+  @Test
+  @DisplayName("⑦ maxRequestSize valid boundaries: 1B and Integer.MAX_VALUE bytes both pass")
+  void maxRequestSize_validBoundaries_pass() {
+    RelayProperties lower = new RelayProperties();
+    lower.setMaxRequestSize(DataSize.ofBytes(1));
+    lower.validate();
+    assertThat(lower.getMaxRequestSize().toBytes()).isEqualTo(1L);
+
+    RelayProperties upper = new RelayProperties();
+    upper.setMaxRequestSize(DataSize.ofBytes(Integer.MAX_VALUE));
+    upper.validate();
+    assertThat(upper.getMaxRequestSize().toBytes()).isEqualTo((long) Integer.MAX_VALUE);
+  }
+
+  @Test
+  @DisplayName(
+      "⑧ maxRequestSize invalid values: 0B / above Integer.MAX_VALUE bytes → fail-fast message"
+          + " names max-request-size")
+  void maxRequestSize_invalidValues_throw() {
+    RelayProperties zero = new RelayProperties();
+    zero.setMaxRequestSize(DataSize.ofBytes(0));
+    assertThatThrownBy(zero::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("max-request-size")
+        .hasMessageNotContaining("max-frame-size");
+
+    RelayProperties overflow = new RelayProperties();
+    overflow.setMaxRequestSize(DataSize.ofBytes((long) Integer.MAX_VALUE + 1));
+    assertThatThrownBy(overflow::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("max-request-size")
+        .hasMessageNotContaining("max-frame-size");
+  }
 }

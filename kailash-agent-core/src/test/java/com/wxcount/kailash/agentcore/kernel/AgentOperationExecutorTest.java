@@ -82,7 +82,8 @@ class AgentOperationExecutorTest {
             new AgentSpecModules(List.of(new TestSpecModule())),
             snapshotStore,
             MAPPER,
-            stripes);
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
     dispatcher = new JsonRpcDispatcher();
     executor.registerSlotHandlers(dispatcher);
   }
@@ -495,6 +496,8 @@ class AgentOperationExecutorTest {
     assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
     assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
     assertThat(error.get("args").get(1).asLong()).isEqualTo(8_388_608L);
+
+    assertThat(error.get("args").get(2).asString()).isEqualTo("PROBE_LOGS");
     assertThat(executor.reconcileReport("op-pl-large").state())
         .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
     assertThat(executor.reconcileReport("op-pl-large").outcome().status()).isEqualTo("FAILED");
@@ -543,6 +546,96 @@ class AgentOperationExecutorTest {
     JsonNode error = responseErrorOf(response);
     assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
     assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+  }
+
+  @Test
+  void earlyExitIsEscapeAware_quoteHeavyResultStillCompacted() {
+
+    driver.logsProbeResultToReturn =
+        new ProbeResult.LogsProbe(
+            "slot-pl-quotes", 1, 50, 1L, List.of(Map.of("line", "\"\"\"".repeat(830_000))));
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.probe_logs",
+            "op-pl-quotes",
+            "slot-pl-quotes",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final\",\"page\":1,\"size\":50}");
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+    assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+    assertThat(error.get("args").get(1).asLong()).isEqualTo(8_388_608L);
+  }
+
+  @Test
+  void oversizedLoneHighSurrogateBecomesCompact502WithoutRetainingOriginalResult() {
+    String loneHighSurrogate = "\uD83D".repeat(3 * 1024 * 1024);
+    driver.logsProbeResultToReturn =
+        new ProbeResult.LogsProbe(
+            "slot-pl-lone-surrogate", 1, 50, 1L, List.of(Map.of("line", loneHighSurrogate)));
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.probe_logs",
+            "op-pl-lone-surrogate",
+            "slot-pl-lone-surrogate",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final\",\"page\":1,\"size\":50}");
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+    assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+    assertThat(AgentOperationExecutor.escapedUtf8Length(loneHighSurrogate))
+        .isEqualTo(18L * 1024 * 1024);
+    assertThat(error.get("args").get(0).asLong()).isGreaterThan(8_388_608L);
+    assertThat(error.get("args").get(1).asLong()).isEqualTo(8_388_608L);
+    var reconciliation = executor.reconcileReport("op-pl-lone-surrogate");
+    assertThat(reconciliation.state()).isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
+    assertThat(reconciliation.outcome().status()).isEqualTo("FAILED");
+    assertThat(reconciliation.outcome().result())
+        .isEqualTo(resultOf(response).result())
+        .doesNotContain("ud83d");
+  }
+
+  @Test
+  void escapedUtf8LengthCoversAsciiEscapesUnicodeAndSurrogates() {
+    assertThat(AgentOperationExecutor.escapedUtf8Length("a\u0001é\u0800中😀\"\\\n"))
+        .isEqualTo(1 + 6 + 2 + 3 + 3 + 4 + 2 + 2 + 2);
+    assertThat(AgentOperationExecutor.escapedUtf8Length("\uD83D")).isEqualTo(6);
+    assertThat(AgentOperationExecutor.escapedUtf8Length("\uDE00")).isEqualTo(6);
+    assertThat(AgentOperationExecutor.escapedUtf8Length("\uD83D\uDE00")).isEqualTo(4);
+    assertThat(AgentOperationExecutor.escapedUtf8Length("\uD83D\uD83D\uDE00")).isEqualTo(10);
+    assertThat(AgentOperationExecutor.escapedUtf8Length("")).isZero();
+  }
+
+  @Test
+  void approximateOverestimateStillUsesExactEncodingBeforeRejecting() {
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            512);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+    driver.logsProbeResultToReturn =
+        new ProbeResult.LogsProbe(
+            "slot-small-limit", 1, 50, 1L, List.of(Map.of("line", "x".repeat(100))));
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.probe_logs",
+            "op-small-limit",
+            "slot-small-limit",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final\",\"page\":1,\"size\":50}");
+
+    assertThat(response.error()).isNull();
+    assertThat(resultOf(response).result()).contains("slot-small-limit");
+    assertThat(executor.reconcileReport("op-small-limit").outcome().status())
+        .isEqualTo("SUCCEEDED");
   }
 
   @Test
@@ -1314,7 +1407,8 @@ class AgentOperationExecutorTest {
             new AgentSpecModules(List.of()),
             snapshotStore,
             MAPPER,
-            stripes);
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
     JsonRpcDispatcher strippedDispatcher = new JsonRpcDispatcher();
     stripped.registerSlotHandlers(strippedDispatcher);
 

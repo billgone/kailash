@@ -628,6 +628,43 @@ class SlotServiceTest {
   }
 
   @Test
+  @DisplayName(
+      "provision unknown category: throws BadRequestException(UNKNOWN_CATEGORY), no transition, driver untouched")
+  void provision_unknownCategory_propagatesBeforeTransition() {
+    SlotService unknownCategoryService =
+        new SlotService(
+            new SpecModuleRegistry(List.of()),
+            slotStore,
+            snapshotStore,
+            SnapshotStoreProviders.empty(),
+            enabledEnablement(),
+            new SlotTimeoutProperties(),
+            instances,
+            mock(InstanceRepository.class),
+            new MockEnvironment(),
+            mock(AuditService.class),
+            mock(AgentOperationService.class),
+            mock(AgentRepository.class),
+            fixedProvider(relayLifecycle),
+            mock(SnapshotQuotaGuard.class),
+            StubPlacementInputs.affinityService(),
+            mock(AuditQueryService.class),
+            row -> driver);
+    SlotEntity slot = acquireAllocated();
+
+    assertThatThrownBy(
+            () ->
+                unknownCategoryService.claimProvisioning(
+                    slot, new ProvisionRequest(new EngineTestSeedSpec(true))))
+        .isInstanceOfSatisfying(
+            BadRequestException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.UNKNOWN_CATEGORY));
+    assertThat(slotStore.findById(slot.getSlotId()).orElseThrow().getStatus())
+        .isEqualTo(SlotStatus.ALLOCATED);
+    verify(driver, never()).provision(any(), any());
+  }
+
+  @Test
   @DisplayName("acquire timeoutSeconds=0: 400 SPEC_FIELD_INVALID, driver.acquire not called")
   void acquire_timeoutZero_throwsBadRequest() {
     EngineTestSlotSpec spec = new EngineTestSlotSpec("idx-timeout", null);

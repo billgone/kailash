@@ -96,7 +96,11 @@ try {
 In split deployments, the control-plane ↔ agent channel caps each text message
 at 8 MiB (UTF-8). An oversized acquire/provision is rejected with `422
 AGENT-1004` (`kailash.agent.message_too_large`); `args` carries `[bytes, limit,
-target]`. The request is not sent and the agent connection stays online.
+target]`, where `target` names the operation type
+(`ACQUIRE`, `PROVISION`, ...) and `bytes` is normally a worst-case shell
+estimate (upper bound) for acquire; if the seed alone exceeds the limit, the
+early rejection reports the seed's exact serialized size (a lower bound on the
+complete message). For provision it is the real size. The request is not sent and the agent connection stays online.
 Surface the code/messageKey/args and ask the caller to reduce the seed/spec;
 do not retry the unchanged request. An oversized agent response returns `502
 AGENT-1005` (`kailash.agent.response_too_large`); the instruction may already

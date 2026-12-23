@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 
 class RelayWsContainerBuffersTest {
 
-  private static final int MAX_BUFFER = 64 * 1024 * 1024;
+  private static final int MAX_REQUEST_SIZE_BYTES = 8 * 1024 * 1024;
 
   @Test
   @DisplayName(
@@ -30,11 +30,11 @@ class RelayWsContainerBuffersTest {
     ServletContext servletContext = mock(ServletContext.class);
     when(servletContext.getAttribute(ServerContainer.class.getName())).thenReturn(container);
 
-    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_BUFFER);
+    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_REQUEST_SIZE_BYTES);
     buffers.setServletContext(servletContext);
     buffers.afterPropertiesSet();
 
-    verify(container).setDefaultMaxTextMessageBufferSize(MAX_BUFFER);
+    verify(container).setDefaultMaxTextMessageBufferSize(MAX_REQUEST_SIZE_BYTES);
   }
 
   @Test
@@ -42,7 +42,7 @@ class RelayWsContainerBuffersTest {
       "② mock servlet environment (no ServerContainer attribute) → skipped without"
           + " throwing (capability probe)")
   void mockServletEnvironment_skips() {
-    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_BUFFER);
+    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_REQUEST_SIZE_BYTES);
     buffers.setServletContext(new MockServletContext());
 
     assertDoesNotThrow(buffers::afterPropertiesSet);
@@ -51,7 +51,7 @@ class RelayWsContainerBuffersTest {
   @Test
   @DisplayName("③ non-servlet environment (servletContext null) → fail-fast IllegalStateException")
   void noServletContext_failsFast() {
-    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_BUFFER);
+    RelayWsContainerBuffers buffers = new RelayWsContainerBuffers(MAX_REQUEST_SIZE_BYTES);
 
     assertThatThrownBy(buffers::afterPropertiesSet)
         .isInstanceOf(InternalErrorException.class)

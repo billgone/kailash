@@ -7,6 +7,7 @@ package com.wxcount.kailash.agent.config;
 import com.wxcount.common.json.Jackson;
 import com.wxcount.ijsonrpc.JsonRpcClient;
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.ijsonrpc.PingPolicy;
 import com.wxcount.ijsonrpc.ReconnectPolicy;
 import com.wxcount.kailash.agent.execute.AgentTokenClient;
@@ -41,6 +42,8 @@ import tools.jackson.databind.ObjectMapper;
 @Configuration
 @EnableConfigurationProperties(AgentInstanceProperties.class)
 public class AgentBeanConfiguration {
+
+  static final int AGENT_MAX_MESSAGE_BYTES = JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES;
 
   @Bean
   AgentSpecModules agentSpecModules() {
@@ -97,7 +100,13 @@ public class AgentBeanConfiguration {
       ObjectMapper objectMapper,
       AgentStripeExecutor stripes) {
     return new AgentOperationExecutor(
-        catalog, kernel, specModules, snapshotStore, objectMapper, stripes);
+        catalog,
+        kernel,
+        specModules,
+        snapshotStore,
+        objectMapper,
+        stripes,
+        AGENT_MAX_MESSAGE_BYTES);
   }
 
   @Bean
@@ -152,7 +161,8 @@ public class AgentBeanConfiguration {
             properties.getReconnectMinBackoff().toMillis(),
             properties.getReconnectMaxBackoff().toMillis()),
         new PingPolicy(
-            properties.getPingInterval().toMillis(), properties.getPongTimeout().toMillis()));
+            properties.getPingInterval().toMillis(), properties.getPongTimeout().toMillis()),
+        AGENT_MAX_MESSAGE_BYTES);
   }
 
   @Bean

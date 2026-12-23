@@ -7,6 +7,7 @@ package com.wxcount.kailash.engine.slot.service;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.UnprocessableEntityException;
+import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.kailash.engine.agent.dispatch.RemoteAgentDispatcher;
 import com.wxcount.kailash.engine.agent.repository.AgentRepository;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -30,6 +31,7 @@ import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.ProvisionRequest;
+import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -97,7 +100,8 @@ class SlotSeedLimitPathTest {
                         EngineTestSeedSpec.class,
                         LargeSeed.class,
                         EngineTestConnection.class)
-                    .build()));
+                    .build(),
+                JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES));
     modules = new SpecModuleRegistry(List.of(new EngineTestSpecModule()));
     service =
         new SlotService(
@@ -251,5 +255,39 @@ class SlotSeedLimitPathTest {
     verify(resolver).resolve(slot);
     verify(validator)
         .validateProvisionAgentWire(seed, slot, modules.byCategory(CATEGORY).orElseThrow());
+  }
+
+  @Test
+  void embeddedAcquireSkipsWireCapacityCheckForOversizedSeed() {
+    properties.setMaxBytes(64L * 1024 * 1024);
+
+    EngineTestSlotSpec spec =
+        new EngineTestSlotSpec(CATEGORY, new LargeSeed("x".repeat(9 * 1024 * 1024)));
+    spec.setCallerApp("test");
+    spec.setCallerRun("run");
+    spec.setTimeoutSeconds(300);
+
+    service.assembleAndPersistAllocating(
+        new AcquireRequest(spec), "owner", null, new PlacementIdentity(null, null));
+
+    assertThat(slots.findAll()).hasSize(1);
+    verify(validator, never()).validateAgentWire(any(SlotSpec.class), any(), anyBoolean());
+  }
+
+  @Test
+  void embeddedProvisionSkipsWireCapacityCheckForOversizedSeed() {
+    properties.setMaxBytes(64L * 1024 * 1024);
+    SlotEntity slot = new SlotEntity();
+    slot.setSlotId("embedded-large-seed-slot");
+    slot.setCategory(CATEGORY);
+    slot.setStatus(SlotStatus.ALLOCATED);
+    slots.save(slot);
+
+    service.claimProvisioning(
+        slot, new ProvisionRequest(new LargeSeed("x".repeat(9 * 1024 * 1024))));
+
+    assertThat(slots.findById(slot.getSlotId()).orElseThrow().getStatus())
+        .isEqualTo(SlotStatus.PROVISIONING);
+    verify(validator, never()).validateProvisionAgentWire(any(), any(), any());
   }
 }

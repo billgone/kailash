@@ -268,7 +268,7 @@ class AgentOperationServiceTest {
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
         .thenReturn(
             CompletableFuture.completedFuture(
-                JsonRpcResponse.failure(1, new JsonRpcError(-32000, "peer error", null))));
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", null))));
 
     assertThatThrownBy(
             () ->
@@ -310,7 +310,7 @@ class AgentOperationServiceTest {
 
   private void assertMalformedChannelError(JsonRpcError error, String expected) {
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
-        .thenReturn(CompletableFuture.completedFuture(JsonRpcResponse.failure(1, error)));
+        .thenReturn(CompletableFuture.completedFuture(JsonRpcResponse.failure(1L, error)));
     assertThatThrownBy(
             () ->
                 service.executeAndAwait(
@@ -341,14 +341,11 @@ class AgentOperationServiceTest {
 
   @Test
   void invokeMessageTooLargeFailsFastWith422AndDeletesJournal() {
+
+    JsonRpcException oversizedRequest =
+        rpcFailureWithSize(IjsonrpcErrorCode.MESSAGE_TOO_LARGE, 9_000L, 8_388_608L);
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
-        .thenReturn(
-            CompletableFuture.failedFuture(
-                new JsonRpcException(
-                    IjsonrpcErrorCode.MESSAGE_TOO_LARGE,
-                    "message too large: bytes=9000, limit=8388608",
-                    9_000,
-                    8_388_608)));
+        .thenReturn(CompletableFuture.failedFuture(oversizedRequest));
 
     assertThatThrownBy(
             () ->
@@ -361,7 +358,8 @@ class AgentOperationServiceTest {
               assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE);
               assertThat(((Number) failure.getArgs()[0]).longValue()).isEqualTo(9_000L);
               assertThat(((Number) failure.getArgs()[1]).longValue()).isEqualTo(8_388_608L);
-              assertThat(failure.getArgs()[2]).isEqualTo(AGENT_A);
+
+              assertThat(failure.getArgs()[2]).isEqualTo("ACQUIRE");
             });
 
     assertThat(operations).isEmpty();
@@ -370,14 +368,11 @@ class AgentOperationServiceTest {
 
   @Test
   void inboundResponseTooLargeMapsTo502FinalizesJournalAndAcks() {
+
+    JsonRpcException oversizedResponse =
+        rpcFailureWithSize(IjsonrpcErrorCode.RESPONSE_TOO_LARGE, 9_000L, 8_388_608L);
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
-        .thenReturn(
-            CompletableFuture.failedFuture(
-                new JsonRpcException(
-                    IjsonrpcErrorCode.RESPONSE_TOO_LARGE,
-                    "inbound response too large: bytes=9000, limit=8388608",
-                    9_000,
-                    8_388_608)));
+        .thenReturn(CompletableFuture.failedFuture(oversizedResponse));
 
     assertThatThrownBy(
             () ->
@@ -419,14 +414,11 @@ class AgentOperationServiceTest {
     when(repository.complete(
             anyString(), any(), eq(OperationStatus.FAILED), anyString(), any(Instant.class)))
         .thenReturn(0);
+
+    JsonRpcException oversizedResponse =
+        rpcFailureWithSize(IjsonrpcErrorCode.RESPONSE_TOO_LARGE, 9_000L, 8_388_608L);
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
-        .thenReturn(
-            CompletableFuture.failedFuture(
-                new JsonRpcException(
-                    IjsonrpcErrorCode.RESPONSE_TOO_LARGE,
-                    "inbound response too large",
-                    9_000,
-                    8_388_608)));
+        .thenReturn(CompletableFuture.failedFuture(oversizedResponse));
 
     assertThatThrownBy(
             () ->
@@ -441,7 +433,7 @@ class AgentOperationServiceTest {
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
         .thenReturn(
             CompletableFuture.completedFuture(
-                JsonRpcResponse.failure(1, JsonRpcError.requestTooLarge(9_000, 8_388_608))));
+                JsonRpcResponse.failure(1L, JsonRpcError.requestTooLarge(9_000, 8_388_608))));
 
     assertThatThrownBy(
             () ->
@@ -452,7 +444,7 @@ class AgentOperationServiceTest {
             exception -> {
               BaseException failure = (BaseException) exception;
               assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_MESSAGE_TOO_LARGE);
-              assertThat(failure.getArgs()).contains(9_000, 8_388_608, "agent");
+              assertThat(failure.getArgs()).contains(9_000, 8_388_608, "ACQUIRE");
             });
     assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.FAILED);
   }
@@ -463,7 +455,7 @@ class AgentOperationServiceTest {
         .thenReturn(
             CompletableFuture.completedFuture(
                 JsonRpcResponse.failure(
-                    1,
+                    1L,
                     new JsonRpcError(
                         JsonRpcError.RESPONSE_TOO_LARGE,
                         "response message too large: bytes=9000, limit=8388608",
@@ -480,7 +472,8 @@ class AgentOperationServiceTest {
               assertThat(failure.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_RESPONSE_TOO_LARGE);
               assertThat(((Number) failure.getArgs()[0]).longValue()).isEqualTo(9_000L);
               assertThat(((Number) failure.getArgs()[1]).longValue()).isEqualTo(8_388_608L);
-              assertThat(failure.getArgs()[2]).isEqualTo("agent response");
+
+              assertThat(failure.getArgs()[2]).isEqualTo("PROBE_LOGS");
             });
 
     OperationEntity operation = onlyOperation();
@@ -736,7 +729,7 @@ class AgentOperationServiceTest {
         .get()
         .complete(
             JsonRpcResponse.failure(
-                1,
+                1L,
                 new JsonRpcError(
                     -32000,
                     "peer error",
@@ -760,7 +753,7 @@ class AgentOperationServiceTest {
         .thenReturn(
             CompletableFuture.completedFuture(
                 JsonRpcResponse.failure(
-                    1,
+                    1L,
                     new JsonRpcError(
                         -32000,
                         "peer error",
@@ -777,7 +770,7 @@ class AgentOperationServiceTest {
         .thenReturn(
             CompletableFuture.completedFuture(
                 JsonRpcResponse.failure(
-                    1,
+                    1L,
                     new JsonRpcError(
                         -32000, "peer error", JSON.readTree("{\"httpStatus\":404}")))));
     assertThatThrownBy(
@@ -794,7 +787,7 @@ class AgentOperationServiceTest {
         .thenReturn(
             CompletableFuture.completedFuture(
                 JsonRpcResponse.failure(
-                    1,
+                    1L,
                     new JsonRpcError(
                         -32000,
                         "peer error",
@@ -1006,7 +999,7 @@ class AgentOperationServiceTest {
         .thenReturn(
             CompletableFuture.completedFuture(
                 JsonRpcResponse.failure(
-                    1,
+                    1L,
                     new JsonRpcError(
                         -32000,
                         "peer error",
@@ -1081,7 +1074,7 @@ class AgentOperationServiceTest {
     OperationEntity operation =
         saveOperation(OperationType.PROBE_LOGS, AGENT_A, OperationStatus.CANCELLED);
     JsonRpcResponse response =
-        JsonRpcResponse.failure(1, JsonRpcError.responseTooLarge(9_000, 8_388_608));
+        JsonRpcResponse.failure(1L, JsonRpcError.responseTooLarge(9_000, 8_388_608));
 
     service.recordLateResult(AGENT_A, operation.getId(), response);
 
@@ -1089,8 +1082,20 @@ class AgentOperationServiceTest {
     assertThat(operation.getResult())
         .contains("kailash.agent.response_too_large")
         .contains("\"httpStatus\":502")
-        .contains("\"args\":[9000,8388608,\"agent response\"]");
+        .contains("\"args\":[9000,8388608,\"PROBE_LOGS\"]");
     verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+  }
+
+  @Test
+  void lateOversizedResponseForUnknownRowUsesUnknownTargetAndDoesNotAck() {
+    JsonRpcResponse response =
+        JsonRpcResponse.failure(1L, JsonRpcError.responseTooLarge(9_000, 8_388_608));
+
+    assertThatCode(() -> service.recordLateResult(AGENT_A, "op-missing", response))
+        .doesNotThrowAnyException();
+
+    assertThat(operations).isEmpty();
+    verify(jsonRpcServer, never()).sendResultAck(anyString(), anyString());
   }
 
   @Test
@@ -1445,6 +1450,51 @@ class AgentOperationServiceTest {
     assertThat(compensation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
     assertThat(compensation.getFinishedAt()).isNotNull();
     verify(auditService).record(any(AuditEventRecord.class));
+  }
+
+  @Test
+  void compensationDispatchMessageTooLargeCancelsWithOversizeReason() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(acquirePayload(null));
+    when(jsonRpcServer.invoke(
+            eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any()))
+        .thenReturn(rpcFailure(IjsonrpcErrorCode.MESSAGE_TOO_LARGE));
+
+    service.recordLateResult(
+        AGENT_A, operation.getId(), true, acquireResult("kg-ar-msglarge", "slot-user-1"));
+
+    OperationEntity compensation = onlyDeprovision();
+    assertThat(compensation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    assertThat(compensation.getFinishedAt()).isNotNull();
+    ArgumentCaptor<AuditEventRecord> captor = ArgumentCaptor.forClass(AuditEventRecord.class);
+    verify(auditService).record(captor.capture());
+    assertThat(captor.getValue().eventType()).isEqualTo(AuditEventType.AGENT_COMPENSATION_FAILED);
+    assertThat(captor.getValue().failureReason()).isEqualTo("AGENT_DISPATCH_MESSAGE_TOO_LARGE");
+
+    verify(jsonRpcServer, never()).sendResultAck(eq(AGENT_A), eq(compensation.getId()));
+
+  }
+
+  @Test
+  void compensationDispatchResponseTooLargeCancelsWithOversizeReason() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(acquirePayload(null));
+    when(jsonRpcServer.invoke(
+            eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any()))
+        .thenReturn(rpcFailure(IjsonrpcErrorCode.RESPONSE_TOO_LARGE));
+
+    service.recordLateResult(
+        AGENT_A, operation.getId(), true, acquireResult("kg-ar-resplarge", "slot-user-1"));
+
+    OperationEntity compensation = onlyDeprovision();
+    assertThat(compensation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    ArgumentCaptor<AuditEventRecord> captor = ArgumentCaptor.forClass(AuditEventRecord.class);
+    verify(auditService).record(captor.capture());
+    assertThat(captor.getValue().failureReason()).isEqualTo("AGENT_DISPATCH_RESPONSE_TOO_LARGE");
+
+    verify(jsonRpcServer).sendResultAck(AGENT_A, compensation.getId());
   }
 
   @Test
@@ -2149,7 +2199,7 @@ class AgentOperationServiceTest {
     when(jsonRpcServer.invoke(eq(AGENT_A), eq("agent.reconcileOps"), any(), any(Duration.class)))
         .thenReturn(
             CompletableFuture.completedFuture(
-                JsonRpcResponse.failure(1, new JsonRpcError(-32601, "Method not found", null))));
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32601, "Method not found", null))));
 
     service.reconcileWithAgent(AGENT_A);
 
@@ -2326,7 +2376,7 @@ class AgentOperationServiceTest {
             eq(AGENT_A), eq("agent.reconcileSnapshots"), any(), any(Duration.class)))
         .thenReturn(
             CompletableFuture.completedFuture(
-                JsonRpcResponse.failure(1, new JsonRpcError(-32601, "Method not found", null))));
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32601, "Method not found", null))));
 
     CompletableFuture<Boolean> pushed = service.pushSnapshotRefs(AGENT_A);
 
@@ -2558,7 +2608,7 @@ class AgentOperationServiceTest {
         AGENT_A,
         cancelled.getId(),
         JsonRpcResponse.failure(
-            9,
+            9L,
             new JsonRpcError(
                 -32000,
                 "peer error",
@@ -2664,7 +2714,7 @@ class AgentOperationServiceTest {
             + message
             + "\"}";
     return CompletableFuture.completedFuture(
-        JsonRpcResponse.failure(1, new JsonRpcError(-32000, "peer error", JSON.readTree(data))));
+        JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", JSON.readTree(data))));
   }
 
   private static CompletableFuture<JsonRpcResponse> failureResponse(
@@ -2675,11 +2725,20 @@ class AgentOperationServiceTest {
     error.put("message", message);
     error.set("args", JSON.valueToTree(args));
     return CompletableFuture.completedFuture(
-        JsonRpcResponse.failure(1, new JsonRpcError(-32000, "peer error", error)));
+        JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error)));
   }
 
   private static CompletableFuture<JsonRpcResponse> rpcFailure(IjsonrpcErrorCode code) {
     return CompletableFuture.failedFuture(new JsonRpcException(code, "test " + code));
+  }
+
+  private static JsonRpcException rpcFailureWithSize(
+      IjsonrpcErrorCode code, long bytes, long limit) {
+    JsonRpcException exception = mock(JsonRpcException.class);
+    when(exception.getErrorCode()).thenReturn(code);
+    when(exception.messageBytes()).thenReturn(bytes);
+    when(exception.messageLimit()).thenReturn(limit);
+    return exception;
   }
 
   private OperationEntity saveOperation(OperationType op, String agentId, OperationStatus status) {

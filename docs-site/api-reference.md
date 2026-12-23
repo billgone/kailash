@@ -440,8 +440,8 @@ deployments):
 | `AGENT-1001` | 503 | Operation did not finish before its wait window — the control plane gave up server-side. |
 | `AGENT-1002` | 409 | Reserved, currently unused — the HTTP result-report surface that returned it was removed with the reverse JSON-RPC rework (duplicate reports over the new channel are idempotent, not a conflict). |
 | `AGENT-1003` | 503 | The agent is offline (WebSocket not connected) — fail-fast: no buffering, no waiting. |
-| `AGENT-1004` | 422 | A control-plane-to-agent message exceeds the 8 MiB (UTF-8) single-message limit. The request was rejected before it was written to the WebSocket, so the agent connection stays online and other requests are unaffected. `args` is `[bytes, limit, target]`; reduce the seed/spec size and retry. |
-| `AGENT-1005` | 502 | The agent produced a response larger than the 8 MiB (UTF-8) single-message limit. The instruction was already delivered and may have executed; only the response was replaced by a compact error. `args` is `[bytes, limit, target]`; check the slot/resource state before retrying. The agent connection stays online. |
+| `AGENT-1004` | 422 | A control-plane-to-agent message exceeds the 8 MiB (UTF-8) single-message limit. The request was rejected before it was written to the WebSocket, so the agent connection stays online and other requests are unaffected. `args` is `[bytes, limit, target]` where `target` names the operation type (`ACQUIRE`, `PROVISION`, ...); for acquire `bytes` is normally a worst-case shell estimate (deliberate upper bound), but if the seed alone exceeds the limit, the early rejection reports the seed's exact serialized size (a lower bound on the complete message); for provision it is the real encoded size. Reduce the seed/spec size and retry. |
+| `AGENT-1005` | 502 | The agent produced a response larger than the 8 MiB (UTF-8) single-message limit. The instruction was already delivered and may have executed; only the response was replaced by a compact error. `args` is `[bytes, limit, target]` where `target` names the operation type; check the slot/resource state before retrying. The agent connection stays online. |
 
 ## The OpenAPI spec
 

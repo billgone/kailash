@@ -122,6 +122,10 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     }
     if (reports.size() == 1) {
       client.notify(NOTIFY_AGENT_RESULTS, reports);
+      log.info(
+          "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={}, chunks={}",
+          reports.size(),
+          1);
       return;
     }
     List<AgentMessages.OpReport> chunk = new ArrayList<>();
@@ -147,7 +151,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       chunks++;
     }
     log.info(
-        "[kailash-agent] unconfirmed results reported via agent.results, count={}, chunks={}",
+        "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={}, chunks={}",
         reports.size(),
         chunks);
   }

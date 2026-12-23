@@ -113,7 +113,7 @@ driver 操作由 agent 内核执行。所有 slot 操作——acquire、provisio
 
 两种形态下可观察的生命周期完全一致；一体式只是省掉了线上传输。一个运维差别：分离式部署里归属 agent 掉线（WebSocket 断开）时，其名下 slot 的任何写操作会以 `503 AGENT-1003`（`kailash.agent.disconnected`）fail-fast——不缓冲、不等待——agent 重连后自愈。
 
-分离式通道的单条文本消息上限为 **8 MiB（UTF-8）**。超限的 acquire/provision 会在任何内容发出前返回 `422 AGENT-1004`（`kailash.agent.message_too_large`），连接保持在线。acquire 还会按这个上限检查落库的 spec，因此申请成功的 slot 以后仍能用同一份 spec 执行释放、快照和探测。周期对账与其他通道消息也受同一上限保护。若 agent 的响应超限，调用方收到 `502 AGENT-1005`（`kailash.agent.response_too_large`）——指令可能已执行，重试前先核对 slot 或资源状态。
+分离式通道的单条文本消息上限为 **8 MiB（UTF-8）**。超限的 acquire/provision 会在任何内容发出前返回 `422 AGENT-1004`（`kailash.agent.message_too_large`），连接保持在线；错误 `args` 为 `[bytes, limit, target]`，其中 `target` 是操作类型名（`ACQUIRE`、`PROVISION` 等）。acquire 还会按最坏外壳估计用这个上限复核落库的 spec（报出的 `bytes` 通常是刻意偏高的上界）；若 seed 自身已超限，早退拒绝报的是 seed 单体序列化的精确大小，即完整报文的下界。这样申请成功的 slot 以后仍能用同一份 spec 执行释放和快照。探测不在该保证内：探测报文另带不限长的 `query` 参数，spec 外壳离上限很近且 query 极长的那次探测会得到 422（只读请求失败，连接保持在线）。周期对账与其他通道消息也受同一上限保护。若 agent 的响应超限，调用方收到 `502 AGENT-1005`（`kailash.agent.response_too_large`）——指令可能已执行，重试前先核对 slot 或资源状态。
 
 ## 接下来
 
