@@ -87,6 +87,8 @@ class MysqldumpRunnerTest {
             "--triggers",
             "--events",
             "--set-gtid-purged=OFF",
+            "--no-tablespaces",
+            "--skip-masking-policies",
             "-h",
             "uthost",
             "-P",

@@ -74,9 +74,6 @@ class MysqlSlotDriverSpiExplicitTest {
         req -> {
           throw new AssertionError("not expected");
         },
-        instance -> {
-          throw new AssertionError("not expected");
-        },
         new MysqldumpRunner(
             "mysqldump",
             java.time.Duration.ofSeconds(5),
@@ -86,16 +83,16 @@ class MysqlSlotDriverSpiExplicitTest {
   }
 
   @Test
-  void restoreCrossNamespace_shell_missingRef_badRequest() {
-    assertThatThrownBy(() -> newDriver().restoreCrossNamespace(SHELL, "mysql-snap-nonexistent"))
-        .isInstanceOf(BadRequestException.class)
-        .hasMessageContaining("snapshot does not exist");
+  void restoreCrossNamespace_shell_isExplicitNoOp() {
+    assertThatCode(() -> newDriver().restoreCrossNamespace(SHELL, "mysql-snap-whatever"))
+        .doesNotThrowAnyException();
   }
 
   @Test
-  void restoreCrossNamespace_seed_isExplicitNoOp() {
-    assertThatCode(() -> newDriver().restoreCrossNamespace(SEED, "mysql-snap-whatever"))
-        .doesNotThrowAnyException();
+  void restoreCrossNamespace_seed_missingRef_badRequest() {
+    assertThatThrownBy(() -> newDriver().restoreCrossNamespace(SEED, "mysql-snap-nonexistent"))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("snapshot does not exist");
   }
 
   @Test

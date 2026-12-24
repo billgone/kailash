@@ -15,4 +15,11 @@ public final class MysqlSnapshotDdlRewriter {
     return schemaDdl.replaceAll(
         Pattern.quote("`" + fromDatabase + "`"), Matcher.quoteReplacement("`" + toDatabase + "`"));
   }
+
+  private static final Pattern DEFINER_CLAUSE =
+      Pattern.compile("DEFINER\\s*=\\s*`(?:[^`]|``)+`@`(?:[^`]|``)+`", Pattern.CASE_INSENSITIVE);
+
+  public static String stripDefiner(String statement) {
+    return DEFINER_CLAUSE.matcher(statement).replaceAll("");
+  }
 }

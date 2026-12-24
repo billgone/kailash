@@ -170,29 +170,9 @@ final class EsRuntime {
         "invalid elasticsearch instance endpoint: " + detail + ": " + endpoint);
   }
 
-  static String performRawRequestWithBody(ShellRequest req, String method, String path)
-      throws java.io.IOException {
-    URI endpointUri = URI.create(req.instance().endpoint());
-    java.net.URL url = endpointUri.resolve(path).toURL();
-    java.net.HttpURLConnection conn = (java.net.HttpURLConnection) url.openConnection();
-    try {
-      conn.setRequestMethod(method);
-      conn.setRequestProperty("Content-Type", "application/json");
-      Header basicAuth = basicAuthHeader(req.instance().adminCredentials());
-      conn.setRequestProperty(basicAuth.getName(), basicAuth.getValue());
-      conn.setConnectTimeout(10_000);
-      conn.setReadTimeout(30_000);
-      if (conn.getResponseCode() >= 300) {
-        return null;
-      }
-      try (java.io.InputStream is = conn.getInputStream();
-          java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream()) {
-        is.transferTo(buf);
-        return buf.toString(StandardCharsets.UTF_8);
-      }
-    } finally {
-      conn.disconnect();
-    }
+  static RawResponse performRawRequest(ShellRequest req, String method, String path, String body) {
+    return performRawRequest(
+        req.instance().endpoint(), req.instance().adminCredentials(), method, path, body);
   }
 
   ExecutorService executorFor(InstanceHandle instance) {
@@ -259,15 +239,23 @@ final class EsRuntime {
                 .encodeToString(basicAuthPayload.getBytes(StandardCharsets.UTF_8)));
   }
 
-  static int performRawRequest(InstanceHandle instance, String method, String path, String body) {
+  record RawResponse(int status, String body) {
+
+    boolean isOk() {
+      return status >= 200 && status < 300;
+    }
+  }
+
+  static RawResponse performRawRequest(
+      InstanceHandle instance, String method, String path, String body) {
     return performRawRequest(instance.endpoint(), instance.adminCredentials(), method, path, body);
   }
 
-  static int performRawRequest(SeedRequest req, String method, String path, String body) {
+  static RawResponse performRawRequest(SeedRequest req, String method, String path, String body) {
     return performRawRequest(slotBaseUrl(req), req.slotCredentials(), method, path, body);
   }
 
-  static int performRawRequest(
+  static RawResponse performRawRequest(
       String endpoint, SlotCredentials credentials, String method, String path, String body) {
     URI endpointUri = URI.create(endpoint);
     java.net.URL url;
@@ -297,7 +285,8 @@ final class EsRuntime {
           os.write(bodyBytes);
         }
       }
-      return conn.getResponseCode();
+      int status = conn.getResponseCode();
+      return new RawResponse(status, readResponseBody(conn, status));
     } catch (java.io.IOException e) {
       throw new InternalErrorException(
           SlotErrorCode.PROVISION_FAILED, "raw request failed: " + method + " " + path, e);
@@ -305,6 +294,20 @@ final class EsRuntime {
       if (conn != null) {
         conn.disconnect();
       }
+    }
+  }
+
+  private static String readResponseBody(java.net.HttpURLConnection conn, int status)
+      throws java.io.IOException {
+
+    try (java.io.InputStream stream =
+            status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+        java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream()) {
+      if (stream == null) {
+        return "";
+      }
+      stream.transferTo(buf);
+      return buf.toString(StandardCharsets.UTF_8);
     }
   }
 }

@@ -49,7 +49,7 @@ tags: [category]
 
 - **provision**——seed 非空时先创建不存在的索引（使用 `indexConfig`，未提供时用默认配置），再写入文档并执行 refresh；seed 为空时不操作。
 - **snapshot**——索引不存在时产出空快照（正常引用、零文档、不报错）。
-- **restore**——有后缀时行为不变（DELETE + CREATE 带 `indexConfig`，再写入文档）；无后缀时是 no-op——kailash 没有属主索引可恢复。
+- **restore**——有后缀时删除索引并**按快照的映射与设置**重建，再写入文档；无后缀时是 no-op——kailash 没有属主索引可恢复。
 - **release**——按 `resourceName` 精确名删索引（幂等）。纯命名空间 slot 的名字是裸前缀、永远不是真实索引，所以什么都不删；**你自己在前缀下建的索引不在 kailash 的清理范围内**。
 
 ## seed 字段 { #seed-fields }
@@ -132,5 +132,5 @@ curl -sS -u ku_a1b2c3d4:<password> \
 - **无显式映射时的行为**（矩阵行 5，以及 provision 在没有 `indexConfig` 时创建索引并写入 seed 的情况）：裸索引用动态映射，字段类型由写入的第一篇文档猜定——`status` 会被映成 `text`，此后 `term status=PUBLISHED` 过滤对分词后的小写 token 永不命中：**检索静默返回空，没有任何报错**。需要自定结构就带上 `indexConfig`；只需要命名空间就用无后缀形态或显式 `precreateResource: false`。
 - **声明式模板**：index template 由 kailash 代装，不再由你自装。在 `templates` 里声明（见 spec 字段表），kailash 逐项校验（name 白名单、`index_patterns` 锁组前缀、body 是 JSON）后在 acquire/provision 时用 **admin 连接**安装——`PUT /_index_template/kg-<8hex>-<name>`。slot user **零集群权限**：拿 slot 凭证直装模板是 `403`，因为 ES 无法把 `manage_index_templates` 按模板名收窄。凭证组归零时，组前缀下已装的模板自动清扫（出界残余跳过并留 warn）。组 hex 是 acquire 时随机派生的，`body` 里任意位置都可以写字面量占位符 `{GROUP_PREFIX}`——kailash 在校验前把它替换成真实组前缀再安装，于是你在还不知道 hex 时也能声明命中本组的模板（不含占位符时则必须字面以 `kg-<8hex>-` 开头）。
 - **从 `templatePrivilege` 迁移**：该开关已删除。之前用 `templatePrivilege: true` 拿 slot 凭证自装模板的代码升级后会 `403`——改用 `templates` 声明（组前缀处可写 `{GROUP_PREFIX}` 占位符，不用等随机 hex 出来）。
-- **快照**抓索引的文档（payload 自包含，结构也随快照走）——不含凭证。索引不存在时快照为空。文档经 PIT（point-in-time）视图 + `search_after` 翻页导出，任意文档数都全量导出。payload 上限 `kailash.plugin.elasticsearch.snapshot-max-bytes`（缺省 512 MB）——超限快照直接报错拒绝，不做静默截断。restore 不从 payload 重建 alias（alias 归消费方管，不属快照面）。见[快照](../concepts/snapshots.zh.md)。
+- **快照**抓索引的文档（payload 自包含，结构也随快照走）——不含凭证。索引不存在时快照为空。文档经 PIT（point-in-time）视图 + `search_after` 翻页导出，任意文档数都全量导出。payload 上限 `kailash.plugin.elasticsearch.snapshot-max-bytes`（缺省 512 MB）——超限快照直接报错拒绝，不做静默截断。恢复——同 slot 回滚与跨 slot 分发一样——**按快照自己的映射与设置**重建索引（会被集群拒绝的 ES 内部设置项已滤除）；修复前建索引请求总是因这些设置项失败、失败又被忽略，索引落成动态映射加默认设置——keyword 字段悄悄变 `text`、聚合返回 400、副本数丢失。现在建索引失败会让 restore 带着明确报错失败。restore 不从 payload 重建 alias（alias 归消费方管，不属快照面）。见[快照](../concepts/snapshots.zh.md)。
 - 撞名扫描只在后缀非空时执行：同组两个 slot 用同一个后缀会撞出 `400`；纯命名空间 slot 没有名字可撞。

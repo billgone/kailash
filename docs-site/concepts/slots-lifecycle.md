@@ -36,6 +36,16 @@ The transitions:
   previous status when done — an `ALLOCATED` slot is never "promoted" by a
   failed restore.
 
+What a restore leaves behind is owned by the target slot: PostgreSQL runs the
+restore's statements as the target slot's own account (both rollback and
+template distribution), and so does MySQL's template distribution — every
+restored object (tables, indexes, functions, views, routines, triggers,
+events) belongs to that account. MySQL's same-slot rollback reloads data over
+the admin channel instead (identifiers stay fully qualified, so no session
+state leaks), and Elasticsearch rebuilds its index from the
+snapshot's mappings and settings. Details and the boundaries that remain are
+on [Snapshots](snapshots.md).
+
 ## TTL: every slot has a deadline
 
 `timeoutSeconds` is **required** in the acquire spec — there is no "never

@@ -26,6 +26,8 @@ slot 在引擎的 meta 数据库中有一条记录，`status` 列保存状态。
 - **release** → 任意稳态 → `RELEASING` → 行被物理删除，底层资源一起拆掉（schema、index、bucket、vhost……）——没有"只删行"这条路径
 - **snapshot / restore** 是状态中性旁路：引擎记下前态，翻成 `SNAPSHOTTING` / `RESTORING`，做完回到前态——`ALLOCATED` 的 slot 不会因为一次失败的 restore 被"提升"成别的状态。
 
+恢复出来的东西归目标 slot 自己：PostgreSQL 的恢复（回滚与模板分发都是）与 MySQL 的模板分发由目标 slot 自己的账号执行，恢复出的对象（表、索引、函数、视图、存储过程、触发器、事件）全部属于该账号；MySQL 的同 slot 回滚数据重灌走 admin 通道（表名全限定，不留会话状态），Elasticsearch 按快照保存的映射与设置重建索引。细节与仍然存在的边界见[快照](snapshots.zh.md)。
+
 ## TTL：每个 slot 都有过期时间 { #ttl-every-slot-has-a-deadline }
 
 acquire spec 里的 `timeoutSeconds` 是**必填**——没有"永不过期"这回事：

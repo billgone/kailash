@@ -41,11 +41,12 @@ final class EsSecurity {
       first = false;
     }
     sb.append("],\"privileges\":[\"all\"]}]}");
-    int code =
+    EsRuntime.RawResponse resp =
         EsRuntime.performRawRequest(instance, "PUT", "/_security/role/" + role, sb.toString());
-    if (code >= 300) {
+    if (resp.status() >= 300) {
       throw new InternalErrorException(
-          SlotErrorCode.PROVISION_FAILED, "put role failed: HTTP " + code + " role=" + role);
+          SlotErrorCode.PROVISION_FAILED,
+          "put role failed: HTTP " + resp.status() + " role=" + role);
     }
     return null;
   }
@@ -54,25 +55,26 @@ final class EsSecurity {
     ObjectNode body = JSON_MAPPER.createObjectNode();
     body.put("password", password);
     body.putArray("roles").add(role);
-    int code =
+    EsRuntime.RawResponse resp =
         EsRuntime.performRawRequest(
             instance, "PUT", "/_security/user/" + user, JSON_MAPPER.writeValueAsString(body));
-    if (code >= 300) {
+    if (resp.status() >= 300) {
       throw new InternalErrorException(
-          SlotErrorCode.PROVISION_FAILED, "put user failed: HTTP " + code + " user=" + user);
+          SlotErrorCode.PROVISION_FAILED,
+          "put user failed: HTTP " + resp.status() + " user=" + user);
     }
     return null;
   }
 
   void deleteSecurityQuietly(InstanceHandle instance, String kind, String name) {
-    int code =
+    EsRuntime.RawResponse resp =
         EsRuntime.performRawRequest(instance, "DELETE", "/_security/" + kind + "/" + name, null);
-    if (code == 404) {
+    if (resp.status() == 404) {
       log.warn("[es-driver] delete security {} not found (idempotent skip), name={}", kind, name);
-    } else if (code >= 300) {
+    } else if (resp.status() >= 300) {
       throw new InternalErrorException(
           SlotErrorCode.DEPROVISION_FAILED,
-          "delete security " + kind + " failed: HTTP " + code + " name=" + name);
+          "delete security " + kind + " failed: HTTP " + resp.status() + " name=" + name);
     }
   }
 
@@ -130,9 +132,9 @@ final class EsSecurity {
           SlotErrorCode.PROVISION_FAILED,
           EsRuntime.AWAIT_LIGHT_SECONDS,
           () -> {
-            int code =
+            EsRuntime.RawResponse resp =
                 EsRuntime.performRawRequest(instance, "GET", "/_security/user/" + user, null);
-            return code == 200;
+            return resp.status() == 200;
           });
     } catch (Exception e) {
       log.error("[es-driver] userExists failed, user={}", user, e);

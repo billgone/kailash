@@ -38,18 +38,6 @@ public class MysqlSlotDriver implements SlotDriver {
 
   private final MysqlProbe probe;
 
-  public interface AdminConnectionFactory {
-    java.sql.Connection connect(InstanceHandle instance) throws java.sql.SQLException;
-  }
-
-  private static java.sql.Connection driverManagerAdminConnection(InstanceHandle instance)
-      throws java.sql.SQLException {
-    return java.sql.DriverManager.getConnection(
-        instance.endpoint(),
-        instance.adminCredentials().username(),
-        instance.adminCredentials().password());
-  }
-
   private static java.sql.Connection driverManagerSeedConnection(SeedRequest req)
       throws java.sql.SQLException {
     MysqlConnection connection = (MysqlConnection) req.connection();
@@ -70,7 +58,6 @@ public class MysqlSlotDriver implements SlotDriver {
         MysqlConnectionRegistry::adminJdbcTemplate,
         MysqlConnectionRegistry::probeJdbcTemplate,
         MysqlSlotDriver::driverManagerSeedConnection,
-        MysqlSlotDriver::driverManagerAdminConnection,
         new MysqldumpRunner(properties.getDumpBinary()));
   }
 
@@ -88,7 +75,6 @@ public class MysqlSlotDriver implements SlotDriver {
         jdbcFactory,
         jdbcFactory,
         MysqlSlotDriver::driverManagerSeedConnection,
-        MysqlSlotDriver::driverManagerAdminConnection,
         new MysqldumpRunner(properties.getDumpBinary()));
   }
 
@@ -107,7 +93,6 @@ public class MysqlSlotDriver implements SlotDriver {
         jdbcFactory,
         jdbcFactory,
         seedConnections,
-        MysqlSlotDriver::driverManagerAdminConnection,
         new MysqldumpRunner(properties.getDumpBinary()));
   }
 
@@ -118,7 +103,6 @@ public class MysqlSlotDriver implements SlotDriver {
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       SeedConnectionFactory seedConnections,
-      AdminConnectionFactory adminConnections,
       MysqldumpRunner dumpRunner) {
     this(
         catalog,
@@ -128,7 +112,6 @@ public class MysqlSlotDriver implements SlotDriver {
         jdbcFactory,
         jdbcFactory,
         seedConnections,
-        adminConnections,
         dumpRunner);
   }
 
@@ -140,14 +123,13 @@ public class MysqlSlotDriver implements SlotDriver {
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       Function<InstanceHandle, JdbcTemplate> probeJdbcFactory,
       SeedConnectionFactory seedConnections,
-      AdminConnectionFactory adminConnections,
       MysqldumpRunner dumpRunner) {
     this.properties = properties;
     this.connections = new MysqlConnectionRegistry(jdbcFactory, probeJdbcFactory);
     this.lifecycle = new MysqlSlotLifecycle(connections, groupStore, seedConnections);
     this.snapshots =
         new MysqlSnapshotManager(
-            snapshotStore, dumpRunner, properties, adminConnections, connections);
+            snapshotStore, dumpRunner, properties, seedConnections, connections);
     this.probe = new MysqlProbe(catalog, connections, lifecycle);
   }
 

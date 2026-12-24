@@ -1249,24 +1249,20 @@ class ElasticsearchSlotDriverTest {
   }
 
   @Test
-  void snapshot_captureIndexConfig_bodyWithoutIndexKey_returnsNullConfig() throws Exception {
+  void snapshot_captureIndexConfig_bodyWithoutIndexKey_failsSnapshot() {
     Slot slot = newSlot(SLOT_ID, "kg-" + DERIVED_HEX + "-it_x");
     installRawGetBody("/" + slot.resourceName(), "{}");
-    co.elastic.clients.elasticsearch.core.SearchResponse<Map> emptyPage =
-        searchResponseOf(List.of());
-    when(esClient.search(any(java.util.function.Function.class), any(Class.class)))
-        .thenReturn(emptyPage);
 
-    String ref = driver.snapshot(shell(slot));
-
-    assertThat(ref).startsWith("es-snap-");
-    assertThat(EsSnapshotCodec.decode(snapshotStore.load(ref)).indexConfig())
-        .as("body without the index key must degrade to bare-create null config")
-        .isNull();
+    assertThatThrownBy(() -> driver.snapshot(shell(slot)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("missing index key");
+    assertThatThrownBy(() -> driver.snapshot(shell(slot)))
+        .extracting(e -> ((InternalErrorException) e).getErrorCode())
+        .isEqualTo(SlotErrorCode.SNAPSHOT_FAILED);
   }
 
   @Test
-  void snapshot_captureIndexConfig_ioFailure_returnsNullConfig() throws Exception {
+  void snapshot_captureIndexConfig_ioFailure_failsSnapshot() throws Exception {
     Slot slot = newSlot(SLOT_ID, "kg-" + DERIVED_HEX + "-it_x");
 
     int deadPort;
@@ -1282,10 +1278,6 @@ class ElasticsearchSlotDriverTest {
             null,
             new SlotCredentials("elastic", "kailash-es-it-password", null),
             null);
-    co.elastic.clients.elasticsearch.core.SearchResponse<Map> emptyPage =
-        searchResponseOf(List.of());
-    when(esClient.search(any(java.util.function.Function.class), any(Class.class)))
-        .thenReturn(emptyPage);
     ShellRequest req =
         new ShellRequest(
             slot.slotId(),
@@ -1294,14 +1286,12 @@ class ElasticsearchSlotDriverTest {
             new ShellSpec(null, null, null, null, null, null),
             deadEndpoint);
 
-    String ref = driver.snapshot(req);
-
-    assertThat(ref).startsWith("es-snap-");
-    assertThat(EsSnapshotCodec.decode(snapshotStore.load(ref)).indexConfig())
-        .as("structure capture failure must tolerate to bare-create null config")
-        .isNull();
-
-    verifyPitLifecycle("kg-" + DERIVED_HEX + "-it_x");
+    assertThatThrownBy(() -> driver.snapshot(req))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("transport");
+    assertThatThrownBy(() -> driver.snapshot(req))
+        .extracting(e -> ((InternalErrorException) e).getErrorCode())
+        .isEqualTo(SlotErrorCode.SNAPSHOT_FAILED);
   }
 
   @Test

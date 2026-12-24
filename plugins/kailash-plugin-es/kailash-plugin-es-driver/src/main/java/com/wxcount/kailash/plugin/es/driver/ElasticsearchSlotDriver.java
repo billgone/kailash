@@ -382,16 +382,19 @@ public class ElasticsearchSlotDriver implements SlotDriver {
           () -> {
 
             for (EsIndices.TemplateInstall install : templateInstalls) {
-              int code =
+              EsRuntime.RawResponse resp =
                   EsRuntime.performRawRequest(
                       req.instance(),
                       "PUT",
                       "/_index_template/" + install.finalName(),
                       install.body());
-              if (code >= 300) {
+              if (resp.status() >= 300) {
                 throw new InternalErrorException(
                     SlotErrorCode.PROVISION_FAILED,
-                    "install template failed: HTTP " + code + " template=" + install.finalName());
+                    "install template failed: HTTP "
+                        + resp.status()
+                        + " template="
+                        + install.finalName());
               }
               log.info("[es-driver] template installed (admin): template={}", install.finalName());
             }

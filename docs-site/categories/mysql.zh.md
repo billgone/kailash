@@ -122,5 +122,7 @@ curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
 - **双版本路由**的意义就在并排申报两台实例：`"version": "8.4"` 的 acquire 永远不会落到 9.x 实例上，反之亦然。传 `null` 则任意健康实例都可放置。路由细节见[实例池与放置](../concepts/instances-placement.zh.md)。
 - **组内的 `createSchemaPrivilege`**：user 是组共享的，组里任何一个 slot 请求该权限，等于给全组授（幂等 GRANT）；deprovision 时随 DROP USER 消失。通配前缀是**发起请求的 slot 自己**的 hex（`kg-<slot hex>%`），不是组的。
 - **release 连自建库一起清**：删掉 slot 自己的库之后，deprovision 还会清扫该 slot `kg-<hex>%` 前缀下的残留库——经 `createSchemaPrivilege` 自建的库不会泄漏。组的最后一个 slot 释放时连组 user 一起 DROP。
-- **快照**抓库的完整结构（`mysqldump --single-transaction`：表、视图、触发器、存储过程、事件——在线一致性读、不锁表）加全部行数据；模板分发时快照源库名在所有出现处全量改写——包括外键 REFERENCES 子句内层和视图/例程定义体，分发 slot 绝不会引用模板库。payload 上限 `kailash.plugin.mysql.snapshot-max-bytes`（缺省 512 MB）。见[快照](../concepts/snapshots.zh.md)。
+- **快照**抓库的完整结构（`mysqldump --single-transaction --no-tablespaces --skip-masking-policies`：表、视图、触发器、存储过程、事件——在线一致性读、不锁表）加全部行数据；两个附加旗标让导出保持在最小权限运维账号的权限范围内。模板分发时快照源库名在所有出现处全量改写——包括外键 REFERENCES 子句内层和视图/例程定义体，分发 slot 绝不会引用模板库。跨 slot 恢复的结构语句由**目标 slot 的账号**执行并剥除 `DEFINER` 子句，恢复出的视图、存储过程、触发器、事件的定义者 = 目标 slot 账号（修复前定义者一直是源 slot 的账号，源 slot 释放后这些对象全部报 1449 错误不可用）。payload 上限 `kailash.plugin.mysql.snapshot-max-bytes`（缺省 512 MB）。同 slot 回滚重灌数据时，模板带过来的触发器仍会触发。见[快照](../concepts/snapshots.zh.md)。
+- **运维注意——管理账号需要 `SHOW_ROUTINE`**。给存储过程拍快照需要 `SHOW_ROUTINE` 权限；`deploy/full` 与 `deploy/standard` 两栈的运维账号建号脚本（`ops-accounts/mysql.sql`）已加 `GRANT SHOW_ROUTINE ON *.*`。升级后，已在运行的实例与远端部署仓需要手工补执行同样的授权。
+- **运维注意——seed 里带触发器/函数需要 `log_bin_trust_function_creators`**。结构语句由 slot 账号执行；服务端开着 binlog 且未设该变量（缺省不设）时，非 SUPER 账号建触发器/函数报 1419——seed 建这些对象、跨 slot 恢复重建触发器都会受影响；视图、存储过程、事件不受影响。模板需要带触发器/函数的，请运维确认该服务端变量。
 - **容量**：单实例库数上限缺省 50（driver 护栏 `kailash.plugin.mysql.max-capacity`）。

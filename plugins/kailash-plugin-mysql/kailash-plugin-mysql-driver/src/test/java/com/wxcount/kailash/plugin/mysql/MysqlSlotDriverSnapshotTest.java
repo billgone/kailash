@@ -13,6 +13,7 @@ import com.wxcount.kailash.plugin.mysql.driver.MysqldumpRunner;
 import com.wxcount.kailash.plugin.mysql.driver.TableDump;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
@@ -100,10 +101,7 @@ class MysqlSlotDriverSnapshotTest {
             store,
             h -> jdbc,
             req -> {
-              throw new AssertionError("provision seed connection not expected in this test");
-            },
-            instance -> {
-              throw new AssertionError("cross admin connection not expected in this test");
+              throw new AssertionError("provision/cross seed connection not expected in this test");
             },
             dumpRunnerReturning("CREATE TABLE `t` (`id` int NOT NULL) ENGINE=InnoDB"));
   }
@@ -397,7 +395,6 @@ class MysqlSlotDriverSnapshotTest {
 
   @Test
   void crossRestore_legacyPayloadWithoutSchemaDdl_rejectedWithBadRequest() throws Exception {
-    Slot slot = newSlot(SLOT_ID, "kg-target999");
     MysqlSnapshot legacy =
         new MysqlSnapshot(
             SLOT_ID,
@@ -421,17 +418,12 @@ class MysqlSlotDriverSnapshotTest {
             store,
             h -> jdbc,
             req -> {
-              throw new AssertionError("not expected");
-            },
-            instance -> {
-              throw new AssertionError("cross admin connection must not open for legacy payload");
+              throw new AssertionError("cross slot connection must not open for legacy payload");
             },
             dumpRunnerReturning(""));
 
     assertThatThrownBy(
-            () ->
-                legacyDriver.restoreCrossNamespace(
-                    shell(newSlot(SLOT_ID, "kg-target999")), "mysql-snap-legacy"))
+            () -> legacyDriver.restoreCrossNamespace(seedReq("kg-target999"), "mysql-snap-legacy"))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("no schema DDL")
         .hasMessageContaining("fresh snapshot");
@@ -439,7 +431,6 @@ class MysqlSlotDriverSnapshotTest {
 
   @Test
   void crossRestore_executesStructureThenDataThenTriggers_withFullDbNameRewrite() throws Exception {
-    Slot slot = newSlot(SLOT_ID, "kg-target999");
 
     String schemaDdl =
         """
@@ -450,9 +441,16 @@ class MysqlSlotDriverSnapshotTest {
           PRIMARY KEY (`id`),
           CONSTRAINT `fk_o_c` FOREIGN KEY (`customer_id`) REFERENCES `kg-aaaabbbb` (`id`)
         ) ENGINE=InnoDB;
-        CREATE VIEW `v_orders` AS SELECT * FROM `kg-aaaabbbb`.`orders`;
+        /*!50001 CREATE ALGORITHM=UNDEFINED */
+        /*!50013 DEFINER=`root`@`%` SQL SECURITY DEFINER */
+        /*!50001 VIEW `v_orders` AS SELECT * FROM `kg-aaaabbbb`.`orders`*/;
         DELIMITER ;;
-        CREATE TRIGGER `orders_bi` BEFORE INSERT ON `orders` FOR EACH ROW SET NEW.customer_id = NEW.customer_id;;
+        /*!50003 CREATE*/ /*!50020 DEFINER=`root`@`%`*/ /*!50003 PROCEDURE `count_orders`(IN cid INT)
+        BEGIN
+          SELECT COUNT(*) FROM `orders` WHERE customer_id = cid;
+        END */;;
+        DELIMITER ;;
+        /*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER `orders_bi` BEFORE INSERT ON `orders` FOR EACH ROW SET NEW.customer_id = NEW.customer_id */;;
         DELIMITER ;
         """;
     MysqlSnapshot snap =
@@ -471,11 +469,11 @@ class MysqlSlotDriverSnapshotTest {
     InstanceCatalog catalog = mock(InstanceCatalog.class);
     when(catalog.require("mysql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
 
-    Connection adminConn = mock(Connection.class);
-    Statement adminStmt = mock(Statement.class);
-    when(adminConn.createStatement()).thenReturn(adminStmt);
+    Connection slotConn = mock(Connection.class);
+    Statement slotStmt = mock(Statement.class);
+    when(slotConn.createStatement()).thenReturn(slotStmt);
     PreparedStatement insertPs = mock(PreparedStatement.class);
-    when(adminConn.prepareStatement("INSERT INTO `kg-target999`.`orders` (`id`) VALUES (?)"))
+    when(slotConn.prepareStatement("INSERT INTO `kg-target999`.`orders` (`id`) VALUES (?)"))
         .thenReturn(insertPs);
     MysqlSlotDriver crossDriver =
         new MysqlSlotDriver(
@@ -484,16 +482,13 @@ class MysqlSlotDriverSnapshotTest {
             new MysqlPluginProperties(),
             store,
             h -> jdbc,
-            req -> {
-              throw new AssertionError("not expected");
-            },
-            instance -> adminConn,
+            req -> slotConn,
             dumpRunnerReturning(""));
 
-    crossDriver.restoreCrossNamespace(shell(slot), "mysql-snap-cross");
+    crossDriver.restoreCrossNamespace(seedReq("kg-target999"), "mysql-snap-cross");
 
     org.mockito.ArgumentCaptor<String> executed = org.mockito.ArgumentCaptor.forClass(String.class);
-    verify(adminStmt, org.mockito.Mockito.atLeast(1)).execute(executed.capture());
+    verify(slotStmt, org.mockito.Mockito.atLeast(1)).execute(executed.capture());
     assertThat(executed.getAllValues())
         .containsExactly(
             "USE `kg-target999`",
@@ -505,21 +500,27 @@ class MysqlSlotDriverSnapshotTest {
                 + "  PRIMARY KEY (`id`),\n"
                 + "  CONSTRAINT `fk_o_c` FOREIGN KEY (`customer_id`) REFERENCES `kg-target999` (`id`)\n"
                 + ") ENGINE=InnoDB",
-            "CREATE VIEW `v_orders` AS SELECT * FROM `kg-target999`.`orders`",
+            "/*!50001 CREATE ALGORITHM=UNDEFINED */\n"
+                + "/*!50013  SQL SECURITY DEFINER */\n"
+                + "/*!50001 VIEW `v_orders` AS SELECT * FROM `kg-target999`.`orders`*/",
+            "/*!50003 CREATE*/ /*!50020 */ /*!50003 PROCEDURE `count_orders`(IN cid INT)\n"
+                + "BEGIN\n"
+                + "  SELECT COUNT(*) FROM `orders` WHERE customer_id = cid;\n"
+                + "END */",
             "SET FOREIGN_KEY_CHECKS=1",
             "SET FOREIGN_KEY_CHECKS=0",
             "DELETE FROM `kg-target999`.`orders`",
             "ALTER TABLE `kg-target999`.`orders` AUTO_INCREMENT = 5",
             "SET FOREIGN_KEY_CHECKS=1",
-            "CREATE TRIGGER `orders_bi` BEFORE INSERT ON `orders` FOR EACH ROW"
-                + " SET NEW.customer_id = NEW.customer_id");
+            "/*!50017 */ /*!50003 TRIGGER `orders_bi` BEFORE INSERT ON `orders` FOR EACH ROW"
+                + " SET NEW.customer_id = NEW.customer_id */");
 
-    InOrder connOrder = inOrder(adminConn);
-    connOrder.verify(adminConn).setAutoCommit(false);
+    InOrder connOrder = inOrder(slotConn);
+    connOrder.verify(slotConn).setAutoCommit(false);
     connOrder
-        .verify(adminConn)
+        .verify(slotConn)
         .prepareStatement("INSERT INTO `kg-target999`.`orders` (`id`) VALUES (?)");
-    connOrder.verify(adminConn).commit();
+    connOrder.verify(slotConn).commit();
     verify(insertPs).setObject(1, 1);
   }
 
@@ -646,8 +647,7 @@ class MysqlSlotDriverSnapshotTest {
   }
 
   @Test
-  void crossRestore_adminConnectFails_wrapsAsRestoreFailed() throws Exception {
-    Slot slot = newSlot(SLOT_ID, "kg-target777");
+  void crossRestore_seedConnectFails_wrapsAsRestoreFailed() throws Exception {
     MysqlSnapshot snap =
         new MysqlSnapshot(
             SLOT_ID,
@@ -670,15 +670,14 @@ class MysqlSlotDriverSnapshotTest {
             store,
             h -> jdbc,
             req -> {
-              throw new AssertionError("not expected");
-            },
-            instance -> {
-              throw new java.sql.SQLException("admin connect refused");
+              throw new java.sql.SQLException("slot connect refused");
             },
             dumpRunnerReturning(""));
 
     assertThatThrownBy(
-            () -> failingDriver.restoreCrossNamespace(shell(slot), "mysql-snap-cross-fail"))
+            () ->
+                failingDriver.restoreCrossNamespace(
+                    seedReq("kg-target777"), "mysql-snap-cross-fail"))
         .isInstanceOf(InternalErrorException.class)
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
         .isEqualTo(SlotErrorCode.RESTORE_FAILED);
@@ -867,6 +866,15 @@ class MysqlSlotDriverSnapshotTest {
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
+        INSTANCE_HANDLE);
+  }
+
+  private static SeedRequest seedReq(String database) {
+    return new SeedRequest(
+        SLOT_ID,
+        database,
+        new SlotCredentials("ku_aaaabbbb", "slotpass", null),
+        null,
         INSTANCE_HANDLE);
   }
 }

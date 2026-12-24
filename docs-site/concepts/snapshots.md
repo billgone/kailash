@@ -92,13 +92,15 @@ constraints, indexes, views, types, defaults and all:
 - **PostgreSQL** runs `pg_dump --schema-only` on the slot's schema, so identity
   columns, primary/foreign/unique/check constraints, indexes, views, custom
   types (enum/domain/composite), generated columns and comments all round-trip;
-  the data itself is streamed via COPY. Template distribution rewrites the
-  source schema name to the new slot's, so references never point back at the
-  template.
-- **MySQL** runs `mysqldump --single-transaction` (schema + routines +
-  triggers + events) with an online consistent read, and rewrites the source
-  database name everywhere it appears — including inside foreign-key
-  REFERENCES clauses and view/routine bodies.
+  the data itself is streamed via COPY. Schemas containing partitioned tables
+  snapshot fine — the partition parents are excluded from the table list.
+  Template distribution rewrites the source schema name to the new slot's, so
+  references never point back at the template.
+- **MySQL** runs `mysqldump --single-transaction --no-tablespaces
+  --skip-masking-policies` (schema + routines + triggers + events) with an
+  online consistent read, so a least-privilege ops account can capture the
+  dump; it rewrites the source database name everywhere it appears — including
+  inside foreign-key REFERENCES clauses and view/routine bodies.
 - **MinIO** snapshots object content, contentType, user metadata
   (`x-amz-meta-*`) and object tags (current object versions only; bucket
   configuration stays on the acquire/spec side).
@@ -125,6 +127,43 @@ completes; a batch containing non-deferrable foreign keys has its cycle
 constraints dropped before loading and re-created from the definitions
 stored in the snapshot once the rows are in. Schemas without cycles behave
 exactly as before.
+
+## Ownership and fidelity of restored objects { #ownership-and-fidelity-of-restored-objects }
+
+A restore — same-slot rollback or cross-slot distribution alike — runs its
+statements as the **target slot's own account**, never as the instance admin:
+
+- **PostgreSQL**: every restored object (tables, sequences, indexes,
+  functions, …) is owned by the target slot's role. Consumers can `ALTER
+  TABLE`, `DROP INDEX`, replace or drop functions and so on, exactly as in a
+  slot they populated themselves. The pre-fix behavior — objects owned by the
+  admin account, including `SECURITY DEFINER` functions that gave the admin's
+  privileges to whoever could execute them — is gone.
+- **MySQL**: the structural statements of a cross-slot restore are executed by
+  the target slot's account with `DEFINER` clauses stripped, so restored
+  views, stored routines, triggers and events carry the target account as
+  their definer. Previously the definer stayed the *source* slot's account,
+  and once that source was released these objects all failed with error 1449
+  (definer does not exist).
+- **Elasticsearch**: restore (rollback and distribution alike) recreates the
+  index with the snapshot's own mappings and settings. Previously the
+  create-index call always failed — the snapshot carries ES-internal settings
+  the cluster rejects — and the failure was ignored, leaving the index on
+  dynamic mapping and default settings (keyword fields silently became
+  `text`, aggregations returned 400, replica counts were lost). A failing
+  index creation now fails the restore with an explicit error.
+
+Boundaries that remain by design:
+
+- **PostgreSQL exports with `--no-privileges`.** Grants to other roles or
+  PUBLIC, and default privileges, are not part of the payload — a slot
+  distributed from a snapshot starts without them, so re-grant whatever your
+  consumers need.
+- **MySQL same-slot rollback still fires template-created triggers** while the
+  rows are reloaded (the temporary trigger disable during data load is a
+  PostgreSQL restore behavior).
+- **Elasticsearch aliases are not restored** — aliases belong to the consumer,
+  as before.
 
 ## restore vs acquire-with-snapshot: which one do I want?
 
@@ -165,8 +204,13 @@ The PostgreSQL driver truncates each snapshotted table, preserves its structure,
 reloads rows through COPY, and resets sequences. It does not replay CREATE/DROP
 TABLE DDL. (One narrow
 exception: a foreign-key cycle batch containing non-deferrable constraints has
-those constraints dropped and re-added around the row load.) Two consequences
-follow:
+those constraints dropped and re-added around the row load.) Two details of
+the reload: materialized views are refreshed after the data load (`pg_dump`
+exports them unpopulated, `WITH NO DATA`; previously a restored materialized
+view stayed empty and querying it failed with "has not been populated"), and
+user triggers are temporarily disabled while rows load and re-enabled after —
+previously they fired once more on the reloaded rows, adding extra rows to
+audit-style tables. Two consequences follow:
 
 - **Objects created after the snapshot stay.** A table, view or anything else
   you added to the schema after taking the snapshot is not in the snapshot's
@@ -188,9 +232,12 @@ nominal wait budgets of the two instructions total 3600 seconds (not a strict
 wall-clock bound: each step's wait adds a 1-second result-fetch margin and
 journal-write overhead on top of the budget). In practice every driver
 concentrates the actual re-load in one step and uses the other for clearing
-or no-ops — PostgreSQL/MySQL/Redis restore in the admin step;
-Elasticsearch/MinIO re-load and RabbitMQ topology replay in the slot step —
-so the real total stays close to a
+or no-ops — PostgreSQL/Elasticsearch/MinIO re-load and RabbitMQ topology
+replay run in the slot step (executed with the slot's own credentials, so
+restored objects belong to the slot account); MySQL's template distribution
+re-creates structure as the slot account in the slot step while its same-slot
+rollback reloads data in the admin step; Redis restores in the admin
+step — so the real total stays close to a
 single step's budget. Under that instruction budget, drivers apply two
 finer-grained IO limits of their own (whichever fires first): a per-HTTP-request
 timeout (for Elasticsearch: 10 seconds for light requests, 120 seconds for bulk

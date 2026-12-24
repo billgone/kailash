@@ -65,9 +65,9 @@ continue using the slot:
   documents and refreshes. An empty seed is a no-op.
 - **snapshot** — a missing index yields an empty snapshot (a valid reference,
   zero documents, no error).
-- **restore** — with a suffix, behavior is unchanged (DELETE + CREATE with
-  `indexConfig`, then re-index); without a suffix it is a no-op — kailash
-  owns no index to restore into.
+- **restore** — with a suffix, the index is deleted and recreated **from the
+  snapshot's mappings and settings**, then the documents are re-indexed;
+  without a suffix it is a no-op — kailash owns no index to restore into.
 - **release** — deletes the index named by `resourceName` (idempotent). For
   namespace-only slots the name is the bare prefix — never a real index — so
   nothing is deleted; **indices you created yourself under the prefix are not
@@ -192,8 +192,15 @@ A namespace-only slot (create your own indices under the prefix later):
   `search_after` paging, so any document count exports in full. Payload capped
   at `kailash.plugin.elasticsearch.snapshot-max-bytes` (default 512 MB) —
   over-limit snapshots fail fast instead of being silently truncated. Restores
-  never recreate aliases from the payload (aliases belong to the consumer, not
-  the snapshot). See [Snapshots](../concepts/snapshots.md).
+  — same-slot rollback and cross-slot distribution alike — recreate the index
+  with the snapshot's own mappings and settings (ES-internal settings the
+  cluster would reject are filtered out); previously the create-index call
+  always failed on those settings, the failure was ignored, and the index fell
+  back to dynamic mapping and default settings — keyword fields silently
+  became `text`, aggregations returned 400, replica counts were lost. A
+  failing index creation now fails the restore with an explicit error.
+  Restores never recreate aliases from the payload (aliases belong to the
+  consumer, not the snapshot). See [Snapshots](../concepts/snapshots.md).
 - Suffix collision scan runs only when a suffix is given: two slots of the
   same group with the same suffix collide with `400`; namespace-only slots
   have nothing to collide on.

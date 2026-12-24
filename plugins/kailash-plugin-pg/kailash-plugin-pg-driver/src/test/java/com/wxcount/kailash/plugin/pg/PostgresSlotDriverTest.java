@@ -1362,7 +1362,8 @@ class PostgresSlotDriverTest {
   @Test
   void restore_unknownRef_throwsInternalErrorException() {
     Slot slot = newSlot("s-restore", "tenant_restore");
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-nonexistent"))
+
+    assertThatThrownBy(() -> driver.restoreSameNamespace(seedReq(slot), "pg-snap-nonexistent"))
         .isInstanceOf(InternalErrorException.class);
   }
 

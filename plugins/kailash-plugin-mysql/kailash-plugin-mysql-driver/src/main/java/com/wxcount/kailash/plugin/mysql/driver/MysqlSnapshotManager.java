@@ -8,7 +8,6 @@ import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.mysql.MysqlIdentifierValidator;
-import com.wxcount.kailash.plugin.mysql.driver.MysqlSlotDriver.AdminConnectionFactory;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDrivers;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
@@ -50,7 +49,7 @@ final class MysqlSnapshotManager {
 
   private final MysqlPluginProperties properties;
 
-  private final AdminConnectionFactory adminConnections;
+  private final SeedConnectionFactory seedConnections;
 
   private final MysqlConnectionRegistry connections;
 
@@ -58,12 +57,12 @@ final class MysqlSnapshotManager {
       SnapshotStore snapshotStore,
       MysqldumpRunner dumpRunner,
       MysqlPluginProperties properties,
-      AdminConnectionFactory adminConnections,
+      SeedConnectionFactory seedConnections,
       MysqlConnectionRegistry connections) {
     this.snapshotStore = Objects.requireNonNull(snapshotStore, "snapshotStore");
     this.dumpRunner = Objects.requireNonNull(dumpRunner, "dumpRunner");
     this.properties = Objects.requireNonNull(properties, "properties");
-    this.adminConnections = Objects.requireNonNull(adminConnections, "adminConnections");
+    this.seedConnections = Objects.requireNonNull(seedConnections, "seedConnections");
     this.connections = Objects.requireNonNull(connections, "connections");
   }
 
@@ -207,7 +206,7 @@ final class MysqlSnapshotManager {
       restoreDataFace(conn, snap, database);
       conn.commit();
     } catch (java.sql.SQLException e) {
-      rollbackQuietly(conn, req, database, snapshotRef);
+      rollbackQuietly(conn, req.slotId(), database, snapshotRef);
       log.error(
           "[mysql-driver] restore failed: slotId={}, database={}, ref={}",
           req.slotId(),
@@ -216,7 +215,7 @@ final class MysqlSnapshotManager {
           e);
       throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
     } finally {
-      closeQuietly(conn, req, database, snapshotRef);
+      closeQuietly(conn, req.slotId(), database, snapshotRef);
     }
 
     log.info(
@@ -230,8 +229,12 @@ final class MysqlSnapshotManager {
 
   }
 
-  @SuppressWarnings("PMD.CloseResource")
   void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
+
+  }
+
+  @SuppressWarnings("PMD.CloseResource")
+  void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
     final MysqlSnapshot snap = loadSnapshotPayload(snapshotRef);
     String database =
         MysqlIdentifierValidator.validateIdentifier(req.resourceName(), "resourceName");
@@ -250,17 +253,18 @@ final class MysqlSnapshotManager {
     List<String> structure = new ArrayList<>(statements.size());
     List<String> triggers = new ArrayList<>();
     for (String statement : statements) {
-      if (MysqlDumpScriptSplitter.isTriggerDefinition(statement)) {
-        triggers.add(statement);
+
+      String stripped = MysqlSnapshotDdlRewriter.stripDefiner(statement);
+      if (MysqlDumpScriptSplitter.isTriggerDefinition(stripped)) {
+        triggers.add(stripped);
       } else {
-        structure.add(statement);
+        structure.add(stripped);
       }
     }
 
-    InstanceHandle instance = connections.requireShellInstance(req);
     java.sql.Connection conn = null;
     try {
-      conn = adminConnections.connect(instance);
+      conn = seedConnections.connect(req);
       conn.setAutoCommit(false);
 
       executeStructure(conn, database, structure);
@@ -270,7 +274,7 @@ final class MysqlSnapshotManager {
       executeStatements(conn, triggers);
       conn.commit();
     } catch (java.sql.SQLException e) {
-      rollbackQuietly(conn, req, database, snapshotRef);
+      rollbackQuietly(conn, req.slotId(), database, snapshotRef);
       log.error(
           "[mysql-driver] cross restore failed: slotId={}, database={}, ref={}",
           req.slotId(),
@@ -279,21 +283,17 @@ final class MysqlSnapshotManager {
           e);
       throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
     } finally {
-      closeQuietly(conn, req, database, snapshotRef);
+      closeQuietly(conn, req.slotId(), database, snapshotRef);
     }
 
     log.info(
-        "[mysql-driver] cross restore ok: slotId={}, database={}, ref={}, structureStatements={},"
-            + " triggerStatements={}",
+        "[mysql-driver] cross restore ok: slotId={}, database={}, ref={}, identity=slot,"
+            + " structureStatements={}, triggerStatements={}",
         req.slotId(),
         database,
         snapshotRef,
         structure.size(),
         triggers.size());
-  }
-
-  void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-
   }
 
   private MysqlSnapshot loadSnapshotPayload(String snapshotRef) {
@@ -583,7 +583,7 @@ final class MysqlSnapshotManager {
   }
 
   private static void rollbackQuietly(
-      java.sql.Connection conn, ShellRequest req, String database, String snapshotRef) {
+      java.sql.Connection conn, String slotId, String database, String snapshotRef) {
     if (conn == null) {
       return;
     }
@@ -592,7 +592,7 @@ final class MysqlSnapshotManager {
     } catch (java.sql.SQLException rollbackEx) {
       log.warn(
           "[mysql-driver] restore rollback failed: slotId={}, database={}, ref={}",
-          req.slotId(),
+          slotId,
           database,
           snapshotRef,
           rollbackEx);
@@ -600,7 +600,7 @@ final class MysqlSnapshotManager {
   }
 
   private static void closeQuietly(
-      java.sql.Connection conn, ShellRequest req, String database, String snapshotRef) {
+      java.sql.Connection conn, String slotId, String database, String snapshotRef) {
     if (conn == null) {
       return;
     }
@@ -609,7 +609,7 @@ final class MysqlSnapshotManager {
     } catch (java.sql.SQLException closeEx) {
       log.warn(
           "[mysql-driver] restore connection close failed: slotId={}, database={}, ref={}",
-          req.slotId(),
+          slotId,
           database,
           snapshotRef,
           closeEx);

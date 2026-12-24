@@ -230,9 +230,6 @@ class MysqlSlotDriverTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            instance -> {
-              throw new IllegalStateException("admin connection not expected in this test");
-            },
             new MysqldumpRunner(new MysqlPluginProperties().getDumpBinary()));
 
     assertThat(twoPoolDriver.probeInstanceHealth(INSTANCE_HANDLE).up()).isTrue();
@@ -1214,9 +1211,6 @@ class MysqlSlotDriverTest {
         h -> jdbc,
         req -> {
           throw new AssertionError("seed connection not expected in this test");
-        },
-        instance -> {
-          throw new AssertionError("cross admin connection not expected in this test");
         },
         dumpRunner);
   }

@@ -129,7 +129,7 @@ agent 默认每 10s 探测一次，在同一连接上完成 `SELECT 1` 后采集
 
 ## 注意事项 { #notes }
 
-- **快照**抓 schema 的完整结构（`pg_dump --schema-only`：identity 列、约束、索引、视图、自定义类型、生成列、注释）加 COPY 行数据——不含凭证和角色。从快照 acquire 会建一个全新的 schema 和一个全新的角色；快照源 schema 名会被改写成新 slot 的，引用不会指回模板。见[快照](../concepts/snapshots.zh.md)。
+- **快照**抓 schema 的完整结构（`pg_dump --schema-only`：identity 列、约束、索引、视图、自定义类型、生成列、注释）加 COPY 行数据——不含凭证和角色，也不含授权：导出保持 `--no-privileges`，对其它角色/PUBLIC 的 GRANT 与默认权限不随快照走，分发出的 slot 需要消费方自行重授。含分区表的 schema 也能打快照（表清单不含分区父表）。恢复——同 slot 回滚与跨 slot 分发一样——由**目标 slot 的角色**执行，恢复出的对象（表、序列、索引、函数……）属主全部是该角色，消费方可以 `ALTER TABLE`、`DROP INDEX`、替换或删除函数，与自建 slot 完全一致。行数据装载完成后会刷新物化视图（`pg_dump` 导出的是 `WITH NO DATA` 形态），灌数据期间临时停用的用户触发器也会重新启用。从快照 acquire 会建一个全新的 schema 和一个全新的角色；快照源 schema 名会被改写成新 slot 的，引用不会指回模板。见[快照](../concepts/snapshots.zh.md)。
 - **凭证组钉实例**：组物理上只建在一台实例上，组内 slot 全落在那台；组的容量上限 = 一台实例的容量。
 - **组内的 `createSchemaPrivilege`**：角色是组共享的，组里任何一个 slot 请求该权限，等于给全组授（幂等授权）；deprovision 时随角色消失。
 - release 会删 schema；组的最后一个 slot 释放时连角色一起删——实例上不留任何东西。

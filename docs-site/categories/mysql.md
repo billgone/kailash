@@ -161,12 +161,32 @@ curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   `kg-<hex>%` prefix — databases you created via `createSchemaPrivilege`
   don't leak. The last slot of a group also drops the group user.
 - **Snapshots** capture the database's full structure (`mysqldump
-  --single-transaction`: tables, views, triggers, stored procedures, events —
-  online consistent read, no locking) plus all rows; template distribution
-  rewrites the source database name everywhere, including inside foreign-key
-  REFERENCES clauses and view/routine bodies, so a distributed slot never
-  references the template database. Payload capped at
-  `kailash.plugin.mysql.snapshot-max-bytes` (default 512 MB). See
-  [Snapshots](../concepts/snapshots.md).
+  --single-transaction --no-tablespaces --skip-masking-policies`: tables,
+  views, triggers, stored procedures, events — online consistent read, no
+  locking) plus all rows; the extra flags keep the export within the
+  least-privilege ops account's reach. Template distribution rewrites the
+  source database name everywhere, including inside foreign-key REFERENCES
+  clauses and view/routine bodies, so a distributed slot never references the
+  template database. Cross-slot restores execute the structural statements as
+  the **target slot's account** with `DEFINER` clauses stripped, so restored
+  views, stored routines, triggers and events carry the target account as
+  their definer (previously the definer stayed the source slot's account, and
+  those objects all failed with error 1449 once the source was released).
+  Payload capped at `kailash.plugin.mysql.snapshot-max-bytes` (default
+  512 MB). Same-slot rollback still fires template-created triggers while
+  rows are reloaded. See [Snapshots](../concepts/snapshots.md).
+- **Ops note — the admin account needs `SHOW_ROUTINE`.** Capturing snapshots
+  of stored routines requires the `SHOW_ROUTINE` privilege; the ops-account
+  provisioning SQL of the `deploy/full` and `deploy/standard` stacks
+  (`ops-accounts/mysql.sql`) grants it (`GRANT SHOW_ROUTINE ON *.*`). After
+  upgrading, apply the same grant manually on already-running instances and
+  in the remote deployment repo.
+- **Ops note — triggers/functions in seeds need
+  `log_bin_trust_function_creators`.** Structural statements run as the slot
+  account; on a server with the binary log enabled and this variable unset
+  (the default), creating triggers or functions as a non-superuser fails with
+  error 1419 — this affects seeding them and rebuilding them on cross-slot
+  restore. Views, stored procedures and events are unaffected. Set the
+  server variable if templates carry triggers or functions.
 - **Capacity**: the per-instance database ceiling defaults to 50 (driver
   guardrail `kailash.plugin.mysql.max-capacity`).

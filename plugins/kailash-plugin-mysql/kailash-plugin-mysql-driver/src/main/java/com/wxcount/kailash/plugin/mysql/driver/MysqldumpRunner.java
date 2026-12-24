@@ -164,6 +164,9 @@ public final class MysqldumpRunner {
         "--triggers",
         "--events",
         "--set-gtid-purged=OFF",
+
+        "--no-tablespaces",
+        "--skip-masking-policies",
         "-h",
         host,
         "-P",

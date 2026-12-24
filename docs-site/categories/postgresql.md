@@ -177,10 +177,21 @@ health probe's verdict.
 
 - **Snapshots** capture the schema's full structure (`pg_dump --schema-only`:
   identity columns, constraints, indexes, views, custom types, generated
-  columns, comments) plus row data via COPY — not credentials or roles.
-  Acquiring from a snapshot creates a fresh schema and a fresh role; the
-  source schema name is rewritten to the new slot's, so nothing points back
-  at the template. See [Snapshots](../concepts/snapshots.md).
+  columns, comments) plus row data via COPY — not credentials or roles, and
+  not privileges either: the export keeps `--no-privileges`, so grants to
+  other roles or PUBLIC and default privileges are not carried — re-grant
+  what a distributed slot's consumers need. Schemas containing partitioned
+  tables snapshot fine (partition parents are excluded from the table list).
+  Restores — same-slot rollback and cross-slot distribution alike — run as the
+  **target slot's role**, so every restored object (tables, sequences,
+  indexes, functions, …) is owned by that role and consumers can `ALTER
+  TABLE`, `DROP INDEX`, replace or drop functions exactly as in a slot they
+  populated themselves. After the row load, materialized views are refreshed
+  (`pg_dump` exports them `WITH NO DATA`) and user triggers, temporarily
+  disabled during the load, are re-enabled. Acquiring from a snapshot creates
+  a fresh schema and a fresh role; the source schema name is rewritten to the
+  new slot's, so nothing points back at the template. See
+  [Snapshots](../concepts/snapshots.md).
 - **Credential-group pinning**: a group physically exists on one instance, so
   all its slots land there; group capacity is one instance's capacity.
 - **`createSchemaPrivilege` in a group**: the role is shared, so any one slot

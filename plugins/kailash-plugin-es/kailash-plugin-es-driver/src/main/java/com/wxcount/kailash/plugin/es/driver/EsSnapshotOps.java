@@ -213,7 +213,7 @@ final class EsSnapshotOps {
     }
     List<EsSnapshotDoc> docs = bundle.docs();
 
-    JsonNode indexConfig = stripAliases(bundle.indexConfig());
+    JsonNode indexConfig = stripEsGeneratedIndexSettings(stripAliases(bundle.indexConfig()));
 
     ElasticsearchClient client = EsRuntime.slotClientFor(req);
     try {
@@ -228,7 +228,18 @@ final class EsSnapshotOps {
 
             String body =
                 indexConfig == null ? "{\"mappings\":{},\"settings\":{}}" : indexConfig.toString();
-            EsRuntime.performRawRequest(req, "PUT", "/" + indexName, body);
+            EsRuntime.RawResponse createResp =
+                EsRuntime.performRawRequest(req, "PUT", "/" + indexName, body);
+            if (!createResp.isOk()) {
+              throw new InternalErrorException(
+                  SlotErrorCode.RESTORE_FAILED,
+                  "create index from snapshot failed: HTTP "
+                      + createResp.status()
+                      + ", index="
+                      + indexName
+                      + ", ES says: "
+                      + createResp.body());
+            }
 
             if (!docs.isEmpty()) {
 
@@ -291,24 +302,90 @@ final class EsSnapshotOps {
     return copy;
   }
 
-  private static JsonNode captureIndexConfigRaw(ShellRequest req, String indexName) {
-    try {
-      String response = EsRuntime.performRawRequestWithBody(req, "GET", "/" + indexName);
-      if (response == null) {
+  private static final List<String> ES_GENERATED_INDEX_SETTINGS =
+      List.of("uuid", "creation_date", "provided_name", "version", "history");
 
-        return null;
+  static JsonNode stripEsGeneratedIndexSettings(JsonNode indexConfig) {
+    if (!(indexConfig instanceof ObjectNode obj)
+        || !(obj.get("settings") instanceof ObjectNode settings)) {
+      return indexConfig;
+    }
+    if (!(settings.get("index") instanceof ObjectNode indexSection)) {
+      return indexConfig;
+    }
+    boolean hasAny = false;
+    for (String key : ES_GENERATED_INDEX_SETTINGS) {
+      if (indexSection.has(key)) {
+        hasAny = true;
+        break;
       }
-      JsonNode root = new ObjectMapper().readTree(response);
-      JsonNode inner = root.get(indexName);
-      return inner != null ? inner : null;
-    } catch (java.io.IOException | IllegalStateException e) {
+    }
+    if (!hasAny) {
 
-      log.warn(
-          "[es-driver] capture indexConfig failed (restore will bare-create): index={}",
-          indexName,
+      return indexConfig;
+    }
+
+    ObjectNode copy = (ObjectNode) indexConfig.deepCopy();
+    ObjectNode copyIndex = (ObjectNode) ((ObjectNode) copy.get("settings")).get("index");
+    for (String key : ES_GENERATED_INDEX_SETTINGS) {
+      copyIndex.remove(key);
+    }
+    log.info(
+        "[es-driver] restore stripped ES-generated index settings (read-only metadata, ES"
+            + " rejects them on create: uuid/creation_date/provided_name/version/history)");
+    return copy;
+  }
+
+  static JsonNode captureIndexConfigRaw(ShellRequest req, String indexName) {
+    EsRuntime.RawResponse resp;
+    try {
+      resp = EsRuntime.performRawRequest(req, "GET", "/" + indexName, null);
+    } catch (InternalErrorException e) {
+
+      throw new InternalErrorException(
+          SlotErrorCode.SNAPSHOT_FAILED,
+          "capture indexConfig failed: index=" + indexName + " (transport: " + e.getMessage() + ")",
           e);
+    }
+    if (resp.status() == 404) {
+
       return null;
     }
+    if (!resp.isOk()) {
+
+      throw new InternalErrorException(
+          SlotErrorCode.SNAPSHOT_FAILED,
+          "capture indexConfig failed: HTTP "
+              + resp.status()
+              + ", index="
+              + indexName
+              + ", ES says: "
+              + resp.body());
+    }
+    JsonNode root;
+    try {
+      root = JSON_MAPPER.readTree(resp.body());
+    } catch (JacksonException | IllegalStateException e) {
+
+      throw new InternalErrorException(
+          SlotErrorCode.SNAPSHOT_FAILED,
+          "capture indexConfig response is not valid JSON: index="
+              + indexName
+              + ", ES says: "
+              + resp.body(),
+          e);
+    }
+    JsonNode inner = root.get(indexName);
+    if (inner == null) {
+
+      throw new InternalErrorException(
+          SlotErrorCode.SNAPSHOT_FAILED,
+          "capture indexConfig response missing index key: index="
+              + indexName
+              + ", ES says: "
+              + resp.body());
+    }
+    return inner;
   }
 
   private static boolean isIndexNotFound(ElasticsearchException e) {

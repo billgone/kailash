@@ -47,7 +47,8 @@ public final class ItMysqlContainer {
             .withUsername(ROOT_USER)
             .withPassword(ROOT_PASSWORD)
 
-            .withCommand("--max-connections=" + MAX_CONNECTIONS)
+            .withCommand(
+                "--max-connections=" + MAX_CONNECTIONS, "--log-bin-trust-function-creators=1")
 
             .waitingFor(Wait.forHealthcheck())
             .withStartupTimeout(Duration.ofSeconds(STARTUP_TIMEOUT_SECONDS));

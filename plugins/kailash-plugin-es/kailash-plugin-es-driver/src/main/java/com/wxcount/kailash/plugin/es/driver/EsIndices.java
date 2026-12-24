@@ -76,8 +76,19 @@ final class EsIndices {
     }
     String body =
         indexConfig == null ? "{\"mappings\":{},\"settings\":{}}" : indexConfig.toString();
-    EsRuntime.performRawRequest(
-        EsRuntime.slotBaseUrl(req), req.slotCredentials(), "PUT", "/" + indexName, body);
+    EsRuntime.RawResponse resp =
+        EsRuntime.performRawRequest(
+            EsRuntime.slotBaseUrl(req), req.slotCredentials(), "PUT", "/" + indexName, body);
+    if (!resp.isOk()) {
+      throw new InternalErrorException(
+          SlotErrorCode.PROVISION_FAILED,
+          "create index failed: HTTP "
+              + resp.status()
+              + ", index="
+              + indexName
+              + ", ES says: "
+              + resp.body());
+    }
     log.info("[es-driver] ensureIndex materialized: index={}", indexName);
   }
 

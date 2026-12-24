@@ -57,8 +57,8 @@ Chrome 和 Hatchet 不支持模板分发，这种请求返回 `501 SLOT-1020`。
 
 快照要能恢复到一个全新的空资源上，所以必须带结构而不只是数据。各家 driver 都用数据库自己的原生 dump 工具采集——你拍下的结构，就是新 slot 拿到的结构：约束、索引、视图、类型、默认值，一个不少：
 
-- **PostgreSQL** 对 slot 的 schema 跑 `pg_dump --schema-only`：identity 列、主键/外键/唯一/检查约束、索引、视图、自定义类型（enum/domain/composite）、生成列、注释全部 round-trip；数据面走 COPY 流。模板分发时把快照源 schema 名改写成新 slot 的 schema 名，引用绝不会指回模板。
-- **MySQL** 跑 `mysqldump --single-transaction`（结构 + 存储过程 + 触发器 + 事件，在线一致性读），并把快照源库名在所有出现处全量改写——包括外键 REFERENCES 子句内层和视图/例程定义体里的库名。
+- **PostgreSQL** 对 slot 的 schema 跑 `pg_dump --schema-only`：identity 列、主键/外键/唯一/检查约束、索引、视图、自定义类型（enum/domain/composite）、生成列、注释全部 round-trip；数据面走 COPY 流。含分区表的 schema 也能打快照——表清单不含分区父表。模板分发时把快照源 schema 名改写成新 slot 的 schema 名，引用绝不会指回模板。
+- **MySQL** 跑 `mysqldump --single-transaction --no-tablespaces --skip-masking-policies`（结构 + 存储过程 + 触发器 + 事件，在线一致性读），最小权限的运维账号即可完成导出；快照源库名在所有出现处全量改写——包括外键 REFERENCES 子句内层和视图/例程定义体里的库名。
 - **MinIO** 抓对象内容、contentType、用户元数据（`x-amz-meta-*`）和对象标签（仅当前版本；桶配置归 acquire/spec 面）。
 - **RabbitMQ** 抓拓扑（exchange/queue/binding 及其 arguments），不含消息体。
 - **Redis** 抓全部 key（序列化后的 value + 剩余 TTL）。
@@ -67,6 +67,20 @@ Chrome 和 Hatchet 不支持模板分发，这种请求返回 `501 SLOT-1020`。
 模板分发（acquire 带 snapshotId）除 Chrome 与 Hatchet（返回 `501 SLOT-1020`）外各家均支持。旧版本打的快照（payload 无结构 DDL）仍能恢复到表已存在的 slot，但不能当模板用。
 
 PostgreSQL 快照支持含**双向外键环**的 schema——A 表引用 B、B 表又反过来引用 A。这是合法且常见的形态（Django、Rails 这类 ORM 框架生成的 schema 里很典型），不是数据问题。导出时，环上的表合成一批一起抓（批内先后无所谓），批与批之间仍按「父表先、子表后」的外键依赖顺序排；恢复时，环批里的外键若全部可延迟检查（DEFERRABLE），就整批数据写入后统一检查约束；含不可延迟外键的环批则先删掉环内约束、写入数据后按快照中保存的定义重建。无环 schema 的行为一概照旧。
+
+## 恢复出的对象：属主与保真 { #ownership-and-fidelity-of-restored-objects }
+
+恢复——同 slot 回滚与跨 slot 分发一样——语句由**目标 slot 自己的账号**执行，绝不是实例管理账号：
+
+- **PostgreSQL**：恢复出的对象（表、序列、索引、函数……）属主全部是目标 slot 的角色。消费方可以 `ALTER TABLE`、`DROP INDEX`、替换或删除函数等，与自建 slot 完全一致。修复前对象属主是管理账号——包括 `SECURITY DEFINER` 函数，等于把管理账号的权限开放给了能执行该函数的人——这条越权通道已随属主修复一并消除。
+- **MySQL**：跨 slot 恢复的结构语句由目标 slot 的账号执行并剥除 `DEFINER` 子句，恢复出的视图、存储过程、触发器、事件的定义者 = 目标 slot 账号。修复前定义者一直是**源** slot 的账号，源 slot 释放后这些对象全部报 1449 错误（definer does not exist）不可用。
+- **Elasticsearch**：恢复（回滚与分发一样）按快照自己的映射与设置重建索引。修复前建索引请求必失败——快照里带的 ES 内部设置项被集群拒绝——且失败被忽略，索引落成动态映射加默认设置（keyword 字段悄悄变 `text`、聚合返回 400、副本数丢失）；现在建索引失败会让 restore 带着明确报错失败。
+
+仍然存在的既定边界：
+
+- **PostgreSQL 导出保持 `--no-privileges`**。对其它角色/PUBLIC 的 GRANT/REVOKE 与默认权限不在 payload 里——从快照分发的 slot 起步时没有这些授权，消费方需要自行重授。
+- **MySQL 同 slot 回滚重灌数据时，模板带过来的触发器仍会触发**（灌数据期间临时停用用户触发器是 PostgreSQL 恢复侧的行为）。
+- **Elasticsearch 的 alias 不随快照恢复**——alias 归消费方管，一如既往。
 
 ## restore 与 acquire-with-snapshot：我该用哪个？
 
@@ -95,6 +109,9 @@ Redis 会清空 db 后恢复 key。下面只说明 PostgreSQL 的同 schema 恢�
 
 PostgreSQL driver 对快照中每张表执行 `TRUNCATE`，保留结构，再用 COPY 恢复行数据并
 重置序列；不会重放建表或删表 DDL（CREATE/DROP TABLE）。（唯一例外：外键环批里含不可延迟约束时，会把这些约束临时 DROP 再 ADD。）
+重灌过程有两个细节：数据装载完成后会刷新物化视图（`pg_dump` 导出的是未填充形态，
+即 `WITH NO DATA`；修复前恢复出的物化视图一直是空的，查询报 "has not been populated"）；
+灌数据期间用户触发器被临时停用、灌完再启用——修复前触发器会对灌入的行再触发一遍，审计类表凭空多出行。
 两个直接推论：
 
 - **快照之后新建的对象保留。** 拍快照之后你在 schema 里新加的表、视图等不在快照
@@ -114,8 +131,7 @@ HTTP 请求的超时（以 Elasticsearch 为例——轻请求 10 秒、bulk/翻
 由 driver 代码固定）与 driver 等待整步完成的超时（300 秒）。两者都远小于指令预算，
 所以大批量恢复不会等满 1800 秒才失败——请求级或步级先触顶，走正常失败路径。实际上
 每个 driver 都把实际的数据恢复集中在其中一步、另一步只做清场或空操作——
-PostgreSQL/MySQL/Redis 在 admin 步恢复数据；Elasticsearch/MinIO 的数据恢复与 RabbitMQ 的拓扑恢复
-在 slot 步——所以实际总耗时接近单步预算。acquire-with-snapshot 是单条指令（agent 在
+PostgreSQL/Elasticsearch/MinIO 的数据恢复与 RabbitMQ 的拓扑恢复都在 slot 步（以 slot 自己的凭证执行，恢复出的对象归 slot 账号所有）；MySQL 的模板分发在 slot 步以 slot 账号重建结构，同 slot 回滚的数据重灌在 admin 步（表名全限定，不留会话状态）；Redis 在 admin 步恢复数据——所以实际总耗时接近单步预算。acquire-with-snapshot 是单条指令（agent 在
 指令内部连调两段恢复），因此只有一个 1800 秒预算，按时限档位按 restore 计。
 
 ## 接下来

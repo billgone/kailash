@@ -204,7 +204,8 @@ public class PostgresSlotDriver implements SlotDriver {
     this.properties = properties;
     this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, jdbcFactory);
-    this.snapshotManager = new PgSnapshotManager(connections, snapshotStore, schemaDdlSource);
+    this.snapshotManager =
+        new PgSnapshotManager(connections, snapshotStore, schemaDdlSource, seedConnections);
     this.seedConnections = seedConnections;
   }
 
@@ -223,7 +224,8 @@ public class PostgresSlotDriver implements SlotDriver {
     this.properties = properties;
     this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, probeJdbcFactory);
-    this.snapshotManager = new PgSnapshotManager(connections, snapshotStore, schemaDdlSource);
+    this.snapshotManager =
+        new PgSnapshotManager(connections, snapshotStore, schemaDdlSource, seedConnections);
     this.seedConnections = seedConnections;
   }
 
@@ -756,22 +758,22 @@ public class PostgresSlotDriver implements SlotDriver {
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-
-  }
-
-  @Override
-  public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
     snapshotManager.restoreSameNamespace(req, snapshotRef);
   }
 
   @Override
+  public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+
+  }
+
+  @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    snapshotManager.restoreCrossNamespace(req, snapshotRef);
+
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-
+    snapshotManager.restoreCrossNamespace(req, snapshotRef);
   }
 
   @Override

@@ -102,8 +102,10 @@ class PostgresSlotDriverGuardTest {
           null);
 
   private static final String TABLES_SQL =
-      "SELECT table_name FROM information_schema.tables"
-          + " WHERE table_schema = ? AND table_type = 'BASE TABLE' ORDER BY table_name";
+      "SELECT c.relname FROM pg_class c"
+          + " JOIN pg_namespace n ON n.oid = c.relnamespace"
+          + " WHERE n.nspname = ? AND c.relkind = 'r'"
+          + " ORDER BY c.relname";
 
   private static final String SEQUENCES_SQL =
       "SELECT sequencename FROM pg_sequences WHERE schemaname = ? ORDER BY sequencename";
@@ -524,17 +526,12 @@ class PostgresSlotDriverGuardTest {
   void restore_corruptPayload_throwsRestoreFailed() {
     InMemorySnapshotStore corruptStore = new InMemorySnapshotStore();
     corruptStore.save("pg-snap-corrupt", new byte[] {1, 2, 3});
-    PostgresSlotDriver corruptDriver =
-        new PostgresSlotDriver(
-            catalog,
-            new InMemoryCredentialGroupStore(),
-            new PgPluginProperties(),
-            corruptStore,
-            handle -> jdbc,
-            meterRegistry);
     Slot slot = newSlot("s-restore-corrupt", "tenant_restore_corrupt");
 
-    assertThatThrownBy(() -> corruptDriver.restoreSameNamespace(shell(slot), "pg-snap-corrupt"))
+    assertThatThrownBy(
+            () ->
+                restoreDriverNoConnection(corruptStore)
+                    .restoreSameNamespace(seedReq(slot), "pg-snap-corrupt"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("snapshot payload corrupt or unreadable")
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -547,17 +544,12 @@ class PostgresSlotDriverGuardTest {
     doThrow(new SnapshotStoreException("disk read error"))
         .when(failingStore)
         .load("pg-snap-iofail");
-    PostgresSlotDriver failingDriver =
-        new PostgresSlotDriver(
-            catalog,
-            new InMemoryCredentialGroupStore(),
-            new PgPluginProperties(),
-            failingStore,
-            handle -> jdbc,
-            meterRegistry);
     Slot slot = newSlot("s-restore-iofail", "tenant_restore_iofail");
 
-    assertThatThrownBy(() -> failingDriver.restoreSameNamespace(shell(slot), "pg-snap-iofail"))
+    assertThatThrownBy(
+            () ->
+                restoreDriverNoConnection(failingStore)
+                    .restoreSameNamespace(seedReq(slot), "pg-snap-iofail"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("snapshot payload corrupt or unreadable")
         .hasCauseInstanceOf(SnapshotStoreException.class)
@@ -600,7 +592,7 @@ class PostgresSlotDriverGuardTest {
     Statement stmt = mock(Statement.class);
     when(conn.createStatement()).thenReturn(stmt);
 
-    assertThatCode(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-cyc-ut"))
+    assertThatCode(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-cyc-ut"))
         .doesNotThrowAnyException();
     org.mockito.InOrder order = org.mockito.Mockito.inOrder(stmt, copyManager);
     order.verify(stmt).execute("TRUNCATE TABLE tenant_restore_cyc.t_b CASCADE");
@@ -656,7 +648,7 @@ class PostgresSlotDriverGuardTest {
     when(existsRs.next()).thenReturn(true);
     when(existsRs.getBoolean(1)).thenReturn(true);
 
-    assertThatCode(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-cyc-nd"))
+    assertThatCode(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-cyc-nd"))
         .doesNotThrowAnyException();
     org.mockito.InOrder order = org.mockito.Mockito.inOrder(stmt, copyManager);
     order.verify(stmt).execute("TRUNCATE TABLE tenant_restore_nd.t_b CASCADE");
@@ -727,7 +719,7 @@ class PostgresSlotDriverGuardTest {
     when(existsRs.next()).thenReturn(true);
     when(existsRs.getBoolean(1)).thenReturn(false);
 
-    assertThatCode(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-cyc-abs"))
+    assertThatCode(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-cyc-abs"))
         .doesNotThrowAnyException();
     verify(stmt, never()).execute(contains("DROP CONSTRAINT"));
     verify(stmt, never()).execute(contains("ADD CONSTRAINT"));
@@ -772,7 +764,8 @@ class PostgresSlotDriverGuardTest {
                                 "FOREIGN KEY (b_id) REFERENCES t_b(id)")))))));
     when(conn.createStatement()).thenReturn(mock(Statement.class));
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-cyc-mism"))
+    assertThatThrownBy(
+            () -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-cyc-mism"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("cycle batch")
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -780,8 +773,7 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
-  void restoreCrossNamespace_legacyPayloadWithoutSchemaDdl_throwsBadRequest() throws SQLException {
-    stubDataSourceChain();
+  void restoreCrossNamespace_legacyPayloadWithoutSchemaDdl_throwsBadRequest() {
     Slot slot =
         provisionedSlot(
             "s-cross-legacy", "tenant_cross_legacy", new SlotCredentials("u1", "p1", null));
@@ -795,7 +787,10 @@ class PostgresSlotDriverGuardTest {
                 Map.of(),
                 List.of("t"))));
 
-    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-legacy"))
+    assertThatThrownBy(
+            () ->
+                restoreDriverNoConnection(store)
+                    .restoreCrossNamespace(seedReq(slot), "pg-snap-legacy"))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("pre-pg_dump format")
         .hasMessageContaining("requires re-snapshot");
@@ -830,7 +825,7 @@ class PostgresSlotDriverGuardTest {
                 List.of("t"),
                 ddl)));
 
-    assertThatCode(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-cross"))
+    assertThatCode(() -> restoreDriver(conn).restoreCrossNamespace(seedReq(slot), "pg-snap-cross"))
         .doesNotThrowAnyException();
 
     org.mockito.InOrder order = org.mockito.Mockito.inOrder(stmt, copyManager, conn);
@@ -882,7 +877,8 @@ class PostgresSlotDriverGuardTest {
         .when(stmt)
         .execute(anyString());
 
-    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-cross-fail"))
+    assertThatThrownBy(
+            () -> restoreDriver(conn).restoreCrossNamespace(seedReq(slot), "pg-snap-cross-fail"))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class)
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -899,7 +895,7 @@ class PostgresSlotDriverGuardTest {
     String ref = driver.snapshot(shell(slot));
     doThrow(new SQLException("autocommit boom")).when(conn).setAutoCommit(false);
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), ref))
+    assertThatThrownBy(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), ref))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class);
     verify(conn).rollback();
@@ -914,7 +910,7 @@ class PostgresSlotDriverGuardTest {
     doThrow(new SQLException("autocommit boom")).when(conn).setAutoCommit(false);
     doThrow(new SQLException("rollback boom")).when(conn).rollback();
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), ref))
+    assertThatThrownBy(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), ref))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class);
     verify(conn).rollback();
@@ -929,7 +925,8 @@ class PostgresSlotDriverGuardTest {
     String ref = driver.snapshot(shell(slot));
     doThrow(new SQLException("close boom")).when(conn).close();
 
-    assertThatCode(() -> driver.restoreSameNamespace(shell(slot), ref)).doesNotThrowAnyException();
+    assertThatCode(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), ref))
+        .doesNotThrowAnyException();
     verify(conn).commit();
   }
 
@@ -950,7 +947,53 @@ class PostgresSlotDriverGuardTest {
     } catch (java.io.IOException neverThrownByMock) {
       throw new IllegalStateException(neverThrownByMock);
     }
+
+    PreparedStatement matviewPs = mock(PreparedStatement.class);
+    java.sql.ResultSet matviewRs = mock(java.sql.ResultSet.class);
+    lenient().when(conn.prepareStatement(anyString())).thenReturn(matviewPs);
+    lenient().when(matviewPs.executeQuery()).thenReturn(matviewRs);
+    lenient().when(matviewRs.next()).thenReturn(false);
     return conn;
+  }
+
+  private PostgresSlotDriver restoreDriver(Connection conn) {
+    return new PostgresSlotDriver(
+        catalog,
+        new InMemoryCredentialGroupStore(),
+        new PgPluginProperties(),
+        store,
+        handle -> jdbc,
+        req -> conn,
+        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        meterRegistry);
+  }
+
+  private PostgresSlotDriver restoreDriverNoConnection(SnapshotStore snapshotStore) {
+    return new PostgresSlotDriver(
+        catalog,
+        new InMemoryCredentialGroupStore(),
+        new PgPluginProperties(),
+        snapshotStore,
+        handle -> jdbc,
+        req -> {
+          throw new IllegalStateException("seed connection not expected in this test");
+        },
+        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        meterRegistry);
+  }
+
+  private PostgresSlotDriver restoreDriverConnectFails() {
+    return new PostgresSlotDriver(
+        catalog,
+        new InMemoryCredentialGroupStore(),
+        new PgPluginProperties(),
+        store,
+        handle -> jdbc,
+        req -> {
+          throw new SQLException("pool exhausted");
+        },
+        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        meterRegistry);
   }
 
   private Slot provisionedSlot(AcquireResult out) {
@@ -1238,10 +1281,7 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
-  void restore_getConnectionFails_skipsRollbackAndClose_throwsRestoreFailed() throws SQLException {
-    DataSource dataSource = mock(DataSource.class);
-    when(jdbc.getDataSource()).thenReturn(dataSource);
-    when(dataSource.getConnection()).thenThrow(new SQLException("pool exhausted"));
+  void restore_getConnectionFails_skipsRollbackAndClose_throwsRestoreFailed() {
     Slot slot =
         provisionedSlot(
             "s-restore-connfail", "tenant_restore_cf", new SlotCredentials("u1", "p1", null));
@@ -1251,7 +1291,8 @@ class PostgresSlotDriverGuardTest {
             new PgSnapshot(
                 "s-restore-connfail", "tenant_restore_cf", Map.of(), Map.of(), List.of())));
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-cf"))
+    assertThatThrownBy(
+            () -> restoreDriverConnectFails().restoreSameNamespace(seedReq(slot), "pg-snap-cf"))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class)
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -1278,7 +1319,7 @@ class PostgresSlotDriverGuardTest {
     Statement stmt = mock(Statement.class);
     when(conn.createStatement()).thenReturn(stmt);
 
-    assertThatCode(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-ec"))
+    assertThatCode(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-ec"))
         .doesNotThrowAnyException();
 
     org.mockito.InOrder order = org.mockito.Mockito.inOrder(copyManager);
@@ -1321,7 +1362,7 @@ class PostgresSlotDriverGuardTest {
                                 "t_a", "c_ab", "FOREIGN KEY (b_id) REFERENCES t_b(id)")))))));
     when(conn.createStatement()).thenReturn(mock(Statement.class));
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-ext"))
+    assertThatThrownBy(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-ext"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("cycle batch tables do not match insertOrder")
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -1345,7 +1386,8 @@ class PostgresSlotDriverGuardTest {
                 List.of("t_a", "t_ghost"))));
     when(conn.createStatement()).thenReturn(mock(Statement.class));
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-miss"))
+    assertThatThrownBy(
+            () -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-miss"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("insertOrder references missing dump")
         .hasMessageContaining("t_ghost")
@@ -1385,14 +1427,14 @@ class PostgresSlotDriverGuardTest {
     when(existsPs.executeQuery()).thenReturn(existsRs);
     when(existsRs.next()).thenReturn(false);
 
-    assertThatThrownBy(() -> driver.restoreSameNamespace(shell(slot), "pg-snap-norow"))
+    assertThatThrownBy(
+            () -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), "pg-snap-norow"))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("constraint exists probe returned no row");
   }
 
   @Test
-  void restoreCrossNamespace_blankSchemaDdl_throwsBadRequest() throws SQLException {
-    stubDataSourceChain();
+  void restoreCrossNamespace_blankSchemaDdl_throwsBadRequest() {
     Slot slot =
         provisionedSlot(
             "s-cross-blank", "tenant_cross_blank", new SlotCredentials("u1", "p1", null));
@@ -1407,7 +1449,10 @@ class PostgresSlotDriverGuardTest {
                 List.of("t"),
                 "   \n")));
 
-    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-blank"))
+    assertThatThrownBy(
+            () ->
+                restoreDriverNoConnection(store)
+                    .restoreCrossNamespace(seedReq(slot), "pg-snap-blank"))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("pre-pg_dump format")
         .hasMessageContaining("requires re-snapshot");
@@ -1415,10 +1460,7 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
-  void restoreCrossNamespace_getConnectionFails_skipsRollbackAndClose() throws SQLException {
-    DataSource dataSource = mock(DataSource.class);
-    when(jdbc.getDataSource()).thenReturn(dataSource);
-    when(dataSource.getConnection()).thenThrow(new SQLException("pool exhausted"));
+  void restoreCrossNamespace_getConnectionFails_skipsRollbackAndClose() {
     Slot slot =
         provisionedSlot(
             "s-cross-connfail", "tenant_cross_cf", new SlotCredentials("u1", "p1", null));
@@ -1433,7 +1475,10 @@ class PostgresSlotDriverGuardTest {
                 List.of(),
                 "CREATE TABLE kg_source04.t (id int);\n")));
 
-    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-cross-cf"))
+    assertThatThrownBy(
+            () ->
+                restoreDriverConnectFails()
+                    .restoreCrossNamespace(seedReq(slot), "pg-snap-cross-cf"))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class)
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
@@ -1464,7 +1509,8 @@ class PostgresSlotDriverGuardTest {
         .execute(anyString());
     doThrow(new SQLException("rollback boom")).when(conn).rollback();
 
-    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-cross-rb"))
+    assertThatThrownBy(
+            () -> restoreDriver(conn).restoreCrossNamespace(seedReq(slot), "pg-snap-cross-rb"))
         .isInstanceOf(InternalErrorException.class)
         .hasCauseInstanceOf(SQLException.class);
     verify(conn).rollback();
@@ -1490,7 +1536,8 @@ class PostgresSlotDriverGuardTest {
     when(conn.createStatement()).thenReturn(stmt);
     doThrow(new SQLException("close boom")).when(conn).close();
 
-    assertThatCode(() -> driver.restoreCrossNamespace(shell(slot), "pg-snap-cross-cl"))
+    assertThatCode(
+            () -> restoreDriver(conn).restoreCrossNamespace(seedReq(slot), "pg-snap-cross-cl"))
         .doesNotThrowAnyException();
     verify(conn).commit();
   }
