@@ -50,8 +50,7 @@ DOWN 实例上的存量 slot 在自己的操作碰到资源之前照常可用；
 
 每一次真实的健康翻转——心跳侧达到防抖阈值的翻下与恢复、断连 DOWN 翻转、注册时的重置（含跨 agent 撞名接管，
 `detail_json` 同步记录 `previousAgentId`）——在业务事务与审计写入都正常完成的前提下，恰记一条
-`INSTANCE_HEALTH_CHANGE` 审计事件（审计行在业务事务提交之后落库；JVM 恰在两者之间的微秒窗口崩溃可能丢这一条
-——全仓审计共用约束，非并发竞态）。仅翻转时记；翻转方向、连续失败计数与探测明细摘要随 `detail_json` 携带。ROOT 可经[审计端点](../api-reference.zh.md#audit)按
+`INSTANCE_HEALTH_CHANGE` 审计事件（审计行与业务行在同一事务里提交，一成一败——全仓审计共用约束，非并发竞态）。仅翻转时记；翻转方向、连续失败计数与探测明细摘要随 `detail_json` 携带。ROOT 可经[审计端点](../api-reference.zh.md#audit)按
 `category` + `eventType` 过滤列出某类别的健康翻转史，再按返回行的 `resourceName` 字段定位到具体实例（查询端点不支持按
 resourceName 过滤）。
 

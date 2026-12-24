@@ -503,6 +503,10 @@ services:
   mysql-meta:
     <<: *defaults
     image: ${MYSQL_IMAGE}
+    command:
+
+      - "--innodb-flush-log-at-trx-commit=2"
+      - "--sync-binlog=0"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
     volumes:

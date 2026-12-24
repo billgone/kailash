@@ -8,7 +8,7 @@ import com.wxcount.kailash.engine.audit.repository.AuditEventEntity;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
-import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -22,7 +22,8 @@ import static org.mockito.Mockito.verify;
 class AuditServiceTruncateTest {
 
   @Mock AuditEventRepository repository;
-  @Mock EntityManagerFactory entityManagerFactory;
+
+  @Mock EntityManager entityManager;
 
   @org.junit.jupiter.api.BeforeAll
   static void installMetaJson() {
@@ -33,7 +34,7 @@ class AuditServiceTruncateTest {
 
   @Test
   void record_overlongOperatorAndDetailJson_truncatedToLimits() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
     String longOperator = "u".repeat(300);
     String longDetail = "d".repeat(70_000);
 
@@ -66,7 +67,7 @@ class AuditServiceTruncateTest {
 
   @Test
   void record_exactBoundaryAndNull_preservedUnchanged() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
     String exactOperator = "o".repeat(AuditService.OPERATOR_MAX);
     String exactDetail = "x".repeat(AuditService.DETAIL_JSON_MAX);
 

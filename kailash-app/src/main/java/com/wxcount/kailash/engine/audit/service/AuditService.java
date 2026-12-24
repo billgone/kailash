@@ -4,23 +4,15 @@
  */
 package com.wxcount.kailash.engine.audit.service;
 
-import com.wxcount.common.error.SystemErrorCode;
-import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.audit.repository.AuditEventEntity;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.config.KailashMetaJson;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.EntityTransaction;
 import java.time.Instant;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
-@Slf4j
 public class AuditService {
 
   public static final int OPERATOR_MAX = 255;
@@ -28,58 +20,21 @@ public class AuditService {
   public static final int DETAIL_JSON_MAX = 65_536;
 
   private final AuditEventRepository repository;
-  private final EntityManagerFactory entityManagerFactory;
 
-  public AuditService(AuditEventRepository repository, EntityManagerFactory entityManagerFactory) {
+  private final EntityManager entityManager;
+
+  public AuditService(AuditEventRepository repository, EntityManager entityManager) {
     this.repository = repository;
-    this.entityManagerFactory = entityManagerFactory;
+    this.entityManager = entityManager;
   }
 
   public void record(AuditEventRecord record) {
     AuditEventEntity entity = toEntity(record);
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
-      TransactionSynchronizationManager.registerSynchronization(
-          new TransactionSynchronization() {
-            @Override
-            public void afterCompletion(int status) {
-              if (status != STATUS_COMMITTED) {
 
-                if (log.isDebugEnabled()) {
-                  log.debug(
-                      "[audit] business transaction rolled back, dropping audit event, type={}",
-                      entity.getEventType());
-                }
-                return;
-              }
-              persistInLocalTransaction(entity);
-            }
-          });
+      entityManager.persist(entity);
     } else {
       repository.save(entity);
-    }
-  }
-
-  @SuppressWarnings("PMD.CloseResource")
-  private void persistInLocalTransaction(AuditEventEntity entity) {
-    EntityManagerHolder holder =
-        (EntityManagerHolder) TransactionSynchronizationManager.getResource(entityManagerFactory);
-    if (holder == null) {
-
-      throw new InternalErrorException(
-          SystemErrorCode.CONFIGURATION_ERROR,
-          "no EntityManager bound to current thread while transaction synchronization is active");
-    }
-    EntityManager em = holder.getEntityManager();
-    EntityTransaction tx = em.getTransaction();
-    tx.begin();
-    try {
-      em.persist(entity);
-      tx.commit();
-    } catch (RuntimeException e) {
-      if (tx.isActive()) {
-        tx.rollback();
-      }
-      throw e;
     }
   }
 

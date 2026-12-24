@@ -4,15 +4,11 @@
  */
 package com.wxcount.kailash.engine.audit.service;
 
-import com.wxcount.common.error.SystemErrorCode;
-import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.audit.repository.AuditEventEntity;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.EntityTransaction;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,8 +16,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.orm.jpa.EntityManagerHolder;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -32,18 +26,17 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AuditServiceTest {
 
   @Mock AuditEventRepository repository;
 
-  @Mock EntityManagerFactory entityManagerFactory;
+  @Mock EntityManager entityManager;
 
   @Test
   void record_successEvent_persistsAllFields() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
 
     service.record(
         AuditEventRecord.builder()
@@ -79,7 +72,7 @@ class AuditServiceTest {
 
   @Test
   void record_failureEvent_persistsReason() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
 
     service.record(
         AuditEventRecord.builder()
@@ -108,7 +101,7 @@ class AuditServiceTest {
 
   @Test
   void record_attributionColumns_persisted() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
 
     service.record(
         AuditEventRecord.builder()
@@ -132,16 +125,11 @@ class AuditServiceTest {
     assertThat(saved.getExecutionPool()).isEqualTo("TENANT");
   }
 
-  @Mock EntityManager entityManager;
-
-  @Mock EntityTransaction transaction;
-
   @AfterEach
   void tearDownTransactionContext() {
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
       TransactionSynchronizationManager.clearSynchronization();
     }
-    TransactionSynchronizationManager.unbindResourceIfPossible(entityManagerFactory);
     ClientIpContext.clear();
   }
 
@@ -155,108 +143,68 @@ class AuditServiceTest {
         .build();
   }
 
-  private void bindTransactionContext() {
-    TransactionSynchronizationManager.initSynchronization();
-    when(entityManager.getTransaction()).thenReturn(transaction);
-    TransactionSynchronizationManager.bindResource(
-        entityManagerFactory, new EntityManagerHolder(entityManager));
-  }
-
-  private void fireAfterCompletion() {
-    fireAfterCompletion(TransactionSynchronization.STATUS_COMMITTED);
-  }
-
-  private void fireAfterCompletion(int status) {
-    for (TransactionSynchronization sync :
-        TransactionSynchronizationManager.getSynchronizations()) {
-      sync.afterCompletion(status);
-    }
-  }
-
   @Test
-  void record_inTransaction_persistsViaAfterCompletionLocalTransaction() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
-    bindTransactionContext();
+  void record_inTransaction_persistsViaEntityManagerIntoBusinessTransaction() {
+    AuditService service = new AuditService(repository, entityManager);
+    TransactionSynchronizationManager.initSynchronization();
 
     service.record(minimalRecord());
 
-    verify(repository, never()).save(any());
-
-    fireAfterCompletion();
     ArgumentCaptor<AuditEventEntity> persisted = ArgumentCaptor.forClass(AuditEventEntity.class);
     verify(entityManager).persist(persisted.capture());
-
     assertThat(persisted.getValue().getEventType()).isEqualTo(AuditEventType.ACQUIRE.name());
     assertThat(persisted.getValue().getOperator()).isEqualTo("it-runner");
     assertThat(persisted.getValue().getSlotId()).isEqualTo("slot-1");
-    verify(transaction).commit();
-  }
-
-  @Test
-  void record_inTransaction_rolledBack_dropsEventWithoutPersisting() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
-    TransactionSynchronizationManager.initSynchronization();
-    TransactionSynchronizationManager.bindResource(
-        entityManagerFactory, new EntityManagerHolder(entityManager));
-
-    service.record(minimalRecord());
-
-    fireAfterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
-
-    verify(repository, never()).save( any());
-    verify(entityManager, never()).persist( any());
-
-    verifyNoInteractions(entityManager, transaction);
-  }
-
-  @Test
-  void afterCompletion_persistFails_rollsBackAndRethrows() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
-    bindTransactionContext();
-    doThrow(new IllegalStateException("db gone")).when(entityManager).persist(any());
-    when(transaction.isActive()).thenReturn(true);
-
-    service.record(minimalRecord());
-
-    assertThatThrownBy(this::fireAfterCompletion).isInstanceOf(IllegalStateException.class);
-    verify(transaction).rollback();
-  }
-
-  @Test
-  void afterCompletion_commitFailsWithInactiveTx_skipsRollback() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
-    bindTransactionContext();
-    doThrow(new IllegalStateException("commit failed")).when(transaction).commit();
-    when(transaction.isActive()).thenReturn(false);
-
-    service.record(minimalRecord());
-
-    assertThatThrownBy(this::fireAfterCompletion).isInstanceOf(IllegalStateException.class);
-    verify(transaction, never()).rollback();
-  }
-
-  @Test
-  void afterCompletion_withoutBoundEntityManager_failFast() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
-    TransactionSynchronizationManager.initSynchronization();
-
-    service.record(minimalRecord());
-
-    assertThatThrownBy(this::fireAfterCompletion)
-        .isInstanceOfSatisfying(
-            InternalErrorException.class,
-            e -> {
-              assertThat(e.getErrorCode()).isEqualTo(SystemErrorCode.CONFIGURATION_ERROR);
-              assertThat(e.getMessage()).contains("no EntityManager bound");
-            });
 
     verify(repository, never()).save(any());
 
+  }
+
+  @Test
+  void record_inTransaction_persistFailure_propagatesToRollBackBusinessTransaction() {
+    AuditService service = new AuditService(repository, entityManager);
+    TransactionSynchronizationManager.initSynchronization();
+    doThrow(new IllegalStateException("db gone")).when(entityManager).persist(any());
+
+    assertThatThrownBy(() -> service.record(minimalRecord()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("db gone");
+  }
+
+  @Test
+  void record_inTransaction_failureEvent_persistedAlongsideIntentionalFailureWrite() {
+    AuditService service = new AuditService(repository, entityManager);
+    TransactionSynchronizationManager.initSynchronization();
+
+    service.record(
+        AuditEventRecord.builder()
+            .eventType(AuditEventType.ACQUIRE)
+            .outcome(AuditEventRecord.OUTCOME_FAILURE)
+            .slotId("slot-1")
+            .operator("it-runner")
+            .triggerSource(TriggerSource.API)
+            .failureReason("BadRequestException: boom")
+            .build());
+
+    ArgumentCaptor<AuditEventEntity> persisted = ArgumentCaptor.forClass(AuditEventEntity.class);
+    verify(entityManager).persist(persisted.capture());
+    assertThat(persisted.getValue().getOutcome()).isEqualTo(AuditEventRecord.OUTCOME_FAILURE);
+    assertThat(persisted.getValue().getFailureReason()).isEqualTo("BadRequestException: boom");
+  }
+
+  @Test
+  void record_outsideTransaction_doesNotTouchEntityManager() {
+    AuditService service = new AuditService(repository, entityManager);
+
+    service.record(minimalRecord());
+
+    verify(repository).save(any(AuditEventEntity.class));
+    verifyNoInteractions(entityManager);
   }
 
   @Test
   void record_clientIp_explicitWinsOverContext() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
     ClientIpContext.set("9.9.9.9");
 
     service.record(
@@ -275,7 +223,7 @@ class AuditServiceTest {
 
   @Test
   void record_clientIp_fallsBackToThreadLocalThenNull() {
-    AuditService service = new AuditService(repository, entityManagerFactory);
+    AuditService service = new AuditService(repository, entityManager);
 
     ClientIpContext.set("9.9.9.9");
     service.record(minimalRecord());

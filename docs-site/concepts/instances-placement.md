@@ -139,10 +139,10 @@ Every actual health flip — debounce-threshold flips and recoveries from
 heartbeats, disconnect DOWN flips, and register-time resets (including
 cross-agent name-collision takeovers, which record `previousAgentId`) — is
 recorded exactly once as an `INSTANCE_HEALTH_CHANGE` audit event, provided the
-business transaction and its audit write both complete normally (audit rows
-are written after the business transaction commits; a JVM crash in the
-sub-millisecond window between the two can lose the audit row — a platform-wide
-audit constraint, not a concurrency race). Only flips are recorded; the
+business transaction and its audit write both complete normally (the audit
+row is committed in the same transaction as the business row, so the two
+succeed or fail together — a platform-wide audit constraint, not a concurrency
+race). Only flips are recorded; the
 direction, the consecutive-failure counter and a probe-detail summary travel in
 `detail_json`. ROOT can list a category's health-flip
 history via the [audit endpoints](../api-reference.md#audit) with `category` +
