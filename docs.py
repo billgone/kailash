@@ -120,8 +120,15 @@ def _env_file_value(key: str) -> str:
 
 def _run_mkdocs(args: list[str]) -> int:
     _bootstrap()
+
+    wrapper = (
+        "import faulthandler, runpy, sys\n"
+        "faulthandler.dump_traceback_later(600, exit=True)\n"
+        "sys.argv = ['mkdocs'] + sys.argv[1:]\n"
+        "runpy.run_module('mkdocs', run_name='__main__')\n"
+    )
     return subprocess.run(
-        [str(_venv_python()), "-m", "mkdocs", *args],
+        [str(_venv_python()), "-X", "faulthandler", "-c", wrapper, *args],
         cwd=str(REPO_ROOT),
         env=_child_env(),
         check=False,
