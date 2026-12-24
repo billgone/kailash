@@ -5,12 +5,10 @@
 
 from __future__ import annotations
 
-import logging
 import secrets
+import shlex
 import subprocess
 from pathlib import Path
-
-log: logging.Logger = logging.getLogger("kailash.deploy")
 
 def run_command(
     args: list[str],
@@ -22,7 +20,7 @@ def run_command(
     input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
 
-    log.info("[deploy] 执行: %s", " ".join(args))
+    print(f"[deploy] $ {shlex.join(args)}", flush=True)
     try:
         return subprocess.run(
             args,
