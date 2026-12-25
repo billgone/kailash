@@ -5,9 +5,9 @@ import (
 	"log"
 	"os"
 
-	"github.com/egoist/mygo"
 	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 	"github.com/billgone/kailash/tunnel-client/internal/tray"
+	"github.com/egoist/mygo"
 )
 
 var version = "dev"
