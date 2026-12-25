@@ -128,7 +128,7 @@ jobs:
       - name: Checkout pinned tools
         uses: actions/checkout@v4
         with:
-          repository: qiangyt/maven
+          repository: billgone/maven
           ref: ${{ vars.MAVEN_TOOLS_SHA }}
           path: tools-repo
       - name: Validate tag and derive SHA
@@ -156,9 +156,9 @@ jobs:
         run: |
           set -euo pipefail
           PYTHONPATH=tools-repo python3 -m tools.maven_publish rebuild-central \
-            --base-url https://qiangyt.github.io/maven \
+            --base-url https://billgone.github.io/maven \
             --product kailash \
-            --source-repo qiangyt/kailash \
+            --source-repo billgone/kailash \
             --release-tag "$RELEASE_TAG" \
             --release-sha "$RELEASE_SHA" \
             --public-key tools-repo/tools/keys/wxcount-release.asc \

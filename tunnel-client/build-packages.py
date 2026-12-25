@@ -66,7 +66,7 @@ CHISEL_FORK_SHA256: Mapping[str, str] = {
 }
 
 CHISEL_URL_TEMPLATE: str = (
-    "https://github.com/qiangyt/chisel/releases/download/v{version}/chisel_{goos}_{goarch}{suffix}"
+    "https://github.com/billgone/chisel/releases/download/v{version}/chisel_{goos}_{goarch}{suffix}"
 )
 
 GO_LINUX_AMD64_SHA256: str = "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40"

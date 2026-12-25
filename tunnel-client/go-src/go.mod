@@ -27,4 +27,4 @@ require (
 	golang.org/x/text v0.43.0 // indirect
 )
 
-replace github.com/jpillora/chisel => github.com/qiangyt/chisel v1.12.0-wx.2
+replace github.com/jpillora/chisel => github.com/billgone/chisel v1.12.1-0.20261212102848-6057f0f10fdd

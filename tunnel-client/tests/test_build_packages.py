@@ -637,7 +637,7 @@ def full_compile_setup(
     dist: Path = tmp_path / "dist"
     go_src: Path = tmp_path / "go-src"
     downloader = UrlFakeDownloader(
-        [("https://github.com/qiangyt/chisel/", CHISEL_FAKE_BYTES)]
+        [("https://github.com/billgone/chisel/", CHISEL_FAKE_BYTES)]
     )
 
     monkeypatch.setattr(
@@ -812,7 +812,7 @@ def test_chisel_spec_urls_and_sha_values_for_six_targets() -> None:
         assert sha_value == build.CHISEL_FORK_SHA256[f"{target.goos}-{target.goarch}"]
         suffix: str = ".exe" if target.goos == "windows" else ""
         assert url == (
-            f"https://github.com/qiangyt/chisel/releases/download/v{build.CHISEL_FORK_VERSION}/"
+            f"https://github.com/billgone/chisel/releases/download/v{build.CHISEL_FORK_VERSION}/"
             f"chisel_{target.goos}_{target.goarch}{suffix}"
         )
         assert cache_name == f"chisel-{build.CHISEL_FORK_VERSION}-{target.goos}-{target.goarch}"
@@ -872,7 +872,7 @@ def test_chisel_downloaded_verified_and_placed_with_exec_bit(
         dict(build.CHISEL_FORK_SHA256, **{"linux-amd64": sha256(CHISEL_FAKE_BYTES)}),
     )
     downloader = UrlFakeDownloader(
-        [("https://github.com/qiangyt/chisel/", CHISEL_FAKE_BYTES)]
+        [("https://github.com/billgone/chisel/", CHISEL_FAKE_BYTES)]
     )
 
     result: Path = build.install_chisel(
@@ -896,7 +896,7 @@ def test_chisel_sha_mismatch_raises(goos: str, goarch: str, tmp_path: Path) -> N
     out_dir: Path = tmp_path / "out"
     target = next(t for t in build.TARGETS if (t.goos, t.goarch) == (goos, goarch))
     downloader = UrlFakeDownloader(
-        [("https://github.com/qiangyt/chisel/", b"tampered")]
+        [("https://github.com/billgone/chisel/", b"tampered")]
     )
 
     with pytest.raises(RuntimeError, match="chisel-"):

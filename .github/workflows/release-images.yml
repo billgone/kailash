@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
-            ref="ghcr.io/qiangyt/${image}:${VERSION}"
+            ref="ghcr.io/billgone/${image}:${VERSION}"
             inspect="$(mktemp)"
             if docker manifest inspect "${ref}" >"${inspect}" 2>&1; then
               echo "refusing to overwrite existing tag: ${ref}" >&2
@@ -115,7 +115,7 @@ jobs:
           context: kailash-app
           file: kailash-app/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-app:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-app:${{ env.VERSION }}
 
       - name: Build kailash-cdp-relay
         uses: docker/build-push-action@v6
@@ -123,7 +123,7 @@ jobs:
           context: kailash-cdp-relay-app
           file: kailash-cdp-relay-app/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-cdp-relay:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-cdp-relay:${{ env.VERSION }}
 
       - name: Build kailash-agent
         uses: docker/build-push-action@v6
@@ -131,7 +131,7 @@ jobs:
           context: kailash-agent
           file: kailash-agent/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-agent:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-agent:${{ env.VERSION }}
 
       - name: Build kailash-camellia
         uses: docker/build-push-action@v6
@@ -139,7 +139,7 @@ jobs:
           context: kailash-camellia
           file: kailash-camellia/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-camellia:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-camellia:${{ env.VERSION }}
 
       - name: Build kailash-init
         uses: docker/build-push-action@v6
@@ -147,7 +147,7 @@ jobs:
           context: kailash-init
           file: kailash-init/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-init:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-init:${{ env.VERSION }}
 
       - name: Build kailash-chrome
         uses: docker/build-push-action@v6
@@ -155,7 +155,7 @@ jobs:
           context: kailash-chrome
           file: kailash-chrome/Dockerfile
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-chrome:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-chrome:${{ env.VERSION }}
 
       - name: Build kailash-chisel (amd64 + arm64)
         uses: docker/build-push-action@v6
@@ -164,7 +164,7 @@ jobs:
           file: kailash-chisel/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: ${{ inputs.dry_run == false }}
-          tags: ghcr.io/qiangyt/kailash-chisel:${{ env.VERSION }}
+          tags: ghcr.io/billgone/kailash-chisel:${{ env.VERSION }}
 
       - name: Make all seven packages public
         if: ${{ inputs.dry_run == false }}
@@ -186,7 +186,7 @@ jobs:
           set -euo pipefail
           docker logout ghcr.io
           for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
-            ref="ghcr.io/qiangyt/${image}:${VERSION}"
+            ref="ghcr.io/billgone/${image}:${VERSION}"
             docker manifest inspect "${ref}" >/dev/null
             docker pull "${ref}"
             echo "anonymous manifest + pull passed: ${ref}"

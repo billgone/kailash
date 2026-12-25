@@ -33,7 +33,7 @@ jobs:
       - name: Checkout pinned tools
         uses: actions/checkout@v4
         with:
-          repository: qiangyt/maven
+          repository: billgone/maven
           ref: ${{ vars.MAVEN_TOOLS_SHA }}
           path: tools-repo
       - name: Write public-only Maven settings
