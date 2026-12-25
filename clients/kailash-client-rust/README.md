@@ -1,6 +1,6 @@
 # kailash-client (Rust)
 
-Rust client for [kailash](https://github.com/qiangyt/kailash) — a test-resource
+Rust client for [kailash](https://github.com/billgone/kailash) — a test-resource
 control plane that hands out isolated, short-lived infrastructure resources
 (PostgreSQL schemas, Elasticsearch indices, Redis databases, MinIO buckets,
 Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts) as *slots*
@@ -137,15 +137,15 @@ let client = kailash_client::KailashClient::builder(
 `KailashClient` stores the Bearer token as a default header on the reqwest
 client it builds. If you replace `configuration.client`, you also replace that
 header and the configured timeout, so set both on your replacement client.
-See the [main README](https://github.com/qiangyt/kailash) for the full auth
+See the [main README](https://github.com/billgone/kailash) for the full auth
 model, error contract, and plugin/category documentation.
 
 ## Other clients
 
 The same API is available as
-[Java](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-java),
-[Python](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-python),
-[TypeScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-typescript),
-[JavaScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-javascript),
-and [Go](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-go)
+[Java](https://github.com/billgone/kailash/tree/main/clients/kailash-client-java),
+[Python](https://github.com/billgone/kailash/tree/main/clients/kailash-client-python),
+[TypeScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-typescript),
+[JavaScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-javascript),
+and [Go](https://github.com/billgone/kailash/tree/main/clients/kailash-client-go)
 clients.

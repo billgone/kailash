@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/parentmon"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/parentmon"
 )
 
 const (

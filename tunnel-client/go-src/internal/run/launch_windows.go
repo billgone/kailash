@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/procattr"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/procattr"
 )
 
 func Launch(p *Prepared) error {

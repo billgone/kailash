@@ -16,7 +16,7 @@ Two things you do with it: **manage test resources** (when your work needs real 
 a slot, use it, give it back — the full loop is under Managing test resources below) and **drive it
 from your code** through the official client for your language (under Using the kailash clients below).
 
-Full documentation (English + Simplified Chinese): **https://qiangyt.github.io/kailash/** — this skill is the fast
+Full documentation (English + Simplified Chinese): **https://billgone.github.io/kailash/** — this skill is the fast
 path, the docs site is the authoritative reference.
 
 ## When to use
@@ -172,7 +172,7 @@ returned `urls` + `credentials` → release on every exit path.
 | Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `client.slots.release(id)` in `finally` |
 | TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
 | JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`; from plain Node use the deep import `kailash-client-js/wrapper` | callback-style — wrap in a Promise, same shape |
-| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))` then `Build(ctx)` | `client.SlotControllerAPI.Release(ctx, id).Execute()` in `defer` |
+| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))` then `Build(ctx)` | `client.SlotControllerAPI.Release(ctx, id).Execute()` in `defer` |
 | Rust | `kailash-client = "X.Y.Z"` (cargo) | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();` then `slot_controller_api::release(&client.configuration, &slot_id).await?;` — no `finally`, call on every exit path |
 
 The round trip end to end (redis as the example; swap in your category's spec — the field shapes come
@@ -204,7 +204,7 @@ finally:
 
 TypeScript, JavaScript, Go and Rust follow the same shape — build, acquire, use,
 release — with the builder forms in the table above; the docs site
-[clients overview](https://qiangyt.github.io/kailash/clients/) has all six side by side, end to end.
+[clients overview](https://billgone.github.io/kailash/clients/) has all six side by side, end to end.
 
 **Test suites**: the Java client ships the JUnit 5 fixtures that run the whole lifecycle for you —
 `KailashSlot` (manual, `AutoCloseable`: one call acquires and snapshots, `restore()` rolls back before
@@ -269,9 +269,9 @@ The token is valid for 12 hours; after it expires, log in again and update `TOKE
 Every request with a body must carry Content-Length. Chunked uploads (Transfer-Encoding: chunked, e.g. curl -T -) are rejected with 411 before the handler runs; curl -d and curl --data-binary @file.json are fine. The per-request cap is 69 MiB (413). Bodies far above the 69 MiB cap may surface as a connection reset rather than the 413 response.
 
 Per-category fields come from `describe_category` or the docs site category pages. Full endpoint
-reference: [api-reference](https://qiangyt.github.io/kailash/api-reference/). Driving the API
+reference: [api-reference](https://billgone.github.io/kailash/api-reference/). Driving the API
 without any client, and generating your own client from the OpenAPI spec:
-[rest-api](https://qiangyt.github.io/kailash/clients/rest-api/).
+[rest-api](https://billgone.github.io/kailash/clients/rest-api/).
 
 ## MCP tools — mapping intent to tools
 
@@ -327,7 +327,7 @@ Drivers never start or manage containers: infrastructure instances are declared 
 
 Authoring a plugin is its own workflow: use the **`kailash-plugin-dev` skill** for the full SPI
 contract, packaging rules and test setup; the authoritative reference is the docs site
-[Plugin Development](https://qiangyt.github.io/kailash/plugin-development/anatomy/) section, and
+[Plugin Development](https://billgone.github.io/kailash/plugin-development/anatomy/) section, and
 `kailash-plugin-demo` (in-memory, zero containers) is the template to copy from.
 
 ## Diagnosing problems
@@ -399,7 +399,7 @@ acquired by a running test suite**. Release always deprovisions the underlying r
 
 ## Docs & references
 
-- **Official docs site (English + Simplified Chinese)**: https://qiangyt.github.io/kailash/ — quickstart,
+- **Official docs site (English + Simplified Chinese)**: https://billgone.github.io/kailash/ — quickstart,
   concepts, one page per category, clients, guides (JUnit IT / pytest fixtures / credential groups /
   seeds & snapshots / chrome tunnel / web UI), administration, plugin development, API reference, and a
   symptom-first FAQ. When this skill and the docs site disagree, the docs site wins.

@@ -5,8 +5,8 @@ package main
 import (
 	"errors"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/install"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/install"
 )
 
 func preControlCheck(l config.Layout) error { return nil }

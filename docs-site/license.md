@@ -21,5 +21,5 @@ below help you choose; the full LICENSE contains the governing terms.
   typescript, javascript, rust, go}` may be used under their respective MIT
   license terms, including the obligations to retain copyright and license notices.
 
-Full terms: see [LICENSE](https://github.com/qiangyt/kailash/blob/master/LICENSE)
+Full terms: see [LICENSE](https://github.com/billgone/kailash/blob/master/LICENSE)
 in the repository.

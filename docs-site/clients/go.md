@@ -12,7 +12,7 @@ generated `*APIClient`; the typed APIs and models remain directly accessible.
 ## Installation
 
 ```bash
-go get github.com/qiangyt/kailash/clients/kailash-client-go
+go get github.com/billgone/kailash/clients/kailash-client-go
 ```
 
 The Go client is a nested module under `clients/kailash-client-go`. The
@@ -33,7 +33,7 @@ import (
 	"fmt"
 	"log"
 
-	kailashclient "github.com/qiangyt/kailash/clients/kailash-client-go"
+	kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
 )
 
 func main() {

@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/logio"
-	"github.com/qiangyt/kailash/tunnel-client/internal/runstate"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/logio"
+	"github.com/billgone/kailash/tunnel-client/internal/runstate"
 )
 
 var rotationSuffixes = [...]string{"", ".1", ".2", ".3"}

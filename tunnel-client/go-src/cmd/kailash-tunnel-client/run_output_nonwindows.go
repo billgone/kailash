@@ -5,7 +5,7 @@ package main
 import (
 	"os"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
 )
 
 func redirectRunOutput(config.Layout) error { return nil }

@@ -56,7 +56,7 @@ browser's loopback navigations then all dial the wrong host and fail with
 ## Installing the client
 
 Download a package for your platform from the
-[GitHub Releases](https://github.com/qiangyt/kailash/releases) page of the
+[GitHub Releases](https://github.com/billgone/kailash/releases) page of the
 kailash repository. Every release ships per-platform packages plus a
 `SHA256SUMS.txt` (verify what you downloaded against it); `<version>` is the
 release tag without the leading `v`, and `<arch>` is `amd64` or `arm64`.

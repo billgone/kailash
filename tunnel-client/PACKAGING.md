@@ -163,7 +163,7 @@ ldflags 进二进制的 version 输出，换了 commit 不能复用旧产物；�
 | zapp 1.7.1 | 生成 .dmg |
 | resvg 0.51.0 | SVG 渲染（图标生成；只被内网 gen-icons 消费，打包本身不再渲染） |
 | rsrc 0.10.2 | 生成 Windows 图标资源（.syso） |
-| chisel fork `qiangyt/chisel` 1.12.0-wx.2 | 隧道核心，六个目标各一枚——两种模式都由 `build-packages.py` 模块常量 `CHISEL_FORK_VERSION` + 六平台 `CHISEL_FORK_<OS>_<ARCH>_SHA256` 下载校验、缓存 `stage/` |
+| chisel fork `billgone/chisel` 1.12.0-wx.2 | 隧道核心，六个目标各一枚——两种模式都由 `build-packages.py` 模块常量 `CHISEL_FORK_VERSION` + 六平台 `CHISEL_FORK_<OS>_<ARCH>_SHA256` 下载校验、缓存 `stage/` |
 
 Go 的版本号不设常量：唯一真源 = `tunnel-client/go-src/go.mod` 的 `go`
 指令（公开 CI 的 setup-go `go-version-file`、check.py 的 GOTOOLCHAIN、
@@ -313,7 +313,7 @@ chisel-fork=<带 v 的版本>` 一次改齐（该脚本仅内部仓持有）。
 | 旧稿说法 | 现在的事实 |
 |---|---|
 | 构建入口 `build-packages.sh` | 已退役删除；唯一入口是 `build-packages.py` |
-| chisel 用上游 jpillora/chisel 1.12.0 | 用 fork `qiangyt/chisel` 1.12.0-wx.2（带 `--dial-allow` 拨号白名单），build-packages.py 六平台 sha256 常量钉验 |
+| chisel 用上游 jpillora/chisel 1.12.0 | 用 fork `billgone/chisel` 1.12.0-wx.2（带 `--dial-allow` 拨号白名单），build-packages.py 六平台 sha256 常量钉验 |
 | Windows 注册 NSSM 系统服务 | 不用 NSSM、不注册任何系统服务；后台常驻是每用户的 Windows 计划任务 |
 | macOS 出 `.pkg`（pkgbuild） | macOS 出 `.app` + `.dmg`，`.app` 装进 DMG 不单独发布 |
 | Windows `.msi` 用 WiX v5 | MSI 用 nfpm 生成，和 `.deb` 同一个工具 |

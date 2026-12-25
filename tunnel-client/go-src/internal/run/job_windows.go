@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 func createKillOnCloseJob() (windows.Handle, error) {

@@ -21,7 +21,7 @@ plane image contains no drivers; agents execute slot operations.
 !!! note "Start from an example"
 
     If you're unsure how a method should work, start with
-    [`kailash-plugin-demo`](https://github.com/qiangyt/kailash/tree/master/plugins/kailash-plugin-demo).
+    [`kailash-plugin-demo`](https://github.com/billgone/kailash/tree/master/plugins/kailash-plugin-demo).
     It needs no containers and forms the basis of these code examples. Other
     first-party plugins provide full resource-specific implementations.
 

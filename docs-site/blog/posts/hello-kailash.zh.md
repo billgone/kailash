@@ -34,7 +34,7 @@ Elasticsearch 索引、Redis 数据库、Hatchet 租户、MinIO 桶、MySQL 数�
 ## 参与文档贡献
 
 发现错字、缺例子或不好理解的说明，可以直接提 PR。页面都在
-[kailash 仓库的 `docs-site/`](https://github.com/qiangyt/kailash/tree/master/docs-site)，
+[kailash 仓库的 `docs-site/`](https://github.com/billgone/kailash/tree/master/docs-site)，
 用 Markdown 编辑。提交前注意三件事：
 
 - **中英文同步。** 每个英文页 `page.md` 都有内容对应的中文页 `page.zh.md`；
@@ -44,5 +44,5 @@ Elasticsearch 索引、Redis 数据库、Hatchet 租户、MinIO 桶、MySQL 数�
 - **内链只链真实存在的页。** 改名或挪动页面时，连同指向它的链接一起改。
 
 勘误、补题、新指南都欢迎提 PR。站点地址：
-<https://qiangyt.github.io/kailash/>——最快的入口是
+<https://billgone.github.io/kailash/>——最快的入口是
 [快速开始](../../getting-started/quickstart.zh.md)。

@@ -1,6 +1,6 @@
 # kailash-client-js
 
-JavaScript (ESM) client for [kailash](https://github.com/qiangyt/kailash) — a
+JavaScript (ESM) client for [kailash](https://github.com/billgone/kailash) — a
 test-resource control plane that hands out isolated, short-lived infrastructure
 resources (PostgreSQL schemas, Elasticsearch indices, Redis databases, MinIO
 buckets, Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts)
@@ -137,14 +137,14 @@ const client = await KailashClient.builder(
 The client does not retry automatically. The fetch-based
 `auditEventsExportStream()` has no total timeout and is not governed by
 `ApiClient.timeout`; its caller owns reading or cancelling the returned stream.
-See the [main README](https://github.com/qiangyt/kailash) for the full auth model,
+See the [main README](https://github.com/billgone/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 
 ## Other clients
 
 The same API is available as
-[Java](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-java),
-[Python](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-python),
-[TypeScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-typescript),
-[Rust](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-rust), and
-[Go](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-go) clients.
+[Java](https://github.com/billgone/kailash/tree/main/clients/kailash-client-java),
+[Python](https://github.com/billgone/kailash/tree/main/clients/kailash-client-python),
+[TypeScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-typescript),
+[Rust](https://github.com/billgone/kailash/tree/main/clients/kailash-client-rust), and
+[Go](https://github.com/billgone/kailash/tree/main/clients/kailash-client-go) clients.

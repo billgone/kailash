@@ -10,10 +10,10 @@ Kailash 是可自托管的测试资源管理器。它在
 Redis 库、MinIO 桶、MySQL 库、RabbitMQ vhost、Chrome 浏览器上下文——测试
 和编程 agent 随取随用，到期自动回收。
 
-[![CI](https://github.com/qiangyt/kailash/actions/workflows/ci.yml/badge.svg)](https://github.com/qiangyt/kailash/actions/workflows/ci.yml)
-[![Docs](https://github.com/qiangyt/kailash/actions/workflows/docs.yml/badge.svg)](https://qiangyt.github.io/kailash/)
+[![CI](https://github.com/billgone/kailash/actions/workflows/ci.yml/badge.svg)](https://github.com/billgone/kailash/actions/workflows/ci.yml)
+[![Docs](https://github.com/billgone/kailash/actions/workflows/docs.yml/badge.svg)](https://billgone.github.io/kailash/)
 
-> **[《AI 编程时代，测试成了瓶颈》](https://qiangyt.github.io/kailash/zh/blog/2026/12/14/why-kailash/)**——Kailash 背后的完整分析。
+> **[《AI 编程时代，测试成了瓶颈》](https://billgone.github.io/kailash/zh/blog/2026/12/14/why-kailash/)**——Kailash 背后的完整分析。
 
 ## 为什么是 Kailash？
 
@@ -36,7 +36,7 @@ API 接入，agent 走内建的 MCP 服务端和官方 skill。每类资源都�
 ## 快速开始
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash/deploy/full
 cp .env.example .env
 python3 init.py
@@ -48,12 +48,12 @@ python3 check.py --smoke-slot
 
 `init.py` 生成凭证写进 `.env.local`；最后的 `check.py --smoke-slot` 会真实地
 申请、使用、释放一个 slot。完整流程——第一个 slot、seed、快照——见文档站的
-[快速开始](https://qiangyt.github.io/kailash/getting-started/quickstart/)。
+[快速开始](https://billgone.github.io/kailash/getting-started/quickstart/)。
 
 ## 文档
 
-文档在 [qiangyt.github.io/kailash](https://qiangyt.github.io/kailash/)。
-从[快速开始](https://qiangyt.github.io/kailash/getting-started/quickstart/)入门。
+文档在 [billgone.github.io/kailash](https://billgone.github.io/kailash/)。
+从[快速开始](https://billgone.github.io/kailash/getting-started/quickstart/)入门。
 
 ## 许可证
 

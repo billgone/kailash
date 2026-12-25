@@ -17,9 +17,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/runstate"
-	"github.com/qiangyt/kailash/tunnel-client/internal/svc"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/runstate"
+	"github.com/billgone/kailash/tunnel-client/internal/svc"
 )
 
 var taskAsset string

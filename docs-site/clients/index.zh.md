@@ -131,7 +131,7 @@ tags: [client]
         "fmt"
         "log"
 
-        kailashclient "github.com/qiangyt/kailash/clients/kailash-client-go"
+        kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
     )
 
     func main() {
@@ -207,7 +207,7 @@ tags: [client]
 | Python | `kailash-client`（pip） | `KailashClient` | [Python](python.zh.md) |
 | TypeScript | `kailash-client-ts`（npm） | `KailashClient` | [TypeScript](typescript.zh.md) |
 | JavaScript | `kailash-client-js`（npm） | `KailashClient` | [JavaScript](javascript.zh.md) |
-| Go | `github.com/qiangyt/kailash/clients/kailash-client-go`（go get） | `NewKailashClientBuilder` / `KailashClient` | [Go](go.zh.md) |
+| Go | `github.com/billgone/kailash/clients/kailash-client-go`（go get） | `NewKailashClientBuilder` / `KailashClient` | [Go](go.zh.md) |
 | Rust | `kailash-client`（cargo） | `KailashClient` | [Rust](rust.zh.md) |
 
 client 版本跟随 kailash 发版版本——用与你服务器一致的那个版本；已发布的 client 包全部随服务端发版同步定版（Go module 从仓 checkout 消费）。上表坐标以各 client README 的表述为准；当前版本发布到哪里，见各 README。

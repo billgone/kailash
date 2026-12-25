@@ -9,7 +9,7 @@ inspect them, and clean up. It provides 16 common resource-management tools over
 Streamable HTTP, usable by clients such as ZCode, Claude, and Codex that support
 that transport. It doesn't replace every REST endpoint.
 
-Give the agent the bundled [Kailash skill](https://github.com/qiangyt/kailash/blob/master/skills/kailash/SKILL.md)
+Give the agent the bundled [Kailash skill](https://github.com/billgone/kailash/blob/master/skills/kailash/SKILL.md)
 for tool descriptions and operating steps. The protocol is documented at
 [MCP (Model Context Protocol)](https://modelcontextprotocol.io).
 

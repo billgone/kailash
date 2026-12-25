@@ -9,7 +9,7 @@ description: 编写或修改 kailash 插件（新增一种资源 category）—�
 
 如何教 kailash 一种新资源 category（或改一个既有插件的行为）。插件是一对进程内 jar，引擎通过两个标准
 注册机制发现它——kailash core 永远不变。本 skill 是工作契约；权威参考是 docs site 的
-[Plugin Development](https://qiangyt.github.io/kailash/plugin-development/anatomy/) 章节（解剖 → SPI 契约
+[Plugin Development](https://billgone.github.io/kailash/plugin-development/anatomy/) 章节（解剖 → SPI 契约
 → 打包与挂载 → 测试）和第一方源码，尤其是 `plugins/kailash-plugin-demo`（内存态、零容器——照抄的模板）。
 
 ## 你要建的东西

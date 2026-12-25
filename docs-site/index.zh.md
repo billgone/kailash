@@ -22,7 +22,7 @@
 ## 接进你的开发流程
 
 - **写测试**：[API](api-reference.zh.md) 和[六种语言的客户端](clients/index.zh.md)负责资源生命周期，返回的连接信息直接交给被测程序。
-- **用 AI agent**：接上 [MCP](guides/mcp-server.zh.md)，配合[官方 skill](https://github.com/qiangyt/kailash/blob/master/skills/kailash/SKILL.zh.md)准备测试数据、排查失败，不用来回传凭证。
+- **用 AI agent**：接上 [MCP](guides/mcp-server.zh.md)，配合[官方 skill](https://github.com/billgone/kailash/blob/master/skills/kailash/SKILL.zh.md)准备测试数据、排查失败，不用来回传凭证。
 
 ## 支持的服务
 

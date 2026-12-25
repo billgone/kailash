@@ -8,9 +8,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/procattr"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/procattr"
 )
 
 var runNeedsDiagnosticLog = procattr.WithoutConsole

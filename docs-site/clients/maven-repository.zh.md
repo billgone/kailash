@@ -10,7 +10,7 @@ Maven 找不到 Kailash 构件时，先检查仓库配置和版本。公开的 P
 `kailash-redis-common`：
 
 ```text
-https://qiangyt.github.io/maven/
+https://billgone.github.io/maven/
 ```
 
 仓库通过 HTTPS 匿名提供 Maven 构件，不需要账号或 token。
@@ -38,7 +38,7 @@ Maven Central。Central 上传不从源码重新构建任何东西——它按 P
 <repositories>
     <repository>
         <id>wxcount-maven</id>
-        <url>https://qiangyt.github.io/maven/</url>
+        <url>https://billgone.github.io/maven/</url>
     </repository>
 </repositories>
 ```
@@ -53,7 +53,7 @@ Maven Central。Central 上传不从源码重新构建任何东西——它按 P
       <repositories>
         <repository>
           <id>wxcount-maven</id>
-          <url>https://qiangyt.github.io/maven/</url>
+          <url>https://billgone.github.io/maven/</url>
         </repository>
       </repositories>
     </profile>
@@ -69,7 +69,7 @@ Gradle（Kotlin DSL）：
 ```kotlin
 repositories {
     mavenCentral()
-    maven { url = uri("https://qiangyt.github.io/maven/") }
+    maven { url = uri("https://billgone.github.io/maven/") }
 }
 ```
 
@@ -90,7 +90,7 @@ repositories {
 签名公钥随仓库工具一起发布：
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/qiangyt/maven/master/tools/keys/wxcount-release.asc
+curl -fsSLO https://raw.githubusercontent.com/billgone/maven/master/tools/keys/wxcount-release.asc
 gpg --show-keys --with-fingerprint wxcount-release.asc
 ```
 
@@ -112,7 +112,7 @@ bug，不是有意省略。
 
 ## URL 不是永久契约
 
-`https://qiangyt.github.io/maven/` 是当前阶段的消费地址。如果仓库将来迁离
+`https://billgone.github.io/maven/` 是当前阶段的消费地址。如果仓库将来迁离
 GitHub Pages——预案是容量/带宽吃紧时迁 Cloudflare R2——且前面没有挂自定义域名，
 base URL 可能改变，构建侧需要相应更新仓库配置。迁移应保留已发布版本及其内容；
 已缓存到本地的构件通常不需要重新下载。

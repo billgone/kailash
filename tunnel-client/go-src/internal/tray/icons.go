@@ -2,7 +2,7 @@ package tray
 
 import (
 	"embed"
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 var iconAssets embed.FS

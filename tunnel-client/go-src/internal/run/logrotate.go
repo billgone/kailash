@@ -4,7 +4,7 @@ import (
 	"errors"
 	"os"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 var rotateSizeLimit int64 = 5 << 20

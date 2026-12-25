@@ -65,7 +65,7 @@ try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 } catch { }
 
-$GitHubRepo = "qiangyt/kailash"
+$GitHubRepo = "billgone/kailash"
 $SkillName = "kailash"
 $CanonicalSkillDir = Join-Path (Join-Path $HOME ".kailash") "skill\$SkillName"
 $ManifestPath = Join-Path (Join-Path $HOME ".kailash") "install-manifest.json"

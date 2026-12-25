@@ -33,7 +33,7 @@ server，并在 kailash 侧反向注册一个 SOCKS 端口；远程 Chrome 被�
 ## 安装（原生，推荐）
 
 安装包发布在本仓的 GitHub Releases 页面
-（`https://github.com/qiangyt/kailash/releases`）。一次完整发布包含：
+（`https://github.com/billgone/kailash/releases`）。一次完整发布包含：
 
 | 文件 | 是什么 |
 |---|---|
@@ -220,7 +220,7 @@ docker logs kailash-tunnel-client
 ```
 
 镜像与原生包内置的是同一个 chisel fork，发布为
-`ghcr.io/qiangyt/kailash-chisel`。
+`ghcr.io/billgone/kailash-chisel`。
 
 **Docker 里的拨号策略。** 容器与原生 client 的默认一致：只允许回环目标。
 compose 文件里设了

@@ -1,4 +1,4 @@
-module github.com/qiangyt/kailash/tunnel-client
+module github.com/billgone/kailash/tunnel-client
 
 go 1.27.3
 

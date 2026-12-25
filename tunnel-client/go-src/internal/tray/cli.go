@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 type Runner interface {

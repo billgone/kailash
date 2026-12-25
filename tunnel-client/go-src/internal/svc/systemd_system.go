@@ -5,7 +5,7 @@ package svc
 import (
 	"os"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
 )
 
 type systemdSystemManager struct {

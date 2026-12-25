@@ -13,7 +13,7 @@ You'll also need `curl` and `redis-cli` to try the resource yourself.
 ## 1. Get the stack
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash/deploy/full
 ```
 

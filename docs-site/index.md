@@ -26,7 +26,7 @@ per task, no manual provisioning; unreleased resources expire and are reclaimed.
 ## Put it to work
 
 - **Writing tests**: use the [API](api-reference.md) or a [client for your language](clients/index.md). Six language clients cover the resource lifecycle; pass the connection details to the application under test.
-- **Working with an AI agent**: connect [MCP](guides/mcp-server.md) and the [official skill](https://github.com/qiangyt/kailash/blob/master/skills/kailash/SKILL.md) for test-data setup and troubleshooting, without passing credentials back and forth.
+- **Working with an AI agent**: connect [MCP](guides/mcp-server.md) and the [official skill](https://github.com/billgone/kailash/blob/master/skills/kailash/SKILL.md) for test-data setup and troubleshooting, without passing credentials back and forth.
 
 ## Supported services
 

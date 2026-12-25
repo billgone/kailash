@@ -12,7 +12,7 @@
       <repositories>
         <repository>
           <id>wxcount-maven</id>
-          <url>https://qiangyt.github.io/maven/</url>
+          <url>https://billgone.github.io/maven/</url>
         </repository>
         <repository>
           <id>central</id>

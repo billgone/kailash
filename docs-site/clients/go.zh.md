@@ -12,7 +12,7 @@ model 仍可直接访问。
 ## 安装 { #installation }
 
 ```bash
-go get github.com/qiangyt/kailash/clients/kailash-client-go
+go get github.com/billgone/kailash/clients/kailash-client-go
 ```
 
 Go client 是 `clients/kailash-client-go` 下的嵌套 module。仓上发的是裸 `vX.Y.Z` tag；形如
@@ -30,7 +30,7 @@ import (
 	"fmt"
 	"log"
 
-	kailashclient "github.com/qiangyt/kailash/clients/kailash-client-go"
+	kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
 )
 
 func main() {

@@ -1,4 +1,4 @@
-module github.com/qiangyt/kailash/clients/kailash-client-go
+module github.com/billgone/kailash/clients/kailash-client-go
 
 go 1.24
 

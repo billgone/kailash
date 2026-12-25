@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
 )
 
 const WindowsRunKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`

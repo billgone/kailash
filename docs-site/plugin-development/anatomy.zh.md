@@ -16,7 +16,7 @@ tags: [plugin-dev]
 !!! note "从示例开始"
 
     不确定某个方法该怎么写时，先看
-    [`kailash-plugin-demo`](https://github.com/qiangyt/kailash/tree/master/plugins/kailash-plugin-demo)。
+    [`kailash-plugin-demo`](https://github.com/billgone/kailash/tree/master/plugins/kailash-plugin-demo)。
     它不需要容器，是本组代码示例的基础；其他第一方插件提供对应资源的完整实现。
 
 ## 交付物：两个 jar { #the-deliverable-two-jars }

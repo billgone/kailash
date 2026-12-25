@@ -17,7 +17,7 @@ schema、一个 elasticsearch index、一个 redis db、一个 hatchet tenant、
 见下面的「管理测试资源」），以及**在代码里驱动它**（用你所用语言的官方 client——见下面的「在代码里
 用各语言的 kailash client」）。
 
-完整文档（English + 简体中文）：**https://qiangyt.github.io/kailash/** —— 本 skill 是快速通道，docs
+完整文档（English + 简体中文）：**https://billgone.github.io/kailash/** —— 本 skill 是快速通道，docs
 site 才是权威参考。
 
 ## 适用场景
@@ -155,7 +155,7 @@ sweeper 在测试中途回收 slot 就是经典的"一分钟前还好用"事故�
 | Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `finally` 里 `client.slots.release(id)` |
 | TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
 | JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`；纯 Node 用深层导入 `kailash-client-js/wrapper` | 回调式——包一层 Promise，形状相同 |
-| Go | `go get github.com/qiangyt/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))`，再 `Build(ctx)` | `defer` 里 `client.SlotControllerAPI.Release(ctx, id).Execute()` |
+| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))`，再 `Build(ctx)` | `defer` 里 `client.SlotControllerAPI.Release(ctx, id).Execute()` |
 | Rust | `kailash-client = "X.Y.Z"`（cargo） | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();`，再 `slot_controller_api::release(&client.configuration, &slot_id).await?;`——没有 `finally`，每条退出路径都要调 |
 
 端到端的往返（以 redis 为例；换成你的 category 的 spec——字段形状以 `describe_category` 为准）：
@@ -185,7 +185,7 @@ finally:
 ```
 
 TypeScript、JavaScript、Go、Rust 是同一个形状——build、acquire、用、释放——builder 形式见上
-表；docs site 的 [clients 总览](https://qiangyt.github.io/kailash/clients/) 有六种语言并排的端到端例子。
+表；docs site 的 [clients 总览](https://billgone.github.io/kailash/clients/) 有六种语言并排的端到端例子。
 
 **测试套件**：Java client 自带替你把整套生命周期跑起来的 JUnit 5 fixtures——`KailashSlot`（手动式，
 `AutoCloseable`：一次调用完成 acquire + 打快照，`restore()` 在每个测试前滚回，`close()` 释放）和
@@ -246,8 +246,8 @@ token 有效 12 小时；到期后重新登录并更新 `TOKEN`。
 带请求体的请求必须带 Content-Length。chunked 上传（Transfer-Encoding: chunked，例如 curl -T -）在进入处理逻辑之前被拒绝，返回 411；curl -d、curl --data-binary @file.json 没问题。单请求上限 69 MiB（超出返回 413）。明显超过上限的请求体可能表现为连接被重置而非 413 响应。
 
 各 category 的字段从 `describe_category` 或 docs site 的 category 页拿。完整端点参考：
-[api-reference](https://qiangyt.github.io/kailash/api-reference/)。不依赖任何 client 直接驱动 API、
-以及从 OpenAPI spec 生成自己的 client：[rest-api](https://qiangyt.github.io/kailash/clients/rest-api/)。
+[api-reference](https://billgone.github.io/kailash/api-reference/)。不依赖任何 client 直接驱动 API、
+以及从 OpenAPI spec 生成自己的 client：[rest-api](https://billgone.github.io/kailash/clients/rest-api/)。
 
 ## MCP 工具——意图到工具的映射
 
@@ -295,7 +295,7 @@ Driver 从不起容器、不管容器：基础设施实例在归属 agent 的 `a
 （`kailash.plugin.<cat>.enabled` 缺省 false）——第一次 acquire 前先 enable。
 
 写插件是独立的工作流：完整 SPI 契约、打包规则和测试搭建用 **`kailash-plugin-dev` skill**；权威参考是
-docs site 的 [Plugin Development](https://qiangyt.github.io/kailash/plugin-development/anatomy/) 章节，
+docs site 的 [Plugin Development](https://billgone.github.io/kailash/plugin-development/anatomy/) 章节，
 `kailash-plugin-demo`（内存态、零容器）是照抄的模板。
 
 ## 诊断问题
@@ -362,7 +362,7 @@ acquire 的 slot**。release 永远连底层资源一起 deprovision。
 
 ## 文档与参考
 
-- **官方 docs site（English + 简体中文）**：https://qiangyt.github.io/kailash/ —— 快速开始、概念、每个
+- **官方 docs site（English + 简体中文）**：https://billgone.github.io/kailash/ —— 快速开始、概念、每个
   category 一个页面、clients、指南（JUnit IT / pytest fixtures / 凭证组 / seed 与快照 / chrome 隧道 / Web UI）、
   运维管理、插件开发、API 参考，以及一个按症状组织的 FAQ。本 skill 与 docs site 冲突时，以 docs site
   为准。

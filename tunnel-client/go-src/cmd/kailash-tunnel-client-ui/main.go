@@ -6,8 +6,8 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/tray"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/tray"
 )
 
 var version = "dev"

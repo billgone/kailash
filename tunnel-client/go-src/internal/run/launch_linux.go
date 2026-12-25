@@ -5,7 +5,7 @@ package run
 import (
 	"syscall"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 func Launch(p *Prepared) error {

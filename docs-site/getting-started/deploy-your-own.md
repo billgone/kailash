@@ -13,7 +13,7 @@ assemble the configuration yourself:
 ## The full reference stack
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash/deploy/full
 cp .env.example .env
 python3 init.py

@@ -17,4 +17,4 @@ Kailash 使用 **Business Source License 1.1**（BSL / BUSL-1.1）：源码公�
 - **六种语言的 client 适用 MIT**：`kailash-client-{java, python, typescript,
   javascript, rust, go}` 按各自的 MIT 许可证条款使用，包括保留版权及许可证声明等义务。
 
-完整条款见仓内 [LICENSE](https://github.com/qiangyt/kailash/blob/master/LICENSE)。
+完整条款见仓内 [LICENSE](https://github.com/billgone/kailash/blob/master/LICENSE)。

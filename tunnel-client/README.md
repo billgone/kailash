@@ -40,7 +40,7 @@ any port) — that covers kailash use-case URLs, which are always
 ## Installing (native, recommended)
 
 Releases are published on the GitHub Releases page of this repository
-(`https://github.com/qiangyt/kailash/releases`). A full release contains:
+(`https://github.com/billgone/kailash/releases`). A full release contains:
 
 | File | What it is |
 |---|---|
@@ -258,7 +258,7 @@ docker logs kailash-tunnel-client
 ```
 
 The image is the same chisel fork the native packages bundle, published as
-`ghcr.io/qiangyt/kailash-chisel`.
+`ghcr.io/billgone/kailash-chisel`.
 
 **Dial policy in Docker.** The container has the same default as the
 native client: only loopback targets are allowed. The compose file sets

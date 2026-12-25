@@ -25,7 +25,7 @@ sys.path.insert(0, str(REPO_ROOT))
 
 from skills.package import ASSET_NAME_TEMPLATE, TARGET_DIR, read_revision  # noqa: E402
 
-GITHUB_REPO = "qiangyt/kailash"
+GITHUB_REPO = "billgone/kailash"
 TAG_PREFIX = "v"
 DEFAULT_VERSION = "latest"
 RELEASE_NOTES = (

@@ -8,7 +8,7 @@ tags: [guide]
 这里提供 16 个常用资源管理工具，使用 Streamable HTTP；ZCode、Claude、Codex 等支持
 这种传输的客户端都可调用。它不是全部 REST 端点的替代品。
 
-把[内置 Kailash skill](https://github.com/qiangyt/kailash/blob/master/skills/kailash/SKILL.zh.md)
+把[内置 Kailash skill](https://github.com/billgone/kailash/blob/master/skills/kailash/SKILL.zh.md)
 一起提供给 agent，它就有工具说明和操作步骤可参考。协议本身见 [MCP](https://modelcontextprotocol.io)。
 
 ## 连接 { #connect }

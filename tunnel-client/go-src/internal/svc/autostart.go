@@ -1,7 +1,7 @@
 package svc
 
 import (
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
 )
 
 func Autostart(l config.Layout, m Manager, on bool) error {

@@ -17,7 +17,7 @@ it does not host production data.
 Please do **not** report security vulnerabilities through public GitHub issues.
 
 - Preferred: open a private vulnerability report via
-  [GitHub Security Advisories](https://github.com/qiangyt/kailash/security/advisories).
+  [GitHub Security Advisories](https://github.com/billgone/kailash/security/advisories).
 - Alternatively, email **qiangyt@wxcount.com** (please use a descriptive subject such as
   "Kailash security report").
 

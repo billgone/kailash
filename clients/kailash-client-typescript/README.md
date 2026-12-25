@@ -1,6 +1,6 @@
 # kailash-client-ts
 
-TypeScript client for [kailash](https://github.com/qiangyt/kailash) — a
+TypeScript client for [kailash](https://github.com/billgone/kailash) — a
 test-resource control plane that hands out isolated, short-lived infrastructure
 resources (PostgreSQL schemas, Elasticsearch indices, Redis databases, MinIO
 buckets, Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts)
@@ -122,14 +122,14 @@ business requests. It wraps the configured `fetchApi` with an `AbortController`
 and clears the timer as soon as response headers arrive, so reading a streaming
 response body is not cut off. If a request already provides its own
 `init.signal`, the client leaves that signal unchanged. See the
-[main README](https://github.com/qiangyt/kailash) for the full auth model,
+[main README](https://github.com/billgone/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 
 ## Other clients
 
 The same API is available as
-[Java](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-java),
-[Python](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-python),
-[JavaScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-javascript),
-[Rust](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-rust), and
-[Go](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-go) clients.
+[Java](https://github.com/billgone/kailash/tree/main/clients/kailash-client-java),
+[Python](https://github.com/billgone/kailash/tree/main/clients/kailash-client-python),
+[JavaScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-javascript),
+[Rust](https://github.com/billgone/kailash/tree/main/clients/kailash-client-rust), and
+[Go](https://github.com/billgone/kailash/tree/main/clients/kailash-client-go) clients.

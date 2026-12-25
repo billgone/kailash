@@ -5,7 +5,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/qiangyt/kailash.git",
+    "url": "git+https://github.com/billgone/kailash.git",
     "directory": "clients/kailash-client-javascript"
   },
   "files": [

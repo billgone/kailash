@@ -8,7 +8,7 @@ description: Write or modify a kailash plugin (add a resource category) — the 
 How to teach kailash one new resource category (or change an existing plugin's behavior). A plugin is an
 in-process jar pair that the engine discovers through two standard registration mechanisms — the kailash
 core never changes. This skill is the working contract; the authoritative reference is the docs site
-[Plugin Development](https://qiangyt.github.io/kailash/plugin-development/anatomy/) section (anatomy →
+[Plugin Development](https://billgone.github.io/kailash/plugin-development/anatomy/) section (anatomy →
 SPI contract → packaging & loading → testing) and the first-party sources, especially
 `plugins/kailash-plugin-demo` (in-memory, zero containers — the template to copy).
 

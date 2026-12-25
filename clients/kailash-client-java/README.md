@@ -1,6 +1,6 @@
 # kailash-client-java
 
-Java client for [kailash](https://github.com/qiangyt/kailash) — a
+Java client for [kailash](https://github.com/billgone/kailash) — a
 test-resource control plane that hands out isolated, short-lived
 infrastructure resources (PostgreSQL schemas, Elasticsearch indices, Redis
 databases, MinIO buckets, Hatchet tenants, MySQL databases, RabbitMQ vhosts,
@@ -158,10 +158,10 @@ static KailashSlotExtension kailash =
 ## Other clients
 
 The same API is available as
-[Python](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-python),
-[TypeScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-typescript),
-[JavaScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-javascript),
-[Rust](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-rust), and
-[Go](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-go) clients.
-See the [main README](https://github.com/qiangyt/kailash) for the full auth
+[Python](https://github.com/billgone/kailash/tree/main/clients/kailash-client-python),
+[TypeScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-typescript),
+[JavaScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-javascript),
+[Rust](https://github.com/billgone/kailash/tree/main/clients/kailash-client-rust), and
+[Go](https://github.com/billgone/kailash/tree/main/clients/kailash-client-go) clients.
+See the [main README](https://github.com/billgone/kailash) for the full auth
 model, error contract, and plugin/category documentation.

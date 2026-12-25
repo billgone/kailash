@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/runstate"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/runstate"
 )
 
 const (

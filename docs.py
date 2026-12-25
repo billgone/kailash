@@ -280,7 +280,7 @@ SITE_LINK_FILES: tuple[Path, ...] = (
     REPO_ROOT / "skills/kailash/SKILL.md",
 )
 _SITE_LINK_RE: re.Pattern[str] = re.compile(
-    r"https://qiangyt\.github\.io/kailash(/[^\s)\]<>\"'`*。，；、]*)"
+    r"https://billgone\.github\.io/kailash(/[^\s)\]<>\"'`*。，；、]*)"
 )
 _SITE_VERSION_SEG_RE: re.Pattern[str] = re.compile(r"^(?:dev|latest|v?\d+\.\d+)/")
 

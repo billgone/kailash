@@ -1,6 +1,6 @@
 # kailash-client-go
 
-Go client for [kailash](https://github.com/qiangyt/kailash) — a test-resource
+Go client for [kailash](https://github.com/billgone/kailash) — a test-resource
 control plane that hands out isolated, short-lived infrastructure resources
 (PostgreSQL schemas, Elasticsearch indices, Redis databases, MinIO buckets,
 Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts) as *slots*
@@ -14,7 +14,7 @@ Use `NewKailashClientBuilder` to configure a `KailashClient`, then call
 ## Installation
 
 ```bash
-go get github.com/qiangyt/kailash/clients/kailash-client-go
+go get github.com/billgone/kailash/clients/kailash-client-go
 ```
 
 The repository publishes plain `vX.Y.Z` release tags; per-module Go tags of
@@ -37,7 +37,7 @@ import (
 	"fmt"
 	"log"
 
-	kailashclient "github.com/qiangyt/kailash/clients/kailash-client-go"
+	kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
 )
 
 func main() {
@@ -140,15 +140,15 @@ other settings, and does not mutate the caller's instance. The copy keeps its ow
 applies no timeout of its own. Constructing a `Configuration` yourself only
 feeds `NewAPIClient`, bypassing the builder's login and credential handling.
 See the
-[main README](https://github.com/qiangyt/kailash) for the full auth model,
+[main README](https://github.com/billgone/kailash) for the full auth model,
 error contract, and plugin/category documentation.
 
 ## Other clients
 
 The same API is available as
-[Java](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-java),
-[Python](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-python),
-[TypeScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-typescript),
-[JavaScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-javascript),
-and [Rust](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-rust)
+[Java](https://github.com/billgone/kailash/tree/main/clients/kailash-client-java),
+[Python](https://github.com/billgone/kailash/tree/main/clients/kailash-client-python),
+[TypeScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-typescript),
+[JavaScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-javascript),
+and [Rust](https://github.com/billgone/kailash/tree/main/clients/kailash-client-rust)
 clients.

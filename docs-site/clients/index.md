@@ -136,7 +136,7 @@ full retry rules.
         "fmt"
         "log"
 
-        kailashclient "github.com/qiangyt/kailash/clients/kailash-client-go"
+        kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
     )
 
     func main() {
@@ -212,7 +212,7 @@ full retry rules.
 | Python | `kailash-client` (pip) | `KailashClient` | [Python](python.md) |
 | TypeScript | `kailash-client-ts` (npm) | `KailashClient` | [TypeScript](typescript.md) |
 | JavaScript | `kailash-client-js` (npm) | `KailashClient` | [JavaScript](javascript.md) |
-| Go | `github.com/qiangyt/kailash/clients/kailash-client-go` (go get) | `NewKailashClientBuilder` / `KailashClient` | [Go](go.md) |
+| Go | `github.com/billgone/kailash/clients/kailash-client-go` (go get) | `NewKailashClientBuilder` / `KailashClient` | [Go](go.md) |
 | Rust | `kailash-client` (cargo) | `KailashClient` | [Rust](rust.md) |
 
 The client version tracks the kailash release version — use the release that

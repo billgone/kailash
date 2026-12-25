@@ -5,7 +5,7 @@ package run
 import (
 	"os"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
 )
 
 func checkExecutableForm(fi os.FileInfo, path string) error {

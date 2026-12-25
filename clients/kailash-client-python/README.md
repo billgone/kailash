@@ -1,6 +1,6 @@
 # kailash-client (Python)
 
-Python client for [kailash](https://github.com/qiangyt/kailash) — a test-resource
+Python client for [kailash](https://github.com/billgone/kailash) — a test-resource
 control plane that hands out isolated, short-lived infrastructure resources
 (PostgreSQL schemas, Elasticsearch indices, Redis databases, MinIO buckets,
 Hatchet tenants, MySQL databases, RabbitMQ vhosts, Chrome contexts) as *slots*
@@ -129,14 +129,14 @@ the builder value for that request. Connection-pool tuning
 the generated `Configuration` and is baked into the urllib3 pool when the
 `ApiClient` is constructed; these options are not exposed by the facade
 builder (`retries` controls urllib3's transport retries; set 0 to disable them).
-See the [main README](https://github.com/qiangyt/kailash) for the full auth
+See the [main README](https://github.com/billgone/kailash) for the full auth
 model, error contract, and plugin/category documentation.
 
 ## Other clients
 
 The same API is available as
-[Java](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-java),
-[TypeScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-typescript),
-[JavaScript](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-javascript),
-[Rust](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-rust), and
-[Go](https://github.com/qiangyt/kailash/tree/main/clients/kailash-client-go) clients.
+[Java](https://github.com/billgone/kailash/tree/main/clients/kailash-client-java),
+[TypeScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-typescript),
+[JavaScript](https://github.com/billgone/kailash/tree/main/clients/kailash-client-javascript),
+[Rust](https://github.com/billgone/kailash/tree/main/clients/kailash-client-rust), and
+[Go](https://github.com/billgone/kailash/tree/main/clients/kailash-client-go) clients.

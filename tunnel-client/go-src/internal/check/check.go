@@ -11,12 +11,12 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/config"
-	"github.com/qiangyt/kailash/tunnel-client/internal/dialpolicy"
-	"github.com/qiangyt/kailash/tunnel-client/internal/i18n"
-	"github.com/qiangyt/kailash/tunnel-client/internal/run"
-	"github.com/qiangyt/kailash/tunnel-client/internal/runstate"
-	"github.com/qiangyt/kailash/tunnel-client/internal/status"
+	"github.com/billgone/kailash/tunnel-client/internal/config"
+	"github.com/billgone/kailash/tunnel-client/internal/dialpolicy"
+	"github.com/billgone/kailash/tunnel-client/internal/i18n"
+	"github.com/billgone/kailash/tunnel-client/internal/run"
+	"github.com/billgone/kailash/tunnel-client/internal/runstate"
+	"github.com/billgone/kailash/tunnel-client/internal/status"
 )
 
 type Result struct {

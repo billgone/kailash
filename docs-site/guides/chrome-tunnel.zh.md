@@ -48,7 +48,7 @@ docker compose 服务或原生 daemon——两种形态都是配一次后常驻�
 ## 安装 client { #installing-the-client }
 
 从 kailash 仓的
-[GitHub Releases](https://github.com/qiangyt/kailash/releases) 页面下载
+[GitHub Releases](https://github.com/billgone/kailash/releases) 页面下载
 你平台对应的安装包。每次发布都带各平台的包和一份 `SHA256SUMS.txt`（下载后
 先对一下校验值）；`<version>` 是不带 `v` 前缀的发布版本号，`<arch>` 是
 `amd64` 或 `arm64`。

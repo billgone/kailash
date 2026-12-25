@@ -11,10 +11,10 @@ index, a Redis database, a MinIO bucket, a MySQL database, a RabbitMQ vhost, a
 Chrome browser context — to tests and coding agents on demand, and reclaims
 them at expiry.
 
-[![CI](https://github.com/qiangyt/kailash/actions/workflows/ci.yml/badge.svg)](https://github.com/qiangyt/kailash/actions/workflows/ci.yml)
-[![Docs](https://github.com/qiangyt/kailash/actions/workflows/docs.yml/badge.svg)](https://qiangyt.github.io/kailash/)
+[![CI](https://github.com/billgone/kailash/actions/workflows/ci.yml/badge.svg)](https://github.com/billgone/kailash/actions/workflows/ci.yml)
+[![Docs](https://github.com/billgone/kailash/actions/workflows/docs.yml/badge.svg)](https://billgone.github.io/kailash/)
 
-> **[In the AI era, testing becomes the bottleneck](https://qiangyt.github.io/kailash/blog/2026/12/14/why-kailash/)** — the full analysis behind Kailash.
+> **[In the AI era, testing becomes the bottleneck](https://billgone.github.io/kailash/blog/2026/12/14/why-kailash/)** — the full analysis behind Kailash.
 
 ## Why Kailash?
 
@@ -42,7 +42,7 @@ parallelism of running tests.**
 ## Quick start
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash/deploy/full
 cp .env.example .env
 python3 init.py
@@ -55,13 +55,13 @@ python3 check.py --smoke-slot
 `init.py` generates credentials and writes them to `.env.local`; the final
 `check.py --smoke-slot` acquires, uses, and releases a real slot. The full
 walkthrough — first slot, seeds, snapshots — is the
-[Quickstart](https://qiangyt.github.io/kailash/getting-started/quickstart/)
+[Quickstart](https://billgone.github.io/kailash/getting-started/quickstart/)
 on the documentation site.
 
 ## Documentation
 
-Documentation lives at [qiangyt.github.io/kailash](https://qiangyt.github.io/kailash/).
-Start with the [Quickstart](https://qiangyt.github.io/kailash/getting-started/quickstart/).
+Documentation lives at [billgone.github.io/kailash](https://billgone.github.io/kailash/).
+Start with the [Quickstart](https://billgone.github.io/kailash/getting-started/quickstart/).
 
 ## License
 

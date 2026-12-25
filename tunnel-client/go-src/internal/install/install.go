@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/qiangyt/kailash/tunnel-client/internal/svc"
+	"github.com/billgone/kailash/tunnel-client/internal/svc"
 )
 
 type Options struct {

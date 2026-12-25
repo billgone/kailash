@@ -11,7 +11,7 @@ every plugin's sdk/driver pair except demo, and the `kailash-cdp-relay` and
 `kailash-redis-common` libraries:
 
 ```text
-https://qiangyt.github.io/maven/
+https://billgone.github.io/maven/
 ```
 
 It is anonymous: no account, no token — an ordinary Maven directory tree
@@ -43,7 +43,7 @@ following in `pom.xml`:
 <repositories>
     <repository>
         <id>wxcount-maven</id>
-        <url>https://qiangyt.github.io/maven/</url>
+        <url>https://billgone.github.io/maven/</url>
     </repository>
 </repositories>
 ```
@@ -58,7 +58,7 @@ User level — in `~/.m2/settings.xml`, for every build on the machine:
       <repositories>
         <repository>
           <id>wxcount-maven</id>
-          <url>https://qiangyt.github.io/maven/</url>
+          <url>https://billgone.github.io/maven/</url>
         </repository>
       </repositories>
     </profile>
@@ -74,7 +74,7 @@ Gradle (Kotlin DSL):
 ```kotlin
 repositories {
     mavenCentral()
-    maven { url = uri("https://qiangyt.github.io/maven/") }
+    maven { url = uri("https://billgone.github.io/maven/") }
 }
 ```
 
@@ -99,7 +99,7 @@ and are not signed.
 The signing public key is published with the repository tools:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/qiangyt/maven/master/tools/keys/wxcount-release.asc
+curl -fsSLO https://raw.githubusercontent.com/billgone/maven/master/tools/keys/wxcount-release.asc
 gpg --show-keys --with-fingerprint wxcount-release.asc
 ```
 
@@ -122,7 +122,7 @@ be a publishing bug, not an optimization.
 
 ## The URL is not a permanent contract
 
-`https://qiangyt.github.io/maven/` is the consumer URL for now. If the
+`https://billgone.github.io/maven/` is the consumer URL for now. If the
 repository ever migrates off GitHub Pages — the planned fallback is
 Cloudflare R2 for capacity and bandwidth headroom — and no custom domain is
 put in front, the base URL may change and builds must update their repository

@@ -7,7 +7,7 @@ a pull request.
 ## Reporting issues
 
 - Bug reports and feature requests go through
-  [GitHub Issues](https://github.com/qiangyt/kailash/issues). Please use the provided
+  [GitHub Issues](https://github.com/billgone/kailash/issues). Please use the provided
   templates and include reproduction steps.
 - For security vulnerabilities, do **not** open a public issue — follow
   [SECURITY.md](SECURITY.md).
@@ -23,7 +23,7 @@ Prerequisites:
 - Go 1.24+ and a Rust toolchain — needed for the Go and Rust client modules
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash
 ./mvnw install
 ```

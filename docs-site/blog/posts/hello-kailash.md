@@ -43,7 +43,7 @@ API reference and FAQ for quick lookups:
 
 Found a typo, a missing example, or an explanation that's hard to follow?
 Send a pull request. Pages are Markdown under
-[`docs-site/` in the kailash repository](https://github.com/qiangyt/kailash/tree/master/docs-site).
+[`docs-site/` in the kailash repository](https://github.com/billgone/kailash/tree/master/docs-site).
 Keep three things in mind before submitting:
 
 - **Keep English and Chinese in sync.** Every English page `page.md` has a
@@ -56,5 +56,5 @@ Keep three things in mind before submitting:
   so renaming or moving a page includes updating the links to it.
 
 Fixes, missing topics and new guides are welcome as pull requests. The site
-lives at <https://qiangyt.github.io/kailash/> — the fastest way in is the
+lives at <https://billgone.github.io/kailash/> — the fastest way in is the
 [Quickstart](../../getting-started/quickstart.md).

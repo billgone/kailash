@@ -11,7 +11,7 @@
 ## 1. 拿到栈资产
 
 ```bash
-git clone https://github.com/qiangyt/kailash.git
+git clone https://github.com/billgone/kailash.git
 cd kailash/deploy/full
 ```
 
