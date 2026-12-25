@@ -285,7 +285,8 @@ services:
   pg-1:
     <<: *defaults
     image: ${POSTGRES_IMAGE}
-    command: ["postgres", "-c", "max_connections=500"]
+
+    command: ["postgres", "-c", "max_connections=500", "-c", "max_wal_size=4GB"]
     environment:
       POSTGRES_USER: ${PG_ADMIN_USER}
       POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD}
