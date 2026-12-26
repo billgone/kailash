@@ -1,0 +1,3220 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/plugin-development/spi-contract/">
+      
+      
+        <link rel="prev" href="../anatomy/">
+      
+      
+        <link rel="next" href="../packaging-loading/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../../zh/plugin-development/spi-contract/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>SPI Contract - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="SPI Contract - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/plugin-development/spi-contract.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/plugin-development/spi-contract/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="SPI Contract - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/plugin-development/spi-contract.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#spi-contract" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              SPI Contract
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh/plugin-development/spi-contract/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy Your Own
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slots & Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs & Credentials
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Auth & Ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis Isolation Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Pinned)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Namespace)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clients
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Clients
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit Integration Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credential Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seeds & Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome Tunnel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Administration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose Stack Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Enablement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meta & Snapshot Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics & Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugin Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anatomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI Contract
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-phase-request-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two-phase request model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dtos-slotspec-seedspec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DTOs: SlotSpec / SeedSpec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-specmodule-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SpecModule metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-slotdriver-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The SlotDriver contract
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The SlotDriver contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#categoryid-and-maxcapacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        categoryId() and maxCapacity()
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-shellrequest-create-the-shell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire(ShellRequest) — create the resource
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquirewithsnapshot-template-distribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquireWithSnapshot — template distribution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#provisionseedrequest-seedpayload-deliver-content" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        provision(SeedRequest, SeedPayload) — deliver content
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deprovisionshellrequest-teardown-must-be-idempotent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        deprovision(ShellRequest) — teardown, must be idempotent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#snapshot-and-the-restore-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        snapshot and the restore pairs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-three-probes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The three probes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#capability-declarations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capability declarations (all abstract)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-two-defaults-supportsagent-and-reconcile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four defaults
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consuming-registered-instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consuming registered instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spring-wiring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spring wiring
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging & Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Your Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tags
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-phase-request-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The two-phase request model
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#dtos-slotspec-seedspec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        DTOs: SlotSpec / SeedSpec
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-specmodule-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        SpecModule metadata
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-slotdriver-contract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The SlotDriver contract
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The SlotDriver contract">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#categoryid-and-maxcapacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        categoryId() and maxCapacity()
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-shellrequest-create-the-shell" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire(ShellRequest) — create the resource
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquirewithsnapshot-template-distribution" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquireWithSnapshot — template distribution
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#provisionseedrequest-seedpayload-deliver-content" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        provision(SeedRequest, SeedPayload) — deliver content
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#deprovisionshellrequest-teardown-must-be-idempotent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        deprovision(ShellRequest) — teardown, must be idempotent
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#snapshot-and-the-restore-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        snapshot and the restore pairs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-three-probes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The three probes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#capability-declarations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Capability declarations (all abstract)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-two-defaults-supportsagent-and-reconcile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The four defaults
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#consuming-registered-instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Consuming registered instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#spring-wiring" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spring wiring
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">plugin-dev</span>
+      
+    
+  </nav>
+
+
+  
+  
+
+
+<h1 id="spi-contract">SPI Contract<a class="headerlink" href="#spi-contract" title="Permanent link">&para;</a></h1>
+<p>When writing a plugin, you'll often need to check request fields, execution
+credentials, and who cleans up after failure. Two interfaces define that work:
+<code>SpecModule</code> in the sdk declares types and translators; <code>SlotDriver</code> executes
+operations. The sections below follow the implementation order.</p>
+<p><code>SpecModule</code> is a metadata object, not its registration file. The sdk jar's
+ServiceLoader file names the implementation for host discovery. See
+<a href="../anatomy/">Anatomy</a> for module layout and <a href="../packaging-loading/">Packaging &amp; Loading</a>
+for installation.</p>
+<p>Two SPI surfaces, two discovery channels — they are deliberately different:</p>
+<table>
+<thead>
+<tr>
+<th>Surface</th>
+<th>Jar</th>
+<th>Discovered via</th>
+<th>Registers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SpecModule</code></td>
+<td>sdk</td>
+<td><code>ServiceLoader</code> (<code>META-INF/services/...</code>)</td>
+<td>spec classes + translators + docs</td>
+</tr>
+<tr>
+<td><code>SlotDriver</code> bean</td>
+<td>driver</td>
+<td>Spring Boot auto-configuration (<code>AutoConfiguration.imports</code>)</td>
+<td>behavior</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-two-phase-request-model">The two-phase request model<a class="headerlink" href="#the-two-phase-request-model" title="Permanent link">&para;</a></h2>
+<p>First separate resource management from execution of slot content. The two
+request types express that division, <strong>but do not enforce permission isolation
+at compile time</strong>. Your trusted driver still validates inputs and chooses the
+correct identity for each operation:</p>
+<ul>
+<li><code>ShellRequest</code> supports management operations such as <code>acquire</code>, <code>deprovision</code>,
+  <code>snapshot</code>, <code>restoreSameNamespace(ShellRequest, ref)</code>, and <code>probeLogs</code>.
+  Its <code>ShellSpec spec</code> describes resource-creation parameters. A separate
+  <code>consumerSpec</code> field carries the full consumer spec for dispatch and transport;
+  its presence does not permit executing consumer SQL or documents as admin.</li>
+<li><code>SeedRequest</code> + <code>SeedPayload</code> supports <code>provision</code> and the slot restore step.
+  Consumer content executes with <code>slotCredentials</code>. <code>SeedRequest.instance</code> can
+  also contain a full instance handle for validated administrative work on the
+  consumer's behalf. For example, Elasticsearch validates index templates before
+  installing them over an admin connection, while index configuration and
+  documents use the slot connection.</li>
+</ul>
+<p>The agent fills the full <code>InstanceHandle</code> from its local instance catalog.
+Admin credentials remain on the agent: the control plane does not hold them,
+and consumer REST responses do not expose them. The request types document
+responsibilities; safety still relies on trusted drivers following validation
+and execution-identity rules.</p>
+<h2 id="dtos-slotspec-seedspec">DTOs: <code>SlotSpec</code> / <code>SeedSpec</code><a class="headerlink" href="#dtos-slotspec-seedspec" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nd">@JsonTypeName</span><span class="p">(</span><span class="s">"yourcat"</span><span class="p">)</span><span class="w">               </span><span class="c1">// single source of the discriminator —</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">                                       </span><span class="c1">// engine registration and consumer</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">                                       </span><span class="c1">// spec.category both read it from here</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourSlotSpec</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">SlotSpec</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">category</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"yourcat"</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">resourceName</span><span class="p">(</span><span class="n">String</span><span class="w"> </span><span class="n">slotId</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="s">"yourcat-"</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">slotId</span><span class="p">;</span><span class="w">        </span><span class="c1">// initial resource name; acquire may</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">  </span><span class="p">}</span><span class="w">                                    </span><span class="c1">// override via AcquireResult.resourceName</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="c1">// your parameter fields (with getters Jackson can see) + seed sub-spec:</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">YourSeedSpec</span><span class="w"> </span><span class="nf">seed</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">seed</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1">// null = no seed</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="p">}</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="nd">@JsonTypeName</span><span class="p">(</span><span class="s">"yourcat"</span><span class="p">)</span><span class="w">               </span><span class="c1">// the seed discriminator may share the</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourSeedSpec</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">SeedSpec</span><span class="w"> </span><span class="p">{</span><span class="w">   </span><span class="c1">// slot's name (defaultImpl)</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">  </span><span class="c1">// your seed fields (e.g. seedSql / entries / documents)</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>SlotSpec</code> already provides the common fields, so don't redeclare them in each
+plugin. Decide which your driver supports. A non-null value for an unsupported
+field must return a clear 400 rather than being ignored:</p>
+<ul>
+<li><code>requestedCredentials</code> — join a credential group (optional; see
+  <a href="../../guides/credential-groups/">Credential Groups</a>).</li>
+<li><code>precreateResource</code> — tri-state (<code>null</code> = driver default, <code>true</code>/<code>false</code> =
+  consumer override); only meaningful for drivers with a materializable primary
+  resource.</li>
+<li><code>version</code> — requested resource version, validated against
+  <code>supportedVersions()</code> and used as a placement filter
+  (<a href="#capability-declarations">versions</a>).</li>
+<li><code>timeoutSeconds</code> (required), <code>callerApp</code>, <code>callerRun</code> — audit metadata the
+  consumer must fill in; you never read them in the driver.</li>
+<li><code>seed()</code> — the seed sub-spec; <code>null</code> means the category has no seed.</li>
+</ul>
+<h2 id="the-specmodule-report"><code>SpecModule</code> metadata<a class="headerlink" href="#the-specmodule-report" title="Permanent link">&para;</a></h2>
+<p><code>SpecModule</code> is pure metadata — "category → spec classes" plus the translation
+entry points — with zero container dependencies. The engine discovers it
+through <strong>ServiceLoader</strong> and this is the <strong>only</strong> channel: the old
+<code>@Bean SpecModule</code> wiring was removed; a SpecModule that is not in the
+services file does not exist.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourSpecModule</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">SpecModule</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">Class</span><span class="o">&lt;?</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">SlotSpec</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">slotSpecType</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">YourSlotSpec</span><span class="p">.</span><span class="na">class</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">Class</span><span class="o">&lt;?</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">ResourceConnection</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">connectionType</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">YourConnection</span><span class="p">.</span><span class="na">class</span><span class="p">;</span><span class="w">   </span><span class="c1">// the concrete ResourceConnection subclass, @JsonTypeName("yourcat")</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">urlsOf</span><span class="p">(</span><span class="n">ResourceConnection</span><span class="w"> </span><span class="n">connection</span><span class="p">,</span><span class="w"> </span><span class="n">SlotCredentials</span><span class="w"> </span><span class="n">credentials</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="c1">// urls computed at the exit from the persisted connection + this call's credentials;</span>
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">    </span><span class="c1">// delegate to your subclass: return ((YourConnection) connection).deriveUrls(credentials);</span>
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="w">    </span><span class="c1">// (assembly/encoding goes through the shared sdk ConnectionUrls utility — never your own encoder)</span>
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">GaugeFieldDoc</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">gaugeFields</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="w">    </span><span class="c1">// default is List.of(); override to document keys reported in InstanceHealth.gauges</span>
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">List</span><span class="p">.</span><span class="na">of</span><span class="p">();</span>
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">Class</span><span class="o">&lt;?</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">SeedSpec</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">seedSpecType</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">YourSeedSpec</span><span class="p">.</span><span class="na">class</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ShellSpec</span><span class="w"> </span><span class="nf">toShellSpec</span><span class="p">(</span><span class="n">SlotSpec</span><span class="w"> </span><span class="n">spec</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">    </span><span class="c1">// consumer spec → phase-one shell parameters; reject illegal identifiers</span>
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">    </span><span class="c1">// here (fail-fast at translation time — they never reach the driver)</span>
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">YourSpecTranslator</span><span class="p">.</span><span class="na">toShellSpec</span><span class="p">((</span><span class="n">YourSlotSpec</span><span class="p">)</span><span class="w"> </span><span class="n">spec</span><span class="p">);</span>
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>
+<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">SeedPayload</span><span class="w"> </span><span class="nf">toSeedPayload</span><span class="p">(</span><span class="n">SlotSpec</span><span class="w"> </span><span class="n">spec</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">YourSpecTranslator</span><span class="p">.</span><span class="na">toSeedPayload</span><span class="p">((</span><span class="n">YourSlotSpec</span><span class="p">)</span><span class="w"> </span><span class="n">spec</span><span class="p">);</span><span class="w">  </span><span class="c1">// null = no content</span>
+<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>
+<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">description</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* one-liner: what this resource is, when to use it */</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">usage</span><span class="p">()</span><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="cm">/* copy-paste acquire JSON + how to use the credentials */</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a><span class="p">}</span>
+</code></pre></div>
+<p>Registration file inside the <strong>sdk</strong> jar —
+<code>src/main/resources/META-INF/services/com.wxcount.kailash.sdk.spi.SpecModule</code>,
+one fully-qualified class name per line:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>com.example.yourplugin.YourSpecModule
+</code></pre></div>
+<p>Contract notes:</p>
+<ul>
+<li>The discriminator name is <strong>not</strong> declared in the SpecModule — the single
+  source is the <code>@JsonTypeName</code> annotation on the DTO class. The engine builds
+  the "discriminator → class" mapping from the annotations when registering
+  your classes with the JSON mapper.</li>
+<li><strong>The connection subclass</strong> (<code>connectionType()</code>) is a <code>ResourceConnection</code>
+  subclass annotated <code>@JsonTypeName("yourcat")</code>, carrying the common
+  <code>scheme</code>/<code>host</code>/<code>port</code> plus your category's own fields. It is a value
+  object: implement <code>equals</code>/<code>hashCode</code> over the <strong>full</strong> field set
+  (<code>getClass()</code>-based, comparing the base trio through the getters — the base
+  declares neither method). Registering it (engine, agent, and the slot-row
+  JSON converter all read <code>connectionType()</code>) is what makes <code>AcquireResult</code>
+  round-trip to your concrete class.</li>
+<li><code>urlsOf(connection, credentials)</code> computes the category's <code>urls</code> key set at
+  the exit (acquire responses and slot list rows) from the persisted
+  connection + that call's credentials — never persisted, never your own
+  encoder: the shared <code>com.wxcount.kailash.sdk.dto.ConnectionUrls</code> utility
+  owns assembly/encoding/masking. Plain keys carry no credentials;
+  <code>Auth</code>-suffixed keys carry them. A category with no URL (demo) returns an
+  empty map.</li>
+<li><code>default List&lt;GaugeFieldDoc&gt; gaugeFields()</code> defaults to <code>List.of()</code>.
+  Override it to document the keys your driver writes into
+  <code>InstanceHealth.gauges</code> during instance probing. The <code>gaugeFields</code> component
+  of <code>GET /api/categories/{category}</code> detail comes from this report entry.</li>
+<li><code>seedSpecType()</code> defaults to <code>null</code> — categories without seeds (hatchet,
+  chrome) keep the default.</li>
+<li><code>payloadType()</code> defaults to <code>null</code> — the phase-two payload subclass to
+  register on both JSON mappers; categories without a payload carrier keep the
+  default.</li>
+<li><code>resourceSlotCount()</code> defaults to <code>0</code> — the category's slotted-resource
+  domain size. <code>0</code> means names are derived randomly; a positive value declares
+  positions <code>[0, n)</code> and lets the engine pick the smallest free position.</li>
+<li><code>requiresBareHttpEndpoint()</code> defaults to <code>false</code>. Override it to <code>true</code>
+  when this category accepts only a bare <code>http(s)://host:port</code> endpoint
+  (lowercase scheme, explicit port in 1-65535, no user info, and no
+  path/query/fragment beyond a single trailing slash). The
+  engine validates the shape during <code>agent.register</code>. This is a WebSocket
+  notify, not an HTTP request: the whole declaration is rejected with a
+  400-class <code>BadRequestException</code>, and the agent sees the WebSocket disconnect
+  with the close reason truncated to 120 bytes.
+  MinIO overrides it to <code>true</code>; PostgreSQL JDBC URLs do not need this rule.</li>
+<li><code>toSeedPayload(SlotSpec, SeedSpec)</code> is a second translation entry for the
+  standalone provision endpoint: data comes from the request body seed, the
+  structural base from the slot's persisted spec. Default <code>null</code>; only
+  override it if your provision is driven by both.</li>
+<li><code>description()</code> / <code>usage()</code> feed the category detail endpoint and the
+  <code>describe_category</code> MCP tool.</li>
+</ul>
+<h2 id="the-slotdriver-contract">The <code>SlotDriver</code> contract<a class="headerlink" href="#the-slotdriver-contract" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourSlotDriver</span><span class="w"> </span><span class="kd">implements</span><span class="w"> </span><span class="n">SlotDriver</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="c1">// --- identity &amp; capacity -------------------------------------------------</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">categoryId</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="s">"yourcat"</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">   </span><span class="c1">// must equal @JsonTypeName</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="nf">maxCapacity</span><span class="p">()</span><span class="w">   </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="mi">50</span><span class="p">;</span><span class="w"> </span><span class="p">}</span><span class="w">          </span><span class="c1">// per-instance capacity ceiling</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="nf">supportedVersions</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">List</span><span class="p">.</span><span class="na">of</span><span class="p">();</span><span class="w"> </span><span class="p">}</span><span class="w">  </span><span class="c1">// no version concept</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">  </span><span class="c1">// --- capability declarations (all abstract — no defaults) --</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">boolean</span><span class="w"> </span><span class="nf">requiresInstances</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">boolean</span><span class="w"> </span><span class="nf">requiresAdminCredentials</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">OptionalInt</span><span class="w"> </span><span class="nf">pickResourceSlot</span><span class="p">(</span><span class="n">Collection</span><span class="o">&lt;</span><span class="n">String</span><span class="o">&gt;</span><span class="w"> </span><span class="n">names</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="n">OptionalInt</span><span class="p">.</span><span class="na">empty</span><span class="p">();</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">InstanceHealth</span><span class="w"> </span><span class="nf">probeInstanceHealth</span><span class="p">(</span><span class="n">InstanceHandle</span><span class="w"> </span><span class="n">h</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">InstanceTcpProbe</span><span class="p">.</span><span class="na">probe</span><span class="p">(</span><span class="n">h</span><span class="p">.</span><span class="na">endpoint</span><span class="p">(),</span><span class="w"> </span><span class="mi">2000</span><span class="p">);</span><span class="w">   </span><span class="c1">// plain TCP probe</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">  </span><span class="c1">// --- interface defaults --------------------------------------------------</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="w">  </span><span class="c1">// supportsAgent: not overridden = "yes, BYOC instances welcome".</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="w">  </span><span class="c1">// performsInlineSeedProvision: not overridden = explicit follow-up provision.</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="w">  </span><span class="c1">// validateInstanceDeclaration: not overridden = no extra declaration checks.</span>
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a><span class="w">  </span><span class="c1">// reconcile: not overridden = "this category cannot reconcile" — the default</span>
+<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="w">  </span><span class="c1">//   throws InternalErrorException / sys.illegal_state (500; see below).</span>
+<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">boolean</span><span class="w"> </span><span class="nf">supportsAgent</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">true</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">boolean</span><span class="w"> </span><span class="nf">performsInlineSeedProvision</span><span class="p">()</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">false</span><span class="p">;</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">validateInstanceDeclaration</span><span class="p">(</span><span class="n">InstanceHandle</span><span class="w"> </span><span class="n">instance</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ReconcileResult</span><span class="w"> </span><span class="nf">reconcile</span><span class="p">(</span><span class="n">InstanceHandle</span><span class="w"> </span><span class="n">instance</span><span class="p">,</span><span class="w"> </span><span class="n">Collection</span><span class="o">&lt;</span><span class="n">Slot</span><span class="o">&gt;</span><span class="w"> </span><span class="n">slots</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a><span class="w">    </span><span class="k">throw</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InternalErrorException</span><span class="p">(</span><span class="n">SystemErrorCode</span><span class="p">.</span><span class="na">ILLEGAL_STATE</span><span class="p">,</span><span class="w"> </span><span class="s">"driver of category '"</span>
+<a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="w">        </span><span class="o">+</span><span class="w"> </span><span class="n">categoryId</span><span class="p">()</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"' does not support reconcile"</span><span class="p">);</span>
+<a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-3-29" name="__codelineno-3-29" href="#__codelineno-3-29"></a>
+<a id="__codelineno-3-30" name="__codelineno-3-30" href="#__codelineno-3-30"></a><span class="w">  </span><span class="c1">// --- lifecycle (phase 1: admin) ------------------------------------------</span>
+<a id="__codelineno-3-31" name="__codelineno-3-31" href="#__codelineno-3-31"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquire</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-32" name="__codelineno-3-32" href="#__codelineno-3-32"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquireWithSnapshot</span><span class="p">(</span>
+<a id="__codelineno-3-33" name="__codelineno-3-33" href="#__codelineno-3-33"></a><span class="w">      </span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">SeedPayload</span><span class="w"> </span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-34" name="__codelineno-3-34" href="#__codelineno-3-34"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">SlotDrivers</span><span class="p">.</span><span class="na">acquireWithSnapshotComposition</span><span class="p">(</span><span class="k">this</span><span class="p">,</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">);</span>
+<a id="__codelineno-3-35" name="__codelineno-3-35" href="#__codelineno-3-35"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-3-36" name="__codelineno-3-36" href="#__codelineno-3-36"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">deprovision</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-37" name="__codelineno-3-37" href="#__codelineno-3-37"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="nf">snapshot</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-38" name="__codelineno-3-38" href="#__codelineno-3-38"></a>
+<a id="__codelineno-3-39" name="__codelineno-3-39" href="#__codelineno-3-39"></a><span class="w">  </span><span class="c1">// --- lifecycle (phase 2: slot credentials) --------------------------------</span>
+<a id="__codelineno-3-40" name="__codelineno-3-40" href="#__codelineno-3-40"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">provision</span><span class="p">(</span><span class="n">SeedRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">SeedPayload</span><span class="w"> </span><span class="n">payload</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-41" name="__codelineno-3-41" href="#__codelineno-3-41"></a>
+<a id="__codelineno-3-42" name="__codelineno-3-42" href="#__codelineno-3-42"></a><span class="w">  </span><span class="c1">// --- snapshot restore: same = rollback, cross = template distribution ------</span>
+<a id="__codelineno-3-43" name="__codelineno-3-43" href="#__codelineno-3-43"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">restoreSameNamespace</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span><span class="w">  </span><span class="c1">// admin step</span>
+<a id="__codelineno-3-44" name="__codelineno-3-44" href="#__codelineno-3-44"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">restoreSameNamespace</span><span class="p">(</span><span class="n">SeedRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-45" name="__codelineno-3-45" href="#__codelineno-3-45"></a><span class="w">    </span><span class="c1">// empty = this category's rollback has no slot step</span>
+<a id="__codelineno-3-46" name="__codelineno-3-46" href="#__codelineno-3-46"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-3-47" name="__codelineno-3-47" href="#__codelineno-3-47"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">restoreCrossNamespace</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="c1">// admin step</span>
+<a id="__codelineno-3-48" name="__codelineno-3-48" href="#__codelineno-3-48"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="kt">void</span><span class="w"> </span><span class="nf">restoreCrossNamespace</span><span class="p">(</span><span class="n">SeedRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span><span class="w">  </span><span class="c1">// slot step</span>
+<a id="__codelineno-3-49" name="__codelineno-3-49" href="#__codelineno-3-49"></a>
+<a id="__codelineno-3-50" name="__codelineno-3-50" href="#__codelineno-3-50"></a><span class="w">  </span><span class="c1">// --- probes ----------------------------------------------------------------</span>
+<a id="__codelineno-3-51" name="__codelineno-3-51" href="#__codelineno-3-51"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ProbeResult</span><span class="p">.</span><span class="na">HealthProbe</span><span class="w"> </span><span class="nf">probeHealth</span><span class="p">(</span><span class="n">Slot</span><span class="w"> </span><span class="n">slot</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-52" name="__codelineno-3-52" href="#__codelineno-3-52"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ProbeResult</span><span class="p">.</span><span class="na">LogsProbe</span><span class="w"> </span><span class="nf">probeLogs</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">page</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">size</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">query</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-53" name="__codelineno-3-53" href="#__codelineno-3-53"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ProbeResult</span><span class="p">.</span><span class="na">StatsProbe</span><span class="w"> </span><span class="nf">probeStats</span><span class="p">(</span><span class="n">Slot</span><span class="w"> </span><span class="n">slot</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-3-54" name="__codelineno-3-54" href="#__codelineno-3-54"></a><span class="p">}</span>
+</code></pre></div>
+<p>That is the full contract surface: 23 methods, <strong>19 abstract + four defaults</strong>
+(three capability declarations — <code>supportsAgent()</code>,
+<code>performsInlineSeedProvision()</code>, <code>reconcile()</code> — plus the declaration hook
+<code>validateInstanceDeclaration()</code>). Every other method is abstract — "this
+category has no such step" is declared with an explicit empty method body
+(plus a comment saying so), never a silent inherited no-op. The defaults must
+also be explicit answers: <code>supportsAgent()</code> defaults to <code>true</code>,
+<code>performsInlineSeedProvision()</code> to <code>false</code>, and <code>reconcile()</code> to throwing
+<code>InternalErrorException</code> (<code>sys.illegal_state</code>, 500 — this category declares no
+reconcile capability; reconcile has no client-facing surface, so a hit means
+the engine's reconcile category list was configured beyond driver capability).
+<code>validateInstanceDeclaration()</code> defaults to a non-null instance check because that
+precondition is universal; it adds no category-specific rules. None of these is a
+silent success fallback. Each method is covered below.</p>
+<h3 id="categoryid-and-maxcapacity"><code>categoryId()</code> and <code>maxCapacity()</code><a class="headerlink" href="#categoryid-and-maxcapacity" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong><code>categoryId()</code> must equal the DTO's <code>@JsonTypeName</code></strong> — otherwise startup
+  reconciliation fails fast on the name mismatch
+  (<a href="../packaging-loading/#startup-reconciliation">reconciliation</a>).</li>
+<li><strong><code>maxCapacity()</code></strong> is the plugin's documented per-instance capacity ceiling.
+  The engine no longer caps declared capacity against it (the check retired
+  with the agent-only topology — <code>capacity ≥ 1</code> is validated, and capacity
+  discipline belongs to whoever writes the <code>agent.yml</code> declaration);
+  placement still counts against each instance's own declared value
+  (pg-1 declares 50, pg-2 may declare 20). First-party drivers
+  expose it as a plugin property (env <code>KAILASH_PLUGIN_&lt;CAT&gt;_MAX_CAPACITY</code>
+  on the agent, default = the original hard-coded value); redis is fixed at
+  16 (the database count) and demo at 1 — neither is configurable.</li>
+</ul>
+<h3 id="acquire-shellrequest-create-the-shell"><code>acquire(ShellRequest)</code> — create the resource<a class="headerlink" href="#acquire-shellrequest-create-the-shell" title="Permanent link">&para;</a></h3>
+<p>Use the instance admin identity here to remove same-name leftovers, create an
+empty resource (index/schema/database/bucket/vhost), and create the slot's role,
+user, or policy. Leave consumer SQL and documents to <code>provision</code>.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nd">@Override</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kd">public</span><span class="w"> </span><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquire</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="c1">// req.slotId() / req.resourceName()  — placeholder resource name (from YourSlotSpec.resourceName)</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="c1">// req.spec()                          — ShellSpec (precreateResource, requestedCredentials, version, ...)</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="c1">// req.instance()                      — InstanceHandle: endpoint + adminCredentials (engine-resolved)</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="p">...</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireResult</span><span class="p">(</span><span class="n">credentials</span><span class="p">,</span><span class="w"> </span><span class="n">finalResourceName</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="p">);</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="c1">// connection = your category's full ResourceConnection subclass, built from</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="c1">// instance.endpoint() / instance.managementUrl() + the slot's facts</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">}</span>
+</code></pre></div>
+<p><strong><code>AcquireResult</code></strong> has three fields: <code>credentials</code> / <code>resourceName</code> /
+<code>connection</code>. The driver owns all three — the connection especially: the
+engine never parses instance addresses and knows no category's connection
+rules, so every driver constructs the full <code>ResourceConnection</code> subclass of
+its category (reading <code>req.instance().endpoint()</code> and
+<code>req.instance().managementUrl()</code> as before) and returns it.</p>
+<ul>
+<li><code>connection</code> is a nullable field of this record only for the
+  fixture/testing shape (the harness in-memory driver) — a production driver
+  always returns its category's full connection. Demo (no network resource)
+  still carries a class: all base fields <code>null</code>.</li>
+<li>Category-specific facts are fields on the connection subclasses — the
+  redis channel prefix, hatchet's management URL, chrome's relay path —
+  not separate write-back fields; there is nothing to hand back
+  separately.</li>
+</ul>
+<p>A database rollback won't remove infrastructure resources already created by
+<code>acquire</code>. Before throwing, your driver must clean up the partial resources
+created by that call. The engine does not write back a failed result.</p>
+<h3 id="acquirewithsnapshot-template-distribution"><code>acquireWithSnapshot</code> — template distribution<a class="headerlink" href="#acquirewithsnapshot-template-distribution" title="Permanent link">&para;</a></h3>
+<p>When an acquire request carries a <code>snapshotId</code>, the engine calls</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquireWithSnapshot</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">,</span><span class="w"> </span><span class="n">SeedPayload</span><span class="w"> </span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="n">String</span><span class="w"> </span><span class="n">snapshotRef</span><span class="p">)</span>
+</code></pre></div>
+<p>instead of plain <code>acquire</code>. Usually you can delegate to
+<code>SlotDrivers.acquireWithSnapshotComposition(this, req, payload, snapshotRef)</code>.
+It calls <strong>acquire → <code>restoreCrossNamespace(ShellRequest, ref)</code> admin step →
+<code>restoreCrossNamespace(SeedRequest, ref)</code> slot step → <code>provision(...)</code> when a
+seed is present</strong>. On failure it calls <code>deprovision</code> before propagating the error.</p>
+<p>The target is a new empty resource, with structure rebuilt by the cross-namespace
+restore steps, not the same-namespace rollback methods. If your resource supports
+a single clone operation, such as an LVM volume, implement it directly instead
+of using the composition helper.</p>
+<h3 id="provisionseedrequest-seedpayload-deliver-content"><code>provision(SeedRequest, SeedPayload)</code> — deliver content<a class="headerlink" href="#provisionseedrequest-seedpayload-deliver-content" title="Permanent link">&para;</a></h3>
+<p>Phase two, running as <strong>the slot's own credentials</strong> (<code>req.slotCredentials()</code>;
+the connection the credentials belong to rides on <code>req.connection()</code>): create
+structures if the payload carries them (idempotent)
+and load the seed. <code>payload == null</code> is a no-op (the translator decided there
+was nothing to do).</p>
+<p>Call-count contract (engine-guaranteed): <strong>at most once per slot</strong>, reachable
+only through three mutually exclusive paths —</p>
+<ol>
+<li>inline after <code>acquire</code>, when the acquire request carried a non-empty seed;</li>
+<li>the provision endpoint, called by the consumer while the slot is
+   <code>ALLOCATED</code> (after that the slot is <code>PROVISIONED</code>; a repeat call is rejected
+   engine-side with 409 <code>SLOT_STATE_CONFLICT</code> and never reaches you);</li>
+<li>inline after the snapshot restore inside <code>acquireWithSnapshot</code>.</li>
+</ol>
+<h3 id="deprovisionshellrequest-teardown-must-be-idempotent"><code>deprovision(ShellRequest)</code> — teardown, must be idempotent<a class="headerlink" href="#deprovisionshellrequest-teardown-must-be-idempotent" title="Permanent link">&para;</a></h3>
+<p>Called on release, timeout reclaim, sweeper reconciliation, and provision
+failure cleanup. Remove what the slot occupied: most categories drop the
+resource itself (schema/database/index/bucket/tenant/browser context);
+slotted categories only clear the data and keep the slot reusable (redis
+<code>FLUSHDB</code>).</p>
+<p><strong>Idempotency contract</strong>: a repeat call against an already-removed or
+never-created resource must succeed as a no-op — the engine's failure retries
+and the sweeper reconciliation loop will call this repeatedly for slots stuck
+in <code>RELEASING</code>.</p>
+<h3 id="snapshot-and-the-restore-pairs"><code>snapshot</code> and the restore pairs<a class="headerlink" href="#snapshot-and-the-restore-pairs" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>snapshot(ShellRequest)</code> — admin, <strong>pure read</strong>. Returns a snapshot
+  reference string; the engine persists it on the snapshot row. On restore the
+  engine passes that same string back as <code>snapshotRef</code> — the value you receive
+  in either restore pair is exactly what <code>snapshot</code> returned. A category that
+  deliberately does not support snapshots (chrome) throws
+  <code>UnsupportedOperationException</code> — that is a legitimate contract form, not an
+  error.</li>
+<li>Rollback and template distribution are <strong>two separate method pairs</strong>, each
+  with an admin step and a slot step:</li>
+<li><code>restoreSameNamespace(ShellRequest, snapshotRef)</code> — the rollback <strong>admin
+    step</strong>: reset the data plane of the slot's own resource with hard-coded
+    commands (<code>TRUNCATE</code>/<code>FLUSHDB</code>/...). No admin step in your category → an
+    explicit empty body with a comment.</li>
+<li><code>restoreSameNamespace(SeedRequest, snapshotRef)</code> — the rollback <strong>slot
+    step</strong>: rebuild structures and reload data using the slot credentials.
+    Structure definitions come from the snapshot payload itself
+    (self-contained). No slot step → an explicit empty body with a comment.
+    The engine always calls the admin step first, then the slot step.</li>
+<li><code>restoreCrossNamespace(ShellRequest, snapshotRef)</code> /
+    <code>restoreCrossNamespace(SeedRequest, snapshotRef)</code> — the <strong>distribution</strong>
+    steps, called only from <code>acquireWithSnapshot</code> (see above): fill a freshly
+    created empty resource, structure rebuilt from the snapshot payload. A
+    category that does not support template distribution (by design, like
+    chrome/hatchet — or because support has not landed) throws
+    <code>UnsupportedOperationException</code>; the engine translates it into a clear
+    501 <code>SLOT-1020</code> response, so "unsupported" is never disguised as an
+    internal error.</li>
+</ul>
+<h3 id="the-three-probes">The three probes<a class="headerlink" href="#the-three-probes" title="Permanent link">&para;</a></h3>
+<p>All three are read-only, invoked on demand through the probe endpoints.</p>
+<ul>
+<li><code>probeHealth(Slot)</code> — unreachable infrastructure or command errors return an
+  unhealthy result. Instance-resolution failures must propagate their project
+  exception instead of appearing as ordinary unhealthy results. Probes are
+  read-only and do not automatically mark a slot <code>FAILED</code>.</li>
+<li><code>probeLogs(ShellRequest, page, size, query)</code> — paged, filterable logs. Most
+  first-party implementations return empty or bounded pages; a category
+  without logs (chrome) throws <code>UnsupportedOperationException</code>.</li>
+<li><code>probeStats(Slot)</code> — document count, size, and extra statistics. Some drivers
+  indicate failure with values such as <code>docCount = -1</code>; others throw. Both
+  must propagate instance-resolution exceptions.</li>
+</ul>
+<h3 id="capability-declarations">Capability declarations (all abstract)<a class="headerlink" href="#capability-declarations" title="Permanent link">&para;</a></h3>
+<p>Implement all five methods below; none has an interface default. Start with
+the minimal values shown and adjust them to the resource's actual capabilities
+rather than advertising behavior it doesn't provide:</p>
+<ul>
+<li><strong><code>supportedVersions()</code></strong> — the resource version
+  patterns you support, e.g. <code>List.of("8.*", "9.*")</code>. Empty list = the category
+  has no version concept (instances must be declared with a null version,
+  specs must not set one). Matching is exact or <code>N.*</code> prefix (<code>"8.*"</code> matches
+  <code>"8.4"</code> but not bare <code>"8"</code>). This is the reporting source for the registered
+  version lists: each agent reads its local driver's list and sends it with
+  every instance it declares; the engine validates each acquire's
+  <code>spec.version</code> against the registered list (400 on mismatch) and placement
+  filters candidate instances by it — one category can serve several versions
+  through the pool (mysql-8 / mysql-9) without the driver forking internally.
+  An acquire whose spec carries no <code>version</code> is eligible for every instance.
+  The categories endpoint exposes the aggregated list.</li>
+<li><strong><code>requiresInstances()</code></strong> — declares whether the category is inherently
+  instanceless (demo). Under the agent-only topology the engine no longer
+  offers an instanceless execution path — every acquire places on a registered
+  instance — so an instanceless-shaped category must run in instance mode
+  (demo's <code>kailash.plugin.demo.instance-mode=true</code>) with one declared anchor
+  instance. Keep the declaration truthful: it documents the category's shape.
+  The driver still self-writes the slot's <code>connection</code> either way (for demo:
+  the all-null-fields subclass — the engine never parses instance addresses).</li>
+<li><strong><code>requiresAdminCredentials()</code></strong> — return <code>false</code> only if you accept
+  unauthenticated instances (redis without a
+  password, demo in instance-mode): declaring the instance without
+  admin credentials becomes legal and your driver treats <code>null</code> as "no auth".</li>
+<li><strong><code>pickResourceSlot(Collection&lt;String&gt; existingResourceNames)</code></strong> — pure
+  function, called with the resource names already taken on that instance.
+  Return an <code>OptionalInt</code> naming the free slot to allocate (redis: the db
+  index); <code>OptionalInt.empty()</code> = your resources are not slotted and names are
+  derived randomly. Slotted categories also declare the domain size on their
+  <code>SpecModule</code> (<code>resourceSlotCount()</code>, sdk report) — the engine's placement
+  picks the smallest free position via the shared sdk helper
+  <code>SlotDrivers.pickResourceSlot(existingResourceNames, resourceSlotCount)</code>,
+  and your driver's override should delegate to the same helper so both sides
+  run one algorithm (redis does).</li>
+<li><strong><code>probeInstanceHealth(InstanceHandle)</code></strong> — instance-level health, consumed
+  by the registration validation chain and the instances list. Implement your
+  driver's real connection path when the endpoint is a URL form (JDBC URL,
+  <code>redis://</code>) or when "port open" is not "service ready" (precedents: ES
+  <code>GET _cluster/health</code>, PG <code>SELECT 1</code>, redis <code>PING</code>). Plain port instances
+  use the sdk helper <code>InstanceTcpProbe.probe(endpoint, 2000)</code> (the body of the
+  former default). This is a different probe from the slot-level
+  <code>probeHealth(Slot)</code> — instance granularity, not resource granularity.
+  Reuse a per-instance cached connection inside the probe rather than dialing
+  fresh each time (rebuilding per probe is how connection leaks happen).</li>
+</ul>
+<h3 id="the-two-defaults-supportsagent-and-reconcile">The four defaults<a class="headerlink" href="#the-two-defaults-supportsagent-and-reconcile" title="Permanent link">&para;</a></h3>
+<p>Everything above is abstract. The interface carries four defaults: three
+capability declarations and one declaration-validation hook. Each default is
+an explicit answer, never a silent fallback:</p>
+<ul>
+<li><strong><code>supportsAgent()</code></strong> (default <code>true</code>) — whether this category accepts
+  instances registered through a BYOC data-plane agent. "Not overridden"
+  means "yes", so existing drivers are untouched; only categories whose slot
+  delivery genuinely cannot work on agent-registered bare instances override
+  to <code>false</code>. The override is declarative only — the registration gate no
+  longer reads it (agent-only topology made <code>agent.register</code> the only
+  registration channel and the engine image carries no drivers; a <code>400</code> at
+  the gate would lock out the stack-local agent's legitimate declarations
+  too): registration succeeds, and the misdeclared bare instance instead
+  fails fast at acquire time, where the driver requires the stack-local
+  admin-plane attributes (<code>CamelliaInstanceAttributes</code>) a bare agent host
+  cannot provide. The proxy-backed redis
+  categories override to <code>false</code>: their delivery needs the proxy and its
+  admin plane, which live in the kailash stack, not on a bare agent host.</li>
+<li><strong><code>performsInlineSeedProvision()</code></strong> (default <code>false</code>) — the in-process
+  contract is bare acquire followed by an explicit <code>provision</code> call. The
+  remote agent dispatcher overrides it to <code>true</code> because the agent executor
+  seeds inline inside the <code>ACQUIRE</code> instruction; the engine then skips its
+  follow-up provision to avoid loading the seed twice.</li>
+<li><strong><code>validateInstanceDeclaration(InstanceHandle)</code></strong> (default: non-null instance
+  check, no category-specific rules) — category-specific validation of an instance
+  declaration. The agent calls it locally at startup, before the first register; an
+  invalid declaration must throw <code>BadRequestException</code> and fail fast, without entering
+  the reconnect loop. MinIO overrides it to require a bare <code>http(s)://host:port</code>
+  endpoint with a lowercase scheme, an explicit port in 1-65535, no user info,
+  an empty path or only <code>/</code>, and no query or
+  fragment. The MinIO driver repeats this check before probing, because the MinIO
+  Java client rejects a non-root path during construction.</li>
+<li><strong><code>reconcile(InstanceHandle, Collection&lt;Slot&gt;)</code></strong> (default throws
+  <code>InternalErrorException</code>, <code>sys.illegal_state</code>, surfaced as a 500) —
+  instance-level reconciliation, run by
+  the engine <strong>once at startup plus periodically</strong> (the interval is
+  configured server-side). The engine hands you every non-deleted slot row
+  bound to that instance; you check the infrastructure side and return the
+  facts in a <code>ReconcileResult</code>:</li>
+<li><code>missingResourceSlotIds</code> — live slots whose underlying resource is gone.
+    You <strong>report</strong> them; the engine — never the driver — flips those slots
+    to <code>FAILED</code> with a conditional update (only <code>ALLOCATED</code>/<code>PROVISIONED</code>
+    rows; zero rows affected means the state already changed and the update
+    is dropped). Missing credentials are not rebuilt: consumers re-acquire.</li>
+<li><code>deletedRouteSlotIds</code> / <code>deletedAclUsernames</code> — the orphans you actually
+    cleaned this round (routes and ACL users that are not in the
+    anti-mistaken-delete set, i.e. not among the passed slot rows).</li>
+<li><code>helperUserRestored</code> — whether you idempotently restored the restricted
+    helper account (if your category has one).</li>
+</ul>
+<p>Contract rules: <strong>idempotent</strong> (the engine calls it in a loop — a repeat
+  run must find "nothing to do"); <strong>fail-closed on data sources</strong> (if any
+  source you reconcile against — a routing control plane, the backend ACL,
+  the DB — cannot be read, throw and abort the round; returning a partial
+  survivor list would make the engine delete live infrastructure);
+  <strong>single-writer</strong> (the engine guarantees reconcile does not interleave
+  with acquire/release on the same instance — you may assume exclusive
+  write access for the duration); and orphan data cleanup must not touch
+  resources a live slot still occupies (e.g. a re-used slot index is left
+  for the normal acquire path to clear). Multi-instance kailash ownership
+  of one infra is outside this SPI.</p>
+<p>CDP relay rewrite policy is no longer declared on <code>SlotDriver</code> —
+<code>SlotDriver#cdpRelayHooks()</code> has been removed. Browser-automation categories
+register their rewrite policy through a <code>CdpRelayHooksProvider</code> ServiceLoader
+registration file inside the <strong>sdk</strong> jar:
+<code>src/main/resources/META-INF/services/com.wxcount.kailash.sdk.relay.CdpRelayHooksProvider</code>
+(implement <code>category()</code> / <code>hooks()</code>). Categories without a registration get
+501 from the relay websocket endpoint; the chrome sdk holds the only
+first-party registration (<code>ChromeCdpRelayHooksProvider</code>).</p>
+<h2 id="consuming-registered-instances">Consuming registered instances<a class="headerlink" href="#consuming-registered-instances" title="Permanent link">&para;</a></h2>
+<p>The instance pool is the boundary between drivers and infrastructure:
+<strong>instances are stood up and registered by the deployment side; drivers only
+consume them.</strong> A plugin jar contains no container lifecycle code at all.</p>
+<p>Engine-side semantics you rely on (you don't implement them):</p>
+<ul>
+<li><strong>Declaration</strong>: the owning agent's <code>agent.yml</code> lists the instance
+  (<code>name</code> / <code>category</code> / <code>version</code> / <code>endpoint</code> / <code>managementUrl</code> /
+  <code>admin-username</code>+<code>admin-password</code> / <code>capacity</code> / <code>site</code> / <code>attributes</code>) and
+  the agent reports it over its register channel with full-replacement
+  semantics. Validation chain (engine-side, connectivity-free): category
+  exists → version matches the <code>supportedVersions</code> list the agent reported →
+  <code>capacity ≥ 1</code> → endpoint SSRF guard. Credentials never leave the agent.
+  See
+  <a href="../../administration/instances-and-enablement/">Instances &amp; Enablement</a>.</li>
+<li><strong>Placement</strong> (during acquire, before the driver's <code>acquire</code> runs): when a
+  snapshot records a source instance name, pin placement to that instance.
+  An unregistered source returns <code>404 INSTANCE_NOT_FOUND</code>; an unhealthy source
+  returns <code>400 INSTANCE_UNREACHABLE</code>, without switching instances. Then filter
+  by snapshot agent ownership; no remaining candidate returns
+  <code>409 SNAPSHOT_AGENT_UNAVAILABLE</code> (<code>SLOT-1021</code>). Credential-group affinity,
+  health and version filters, and the remaining instance-selection rules follow.
+  A normal acquire with no healthy candidate returns <code>503 NO_AVAILABLE_INSTANCE</code>
+  without creating a slot record. The chosen instance is bound to the slot, and
+  later operations route to it. See
+  <a href="../../concepts/instances-placement/">Instances &amp; Placement</a> for the full rules.</li>
+</ul>
+<p>Driver-side conventions:</p>
+<ol>
+<li><strong>The agent fills the full instance handle locally.</strong> <code>req.instance()</code>
+   contains name/category/version/endpoint/managementUrl/<strong>adminCredentials</strong>/
+   attributes. The driver builds clients from the endpoint and appropriate
+   credentials; admin credentials are not sent to the control plane or exposed
+   through consumer REST APIs.</li>
+<li><strong><code>slot.instance()</code> is the sanitized descriptor, not a connection target.</strong>
+   <code>InstanceDescriptor</code> has eleven fields (name/category/version/endpoint/
+   managementUrl/healthy/activeSlots/capacity plus the read-only ownership
+   fields agentId/tenantId/site) and <strong>no credentials</strong> — use it
+   for names and display only. In the slot's outbound view <code>healthy</code> is a
+   fixed placeholder <code>true</code>, <code>activeSlots</code> a fixed <code>0</code>, and the three
+   ownership fields are <code>null</code>; live values belong
+   to the instances list endpoint.</li>
+<li><strong>Slot-level probes resolve through <code>InstanceCatalog</code>.</strong> <code>probeHealth(Slot)</code>
+   and <code>probeStats(Slot)</code> receive the sanitized <code>Slot</code>, so they resolve the
+   real handle themselves: <code>catalog.require(category, slot.instance().name())</code>.
+   The agent provides the <code>InstanceCatalog</code> bean from <code>agent.yml</code>; inject it in
+   auto-configuration. A missing local declaration makes <code>require</code> throw
+   <code>BadRequestException</code> (<code>INVALID_ARGUMENT</code>, 400). Internal state failures,
+   such as a missing control-plane binding or host assembly, may instead throw
+   <code>InternalErrorException</code> (<code>ILLEGAL_STATE</code>, 500). Do not swallow these errors
+   or convert them into normal probe results; probes do not change slot state.
+   <code>find</code> returns <code>Optional</code>; <code>list(category)</code> lists local declarations.</li>
+<li><strong>Credential groups are keyed in four dimensions.</strong> <code>CredentialGroupStore</code>
+   keys on <code>(category, instanceName, tenantId, username)</code> — the same group name
+   on different instances, or in different tenants, is a <em>different</em> group.
+   <code>tenantId</code> is the slot's tenant carried through every registry operation
+   (<code>null</code> = the platform/ROOT scope): a tenant's lookups never see another
+   tenant's group rows, which removes cross-tenant group takeover and the
+   password-mismatch probing oracle. Build a per-instance registry:
+   <code>new CredentialGroupRegistry(category, instanceName, store)</code> (store = the
+   engine's production store implementation in production,
+   <code>InMemoryCredentialGroupStore</code> in unit tests) and pass the slot's
+   <code>tenantId</code> to <code>joinGroup</code>/<code>confirmJoin</code>/<code>leaveGroup</code>/<code>abandonGroup</code>. Never
+   build a singleton registry — group-affinity placement queries "which
+   instances currently hold this group name" within the caller's tenant scope,
+   and a singleton would mix groups across instances. One boundary lives below
+   the ledger: the underlying account name is unique per physical instance, so
+   on a shared instance a name already held by another tenant is rejected with
+   <code>400 already exists on the instance</code> by the driver's instance-level
+   existence check (anti-overwrite of the existing account).
+   <code>joinGroup</code> creates or reuses the group's credentials,
+   <code>confirmJoin</code> seals the join once your driver has actually created the
+   account (two-phase), <code>leaveGroup</code> removes when the member count reaches
+   zero, and <code>abandonGroup</code> rolls back a failed creation. Semantics: <a href="../../guides/credential-groups/">Credential Groups</a>.</li>
+<li><strong>Cache clients by the <code>InstanceHandle</code> record itself</strong>, not by name. The
+   record is a value type over all fields (its compact constructor normalizes
+   <code>attributes = null</code> to an empty map), so handles built anywhere are equal.
+   Re-registering the same name with a new endpoint/credential produces a new
+   handle → a new key → the cache rebuilds itself. If you cache by name, a
+   stale client keeps serving after re-registration — health probes lie and
+   live slots keep hitting the old connection until restart. Size pools with
+   <code>minimumIdle = 0</code> and a short <code>idleTimeout</code> (first-party plugins use 60 s)
+   so rotated-out entries actually release connections.</li>
+</ol>
+<h2 id="spring-wiring">Spring wiring<a class="headerlink" href="#spring-wiring" title="Permanent link">&para;</a></h2>
+<p>The driver bean is wired through Spring Boot auto-configuration (<strong>not</strong>
+ServiceLoader — ServiceLoader is only for SpecModule):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nd">@AutoConfiguration</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nd">@ConditionalOnClass</span><span class="p">(</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"com.wxcount.kailash.engine.KailashEngineAutoConfiguration"</span><span class="p">)</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourPluginAutoConfiguration</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="nd">@Bean</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="n">YourSlotDriver</span><span class="w"> </span><span class="nf">yourSlotDriver</span><span class="p">(</span><span class="n">InstanceCatalog</span><span class="w"> </span><span class="n">catalog</span><span class="w"> </span><span class="cm">/*, CredentialGroupStore store */</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourSlotDriver</span><span class="p">(</span><span class="n">catalog</span><span class="p">);</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">}</span>
+</code></pre></div>
+<p>Registration file inside the <strong>driver</strong> jar —
+<code>src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports</code>:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>com.example.yourplugin.driver.YourPluginAutoConfiguration
+</code></pre></div>
+<ul>
+<li>The <code>@ConditionalOnClass</code> guard uses the engine class <strong>name string</strong> (the
+  driver jar has no compile-time engine dependency): consumers that only pull
+  your sdk jar skip the auto-configuration naturally and need no exclusions.</li>
+<li>Don't annotate the driver <code>@Component</code> — expose it as a <code>@Bean</code>; the engine's
+  driver collector injects <code>List&lt;SlotDriver&gt;</code> and gathers every
+  driver bean. <strong>A duplicate category id (two drivers with the same
+  <code>categoryId</code>) fails fast at startup.</strong></li>
+<li>The <code>InstanceCatalog</code> / <code>CredentialGroupStore</code> beans are provided by the
+  engine when it is present — no extra wiring needed.</li>
+</ul>
+<p><strong>Outside the engine</strong> (unit tests, embedding): a driver only depends on
+<code>kailash-sdk</code> — both of the above are sdk contracts and the engine merely
+provides production implementations. <code>new YourSlotDriver(...)</code> in your own
+tests takes your own catalog (a Mockito mock, or a fixed-handle
+<code>InstanceCatalog</code>) and an <code>InMemoryCredentialGroupStore</code>. See
+<a href="../testing/">Testing Your Plugin</a> for the full test setup.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

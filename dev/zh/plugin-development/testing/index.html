@@ -1,0 +1,2949 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/zh/plugin-development/testing/">
+      
+      
+        <link rel="prev" href="../packaging-loading/">
+      
+      
+        <link rel="next" href="../../api-reference/">
+      
+      
+        
+          <link rel="alternate" href="../../../plugin-development/testing/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>测试你的插件 - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="测试你的插件 - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/plugin-development/testing.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/zh/plugin-development/testing/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="测试你的插件 - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/plugin-development/testing.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#testing-your-plugin" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../" title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              测试你的插件
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../../plugin-development/testing/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../" title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    快速上手
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部署自己的实例
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一个 slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概念
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    概念
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    slot 与生命周期
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例池与放置
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec 与凭证
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    认证与归属
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis 隔离三档
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    资源类型
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    资源类型
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（Pinned）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（前缀隔离）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    客户端
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    客户端
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概览
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven 仓库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指南
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    指南
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit 集成测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest fixture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    凭证组
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed 与快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 界面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome 隧道
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP 服务端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    运维管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    运维管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose 栈参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例与开关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元数据与快照存储
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指标与监控
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件开发
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    插件开发
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件结构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI 契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    打包与加载
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    测试你的插件
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    测试你的插件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-test-dependency-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        测试依赖集
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-1-driver-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 1：driver 单测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-2-driver-contract-its-with-the-sdk-harness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 2：sdk harness 的 driver 契约 IT
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="层级 2：sdk harness 的 driver 契约 IT">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-four-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        四层定位
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-run-executes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run() 执行什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declaring-capabilities-drivercontractprofile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        能力声明：DriverContractProfile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-full-contract-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        一个完整的契约 IT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#containers-come-from-the-test-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        容器由测试侧自备
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failure-cleanup-is-the-engines-abort-leg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire 失败后的清理流程
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-3-engine-integration-smoke-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 3：引擎集成 smoke
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="层级 3：引擎集成 smoke">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-engines-call-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        检查引擎的调用顺序
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instance-backed-plugins-registering-instances-in-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实例池型插件：测试里注册实例
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-4-black-box-e2e" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 4：黑盒 e2e
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#command-cheat-sheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        命令速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常见问题
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    标签
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-test-dependency-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        测试依赖集
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-1-driver-unit-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 1：driver 单测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-2-driver-contract-its-with-the-sdk-harness" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 2：sdk harness 的 driver 契约 IT
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="层级 2：sdk harness 的 driver 契约 IT">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-four-layers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        四层定位
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-run-executes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        run() 执行什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#declaring-capabilities-drivercontractprofile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        能力声明：DriverContractProfile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-full-contract-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        一个完整的契约 IT
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#containers-come-from-the-test-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        容器由测试侧自备
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#failure-cleanup-is-the-engines-abort-leg" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire 失败后的清理流程
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-3-engine-integration-smoke-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 3：引擎集成 smoke
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="层级 3：引擎集成 smoke">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#pinning-the-engines-call-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        检查引擎的调用顺序
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instance-backed-plugins-registering-instances-in-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实例池型插件：测试里注册实例
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#level-4-black-box-e2e" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        层级 4：黑盒 e2e
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#command-cheat-sheet" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        命令速查
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">plugin-dev</span>
+      
+    
+  </nav>
+
+
+  
+  
+
+
+<h1 id="testing-your-plugin">测试你的插件<a class="headerlink" href="#testing-your-plugin" title="Permanent link">&para;</a></h1>
+<p>写插件时，先尽快验证 driver，再检查它通过 REST 工作是否正确，不必每次都启动整套服务。
+这里把测试分为四层：普通单测、直接调用 driver 的契约集成测试、完整 REST smoke、可选
+黑盒 e2e。第二层适合反复调实现，第三层检查与引擎集成。</p>
+<p>可以参考 demo 的 <code>plugins/kailash-plugin-demo/kailash-plugin-demo-driver/src/it/java</code>；
+sdk 的 spec 和 mapper 测试在相邻模块。</p>
+<h2 id="the-test-dependency-set">测试依赖集<a class="headerlink" href="#the-test-dependency-set" title="Permanent link">&para;</a></h2>
+<p>driver pom 带这些测试依赖（与所有第一方插件同一套）：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">&lt;dependency&gt;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="nt">&lt;groupId&gt;</span>com.wxcount<span class="nt">&lt;/groupId&gt;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">&lt;artifactId&gt;</span>kailash-app<span class="nt">&lt;/artifactId&gt;</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="nt">&lt;/dependency&gt;</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nt">&lt;dependency&gt;</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">  </span><span class="nt">&lt;groupId&gt;</span>com.wxcount<span class="nt">&lt;/groupId&gt;</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">  </span><span class="nt">&lt;artifactId&gt;</span>kailash-test<span class="nt">&lt;/artifactId&gt;</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">  </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="nt">&lt;/dependency&gt;</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="nt">&lt;dependency&gt;</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">  </span><span class="nt">&lt;groupId&gt;</span>com.wxcount<span class="nt">&lt;/groupId&gt;</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">  </span><span class="nt">&lt;artifactId&gt;</span>kailash-sdk<span class="nt">&lt;/artifactId&gt;</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="w">  </span><span class="nt">&lt;version&gt;</span>${kailash.version}<span class="nt">&lt;/version&gt;</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">  </span><span class="nt">&lt;classifier&gt;</span>tests<span class="nt">&lt;/classifier&gt;</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">  </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="nt">&lt;/dependency&gt;</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="nt">&lt;dependency&gt;</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">  </span><span class="nt">&lt;groupId&gt;</span>org.springframework.boot<span class="nt">&lt;/groupId&gt;</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">  </span><span class="nt">&lt;artifactId&gt;</span>spring-boot-starter-test<span class="nt">&lt;/artifactId&gt;</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">  </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="nt">&lt;/dependency&gt;</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="nt">&lt;dependency&gt;</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">  </span><span class="nt">&lt;groupId&gt;</span>org.testcontainers<span class="nt">&lt;/groupId&gt;</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">  </span><span class="nt">&lt;artifactId&gt;</span>testcontainers-junit-jupiter<span class="nt">&lt;/artifactId&gt;</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">  </span><span class="nt">&lt;scope&gt;</span>test<span class="nt">&lt;/scope&gt;</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="nt">&lt;/dependency&gt;</span>
+</code></pre></div>
+<p><code>kailash-app</code> 以 test scope 把 engine 放上测试 classpath，你的 <code>@ConditionalOnClass</code>
+auto-configuration 在测试里的装配方式与生产完全一致（编译期保持无 engine——守卫用的是类<a href="../spi-contract/#spring-wiring">名字字符串</a>）。<code>kailash-test</code>
+永不依赖 engine，只承载 fixture。带 <code>tests</code> classifier 的 <code>kailash-sdk</code> 条目是 <strong>driver
+契约 harness</strong>——<code>DriverContractHarness</code>、<code>DriverContractProfile</code>、<code>SequenceRecorder</code>、
+<code>TwoPhaseSequence</code>、<code>RecordingDriverConfiguration</code>，全在
+<code>com.wxcount.kailash.sdk.test.harness</code> 包（见下面层级 2）。版本钉到你其它 kailash
+artifact 所用的同一版本；test jar 自身的 test scope 依赖不传递，但 JUnit 与
+Testcontainers 已被上面两条依赖覆盖。</p>
+<p><code>kailash-test</code> 与 <code>kailash-sdk</code> 的 <code>tests</code> jar 都是发布出去的 artifact，不是只能本地
+构建：每个 kailash release 都会把它们发布到公共 Maven 仓库。你的构建解析不到它们时，
+按 <a href="../../clients/maven-repository/">Maven 仓库</a> 的说明配置仓库即可。</p>
+<h2 id="level-1-driver-unit-tests">层级 1：driver 单测<a class="headerlink" href="#level-1-driver-unit-tests" title="Permanent link">&para;</a></h2>
+<p>driver 是普通 Java 类，可以直接 new，不必为了测一个分支启动 Spring。协作者这样准备：</p>
+<ul>
+<li><code>InstanceCatalog</code>——Mockito mock，或一个返回你测试构造的 <code>InstanceHandle</code> 的固定句柄小实现。</li>
+<li><code>CredentialGroupStore</code>——<code>new InMemoryCredentialGroupStore()</code>。</li>
+</ul>
+<p>demo 插件的 <code>DemoSlotDriverTest</code>（driver）与 sdk 模块测试
+（<code>DemoSlotSpecJsonTest</code>——<code>@JsonTypeName</code> 经 mapper 的序列化往返——加 spec/module 测试）是各自形态的最小正确示范。</p>
+<h2 id="level-2-driver-contract-its-with-the-sdk-harness">层级 2：sdk harness 的 driver 契约 IT<a class="headerlink" href="#level-2-driver-contract-its-with-the-sdk-harness" title="Permanent link">&para;</a></h2>
+<p>单测能检查分支，却不能告诉你 SQL 到服务器后是否真能执行。契约 IT 用
+Testcontainers 启动真实服务，再按引擎的两阶段顺序调用 driver。测试仍是普通 JUnit 5，
+没有 Spring context、meta DB 或 REST，适合边写 driver 边验证。</p>
+<h3 id="the-four-layers">四层定位<a class="headerlink" href="#the-four-layers" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>层级</th>
+<th>跑什么</th>
+<th>有什么</th>
+<th>没有什么</th>
+<th>位置</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 driver 单测</td>
+<td>driver 的纯逻辑分支</td>
+<td>Mockito catalog、内存 store</td>
+<td>容器、Spring、网络</td>
+<td><code>src/test</code>（surefire）</td>
+</tr>
+<tr>
+<td>2 driver 契约 IT</td>
+<td>按引擎两阶段序列直调 <code>SlotDriver</code> + 数据面断言</td>
+<td>真容器（Testcontainers）、真凭证与权限</td>
+<td>引擎、Spring context、meta DB、REST</td>
+<td><code>src/it</code>（failsafe）</td>
+</tr>
+<tr>
+<td>3 引擎 smoke</td>
+<td>每 driver 一个类走真全链</td>
+<td>全链：Spring context + meta DB + REST + 真容器</td>
+<td>——</td>
+<td><code>src/it</code>（failsafe）</td>
+</tr>
+<tr>
+<td>4 黑盒 e2e</td>
+<td>容器化整栈经纯 HTTP</td>
+<td>compose 栈</td>
+<td>——</td>
+<td>可选，不进 Maven 构建</td>
+</tr>
+</tbody>
+</table>
+<p>判断一个断言该放哪层，可以把引擎换成测试自己构造的请求对象：仍能验证的行为放
+契约 IT；必须经过请求处理、持久化或 REST 才能看到的行为放 smoke。这样失败时也更
+容易判断是 driver 本身，还是集成方式出了问题。</p>
+<h3 id="what-run-executes"><code>run()</code> 执行什么<a class="headerlink" href="#what-run-executes" title="Permanent link">&para;</a></h3>
+<p><code>DriverContractHarness.run()</code> 复刻引擎真实调用序（镜像的三个引擎调用点在 harness
+javadoc 里逐步标注）跑一段 11 步序列，每步之后断言通用契约形状：</p>
+<ol>
+<li>元数据——<code>categoryId</code> / <code>supportedVersions</code> / <code>requiresInstances</code> /
+   <code>requiresAdminCredentials</code> / <code>maxCapacity</code> 的形状与 profile 一致性；</li>
+<li><code>pickResourceSlot</code>——纯函数幂等；永不返回已占用的槽位；</li>
+<li><code>probeInstanceHealth</code>——容器健康时 up（instanceless 类目跳过）；</li>
+<li><code>acquire</code>——非空<strong>终值</strong> <code>resourceName</code>、凭证形状（connection 的字段形状是 category
+   专属事实——在你的 <code>onProvisioned</code> 钩子里按自己的 connection 子类断言）；</li>
+<li><code>provision</code>——seed 轮（触发 <code>onProvisioned</code> 钩子）加一个必须是 no-op 的
+   null-payload 轮；</li>
+<li>只读探针——<code>probeHealth</code> / <code>probeStats</code> / <code>probeLogs</code> 按 profile 断言；</li>
+<li><code>snapshot</code>——非空 ref；profile 声明不支持时断言抛
+   <code>UnsupportedOperationException</code>；</li>
+<li>快照后的数据变更（你的 <code>mutationSeed</code>）→ <code>restoreSameNamespace</code> 管理员/slot 两步——
+   调用顺序必须与 <code>TwoPhaseSequence.RESTORE_SAME_PAIR</code> 一致，随后执行 <code>onRestored</code> 钩子（数据
+   真复位）；</li>
+<li><code>acquireWithSnapshot</code> 分发——四步序对照
+   <code>TwoPhaseSequence.ACQUIRE_WITH_SNAPSHOT_COMPOSITION</code> 校验，随后执行 <code>onProvisioned</code>
+   钩子（新资源真含快照内容）；</li>
+<li><code>deprovision</code> → <code>onDeprovisioned</code> 钩子（资源真消失）→ 第二次 <code>deprovision</code>
+    必须不抛（幂等契约）；</li>
+<li>执行预期失败的 <code>poisonSeed</code>——见下文「acquire 失败后的清理流程」。</li>
+</ol>
+<p>断言失败不会中断执行：每个失败连同步骤名与根因记进报告，验收断言就是一句：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">assertThat</span><span class="p">(</span><span class="n">report</span><span class="p">.</span><span class="na">failures</span><span class="p">()).</span><span class="na">as</span><span class="p">(</span><span class="n">report</span><span class="p">.</span><span class="na">toString</span><span class="p">()).</span><span class="na">isEmpty</span><span class="p">();</span>
+</code></pre></div>
+<h3 id="declaring-capabilities-drivercontractprofile">能力声明：<code>DriverContractProfile</code><a class="headerlink" href="#declaring-capabilities-drivercontractprofile" title="Permanent link">&para;</a></h3>
+<p>profile 决定 harness 检查哪些能力。未支持的项目会断言抛出
+<code>UnsupportedOperationException</code>，并省去依赖该能力的步骤；引擎会把这种明确的不支持
+转换为 501。按你的实现填写，而不是为了让测试执行更多步骤都设成 true：</p>
+<table>
+<thead>
+<tr>
+<th>声明项</th>
+<th>缺省</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot(boolean)</code></td>
+<td><code>false</code></td>
+<td>快照 + 恢复支持；<code>false</code> 断言 <code>snapshot</code> 抛 UOE 并裁剪依赖 ref 的步骤</td>
+</tr>
+<tr>
+<td><code>templateDistribution(boolean)</code></td>
+<td><code>false</code></td>
+<td>跨命名空间模板分发（<code>acquireWithSnapshot</code>）；<code>false</code> 断言它抛 UOE（需要 <code>snapshot = true</code>）</td>
+</tr>
+<tr>
+<td><code>logs(LogsSupport)</code></td>
+<td><code>UNSUPPORTED</code></td>
+<td>日志探针形态：<code>PAGED</code> 真实内容 / <code>EMPTY_PAGE</code> 恒空页 / <code>UNSUPPORTED</code> 抛 UOE</td>
+</tr>
+<tr>
+<td><code>statsFailure(StatsFailureStyle)</code></td>
+<td><code>EITHER</code></td>
+<td><code>probeStats</code> 失败语义：<code>SENTINEL</code>（docCount −1）/ <code>THROW</code> / <code>EITHER</code>（只断言成功形状）</td>
+</tr>
+<tr>
+<td><code>instanceless(boolean)</code></td>
+<td><code>false</code></td>
+<td>无实例概念（demo 形态）：传 <code>null</code> 句柄；此时 <code>requiresInstances()</code> 必须为 false</td>
+</tr>
+<tr>
+<td><code>credentialsNullable(boolean)</code></td>
+<td><code>false</code></td>
+<td><code>acquire</code> 可返回 null 凭证（无认证资源）</td>
+</tr>
+</tbody>
+</table>
+<p>默认声明为“不支持”的项目会执行对应的 UOE 断言；实现能力后记得同时更新 profile。</p>
+<h3 id="a-full-contract-it">一个完整的契约 IT<a class="headerlink" href="#a-full-contract-it" title="Permanent link">&para;</a></h3>
+<p>以 pg 插件的 <code>PgDriverContractIT</code>（参考实现）为蓝本，用假想的 <code>yourcat</code> 类目写：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nd">@TestInstance</span><span class="p">(</span><span class="n">TestInstance</span><span class="p">.</span><span class="na">Lifecycle</span><span class="p">.</span><span class="na">PER_CLASS</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kd">class</span> <span class="nc">YourCatDriverContractIT</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">  </span><span class="kd">private</span><span class="w"> </span><span class="n">SharedYourCatContainer</span><span class="w"> </span><span class="n">cat</span><span class="p">;</span><span class="w">   </span><span class="c1">// 你的 Testcontainers 夹具</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span><span class="kd">private</span><span class="w"> </span><span class="n">InstanceHandle</span><span class="w"> </span><span class="n">instance</span><span class="p">;</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span><span class="kd">private</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="w"> </span><span class="n">driver</span><span class="p">;</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">  </span><span class="nd">@BeforeAll</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">setUp</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="n">cat</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">SharedYourCatContainer</span><span class="p">.</span><span class="na">getInstance</span><span class="p">();</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="n">cat</span><span class="p">.</span><span class="na">start</span><span class="p">();</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="n">instance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InstanceHandle</span><span class="p">(</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">        </span><span class="s">"it-yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"1"</span><span class="p">,</span><span class="w">               </span><span class="c1">// 名字、类目、版本</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="n">cat</span><span class="p">.</span><span class="na">getEndpoint</span><span class="p">(),</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w">                    </span><span class="c1">// endpoint、managementUrl</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">        </span><span class="k">new</span><span class="w"> </span><span class="n">SlotCredentials</span><span class="p">(</span><span class="s">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s">"admin-password"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">),</span><span class="w"> </span><span class="n">Map</span><span class="p">.</span><span class="na">of</span><span class="p">());</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="n">driver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">(),</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InMemoryCredentialGroupStore</span><span class="p">());</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">  </span><span class="nd">@Test</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">fullContractSequence</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="w">    </span><span class="n">DriverContractProfile</span><span class="w"> </span><span class="n">profile</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DriverContractProfile</span><span class="p">.</span><span class="na">builder</span><span class="p">()</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">        </span><span class="p">.</span><span class="na">snapshot</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="w">        </span><span class="p">.</span><span class="na">templateDistribution</span><span class="p">(</span><span class="kc">true</span><span class="p">)</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a><span class="w">        </span><span class="p">.</span><span class="na">logs</span><span class="p">(</span><span class="n">DriverContractProfile</span><span class="p">.</span><span class="na">LogsSupport</span><span class="p">.</span><span class="na">EMPTY_PAGE</span><span class="p">)</span>
+<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a><span class="w">        </span><span class="p">.</span><span class="na">statsFailure</span><span class="p">(</span><span class="n">DriverContractProfile</span><span class="p">.</span><span class="na">StatsFailureStyle</span><span class="p">.</span><span class="na">THROW</span><span class="p">)</span>
+<a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a><span class="w">        </span><span class="p">.</span><span class="na">instanceless</span><span class="p">(</span><span class="kc">false</span><span class="p">)</span>
+<a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a><span class="w">        </span><span class="p">.</span><span class="na">credentialsNullable</span><span class="p">(</span><span class="kc">false</span><span class="p">)</span>
+<a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a><span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">();</span>
+<a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a>
+<a id="__codelineno-2-30" name="__codelineno-2-30" href="#__codelineno-2-30"></a><span class="w">    </span><span class="n">DriverContractReport</span><span class="w"> </span><span class="n">report</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">DriverContractHarness</span><span class="p">.</span><span class="na">builder</span><span class="p">()</span>
+<a id="__codelineno-2-31" name="__codelineno-2-31" href="#__codelineno-2-31"></a><span class="w">        </span><span class="p">.</span><span class="na">driver</span><span class="p">(</span><span class="n">driver</span><span class="p">)</span><span class="w">                       </span><span class="c1">// 直调——无引擎、无 Spring</span>
+<a id="__codelineno-2-32" name="__codelineno-2-32" href="#__codelineno-2-32"></a><span class="w">        </span><span class="p">.</span><span class="na">catalog</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">())</span><span class="w">              </span><span class="c1">// 固定句柄 catalog（或 Mockito mock）</span>
+<a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">        </span><span class="p">.</span><span class="na">instance</span><span class="p">(</span><span class="n">instance</span><span class="p">)</span><span class="w">                   </span><span class="c1">// instanceless 类目传 null</span>
+<a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">        </span><span class="p">.</span><span class="na">profile</span><span class="p">(</span><span class="n">profile</span><span class="p">)</span>
+<a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a><span class="w">        </span><span class="p">.</span><span class="na">specModule</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSpecModule</span><span class="p">())</span><span class="w">  </span><span class="c1">// spec 翻译，与 engine 装配器同构</span>
+<a id="__codelineno-2-36" name="__codelineno-2-36" href="#__codelineno-2-36"></a><span class="w">        </span><span class="p">.</span><span class="na">specFactory</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotSpec</span><span class="p">(</span><span class="w">    </span><span class="c1">// n：1 主轮、2 分发轮、3 毒 seed 轮</span>
+<a id="__codelineno-2-37" name="__codelineno-2-37" href="#__codelineno-2-37"></a><span class="w">            </span><span class="s">"harness"</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSeedSpec</span><span class="p">(</span><span class="n">List</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"CREATE TABLE t (id INT)"</span><span class="p">))))</span>
+<a id="__codelineno-2-38" name="__codelineno-2-38" href="#__codelineno-2-38"></a><span class="w">        </span><span class="p">.</span><span class="na">mutationSeed</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSeedSpec</span><span class="p">(</span><span class="n">List</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"INSERT INTO t VALUES (2)"</span><span class="p">)))</span>
+<a id="__codelineno-2-39" name="__codelineno-2-39" href="#__codelineno-2-39"></a><span class="w">        </span><span class="p">.</span><span class="na">poisonSeed</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSeedSpec</span><span class="p">(</span><span class="n">List</span><span class="p">.</span><span class="na">of</span><span class="p">(</span><span class="s">"INSERT INTO missing VALUES (1)"</span><span class="p">)))</span>
+<a id="__codelineno-2-40" name="__codelineno-2-40" href="#__codelineno-2-40"></a><span class="w">        </span><span class="p">.</span><span class="na">onProvisioned</span><span class="p">((</span><span class="n">slotId</span><span class="p">,</span><span class="w"> </span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span>
+<a id="__codelineno-2-41" name="__codelineno-2-41" href="#__codelineno-2-41"></a><span class="w">            </span><span class="n">assertThat</span><span class="p">(</span><span class="n">rowCount</span><span class="p">(</span><span class="n">out</span><span class="p">.</span><span class="na">resourceName</span><span class="p">())).</span><span class="na">isEqualTo</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+<a id="__codelineno-2-42" name="__codelineno-2-42" href="#__codelineno-2-42"></a><span class="w">        </span><span class="p">.</span><span class="na">onRestored</span><span class="p">((</span><span class="n">slotId</span><span class="p">,</span><span class="w"> </span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span>
+<a id="__codelineno-2-43" name="__codelineno-2-43" href="#__codelineno-2-43"></a><span class="w">            </span><span class="n">assertThat</span><span class="p">(</span><span class="n">rowCount</span><span class="p">(</span><span class="n">out</span><span class="p">.</span><span class="na">resourceName</span><span class="p">())).</span><span class="na">isEqualTo</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="w">     </span><span class="c1">// 变更被回滚</span>
+<a id="__codelineno-2-44" name="__codelineno-2-44" href="#__codelineno-2-44"></a><span class="w">        </span><span class="p">.</span><span class="na">onDeprovisioned</span><span class="p">((</span><span class="n">slotId</span><span class="p">,</span><span class="w"> </span><span class="n">out</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span>
+<a id="__codelineno-2-45" name="__codelineno-2-45" href="#__codelineno-2-45"></a><span class="w">            </span><span class="n">assertThat</span><span class="p">(</span><span class="n">resourceExists</span><span class="p">(</span><span class="n">out</span><span class="p">.</span><span class="na">resourceName</span><span class="p">())).</span><span class="na">isFalse</span><span class="p">())</span><span class="w">  </span><span class="c1">// 资源真删</span>
+<a id="__codelineno-2-46" name="__codelineno-2-46" href="#__codelineno-2-46"></a><span class="w">        </span><span class="p">.</span><span class="na">build</span><span class="p">()</span>
+<a id="__codelineno-2-47" name="__codelineno-2-47" href="#__codelineno-2-47"></a><span class="w">        </span><span class="p">.</span><span class="na">run</span><span class="p">();</span>
+<a id="__codelineno-2-48" name="__codelineno-2-48" href="#__codelineno-2-48"></a>
+<a id="__codelineno-2-49" name="__codelineno-2-49" href="#__codelineno-2-49"></a><span class="w">    </span><span class="n">assertThat</span><span class="p">(</span><span class="n">report</span><span class="p">.</span><span class="na">failures</span><span class="p">()).</span><span class="na">as</span><span class="p">(</span><span class="n">report</span><span class="p">.</span><span class="na">toString</span><span class="p">()).</span><span class="na">isEmpty</span><span class="p">();</span>
+<a id="__codelineno-2-50" name="__codelineno-2-50" href="#__codelineno-2-50"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-2-51" name="__codelineno-2-51" href="#__codelineno-2-51"></a><span class="p">}</span>
+</code></pre></div>
+<p>钩子签名是 <code>(slotId, AcquireResult)</code>——harness 在 sdk 里，不能依赖任何基础设施客户端库，
+所以<strong>数据面连接由你自持</strong>：在钩子闭包（或夹具）里打开连接，对着真实服务器断言。上面的
+<code>rowCount</code> / <code>resourceExists</code> 就是测试侧基于你自己的 client 写的普通辅助方法。</p>
+<h3 id="containers-come-from-the-test-side">容器由测试侧自备<a class="headerlink" href="#containers-come-from-the-test-side" title="Permanent link">&para;</a></h3>
+<p>harness 永不起容器、也不管理容器——它只接收你的夹具构造的 <code>InstanceHandle</code>。容器用
+Testcontainers 自己起，把 endpoint 与管理员凭证交给 harness，容器生命周期归
+Testcontainers。第一方插件复用 <code>Shared*Container</code> 夹具，其镜像 tag 来自共享的 digest
+钉版本机制而非硬编码 registry 引用——你自己的夹具遵循同一原则。</p>
+<h3 id="failure-cleanup-is-the-engines-abort-leg">acquire 失败后的清理流程<a class="headerlink" href="#failure-cleanup-is-the-engines-abort-leg" title="Permanent link">&para;</a></h3>
+<p>acquire 内的 <code>provision</code> 失败时，由引擎编排调用 <code>deprovision</code> 清理已创建的资源并删除
+slot 元数据记录。不要把这套 acquire 失败清理流程重复写进 driver 的 <code>provision</code>。
+步骤 11 使用预期失败的 <code>poisonSeed</code> 检查该流程：创建资源 → 执行 seed → 确认 provision
+抛出异常 → deprovision → <code>onDeprovisioned</code> 断言资源已删除。资源仍存在时测试失败。</p>
+<p>跑法与任何 IT 相同（必须先 <code>test-compile</code>——failsafe 不重编译）：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>./mvnw<span class="w"> </span>test-compile<span class="w"> </span>failsafe:integration-test<span class="w"> </span>-pl<span class="w"> </span>:kailash-plugin-yourcat-driver<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span>-Dit.test<span class="o">=</span>YourCatDriverContractIT<span class="w"> </span>failsafe:verify
+</code></pre></div>
+<h2 id="level-3-engine-integration-smoke-tests">层级 3：引擎集成 smoke<a class="headerlink" href="#level-3-engine-integration-smoke-tests" title="Permanent link">&para;</a></h2>
+<p>一个 <code>&lt;Cat&gt;SlotLifecycleIT</code> smoke 类就负责检查 driver 接进引擎后的流程。每个 driver
+保留一个这样的类，把这里看不到的细节留给契约 IT，避免两套测试重复维护：</p>
+<ul>
+<li>装配与发现：auto-configuration 真的装配了、类目通过了启动对账；</li>
+<li>引擎对 driver 返回值的处理：资源名和完整 <code>connection</code> 持久化并返回，
+  <code>urls</code> 由 <code>connection</code> 与凭证生成；同时检查 slot 状态机和 REST 状态码；</li>
+<li>失败清理：acquire 失败后，断言 slot 元数据和本次创建的资源已删除；</li>
+<li>清扫时序：sweeper 与超时回收；</li>
+<li>持久化：控制面的凭证组计数与快照元数据、agent 的快照文件，以及日志脱敏。</li>
+</ul>
+<p>契约行为——命名形状、权限边界、快照保真、deprovision 幂等——归
+<a href="#level-2-driver-contract-its-with-the-sdk-harness">层级 2</a>；smoke 类不再重测。</p>
+<p><code>AbstractKailashRestIT</code> 在同一 JVM 启动<strong>控制面和内嵌 agent</strong>，REST 服务使用随机端口，
+通过 classpath 发现插件，注入 <code>TestRestTemplate</code>，并使用 SQLite meta DB。driver 仍由
+agent 内核执行，不是控制面业务直接调用。smoke IT 可参考 <code>DemoSlotLifecycleIT</code>：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kd">class</span> <span class="nc">YourCatSlotLifecycleIT</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">AbstractKailashRestIT</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nd">@Test</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">fullLifecycle</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">    </span><span class="n">YourCatSlotSpec</span><span class="w"> </span><span class="n">spec</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotSpec</span><span class="p">(</span><span class="cm">/* ... */</span><span class="p">);</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="n">spec</span><span class="p">.</span><span class="na">setCallerApp</span><span class="p">(</span><span class="s">"yourplugin-it"</span><span class="p">);</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">    </span><span class="n">spec</span><span class="p">.</span><span class="na">setCallerRun</span><span class="p">(</span><span class="s">"lifecycle-"</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">System</span><span class="p">.</span><span class="na">currentTimeMillis</span><span class="p">());</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">    </span><span class="n">spec</span><span class="p">.</span><span class="na">setTimeoutSeconds</span><span class="p">(</span><span class="mi">600</span><span class="p">);</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="n">ResponseEntity</span><span class="o">&lt;</span><span class="n">Slot</span><span class="o">&gt;</span><span class="w"> </span><span class="n">resp</span><span class="w"> </span><span class="o">=</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="n">rest</span><span class="p">.</span><span class="na">postForEntity</span><span class="p">(</span><span class="s">"/api/slots"</span><span class="p">,</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireRequest</span><span class="p">(</span><span class="n">spec</span><span class="p">),</span><span class="w"> </span><span class="n">Slot</span><span class="p">.</span><span class="na">class</span><span class="p">);</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">    </span><span class="n">assertThat</span><span class="p">(</span><span class="n">resp</span><span class="p">.</span><span class="na">getStatusCode</span><span class="p">()).</span><span class="na">isEqualTo</span><span class="p">(</span><span class="n">HttpStatus</span><span class="p">.</span><span class="na">OK</span><span class="p">);</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">    </span><span class="n">Slot</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">resp</span><span class="p">.</span><span class="na">getBody</span><span class="p">();</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">    </span><span class="n">assertThat</span><span class="p">(</span><span class="n">slot</span><span class="p">.</span><span class="na">status</span><span class="p">()).</span><span class="na">isEqualTo</span><span class="p">(</span><span class="n">SlotStatus</span><span class="p">.</span><span class="na">PROVISIONED</span><span class="p">);</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="w">    </span><span class="c1">// ... probe → snapshot → restore → release，全部走真 HTTP</span>
+<a id="__codelineno-4-17" name="__codelineno-4-17" href="#__codelineno-4-17"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="p">}</span>
+</code></pre></div>
+<p>基类替你做的事：</p>
+<ul>
+<li><strong><code>rest</code></strong>——带测试用户认证的 <code>TestRestTemplate</code>；category 启停、用户管理等 ROOT
+  专属操作使用 <code>rootRest()</code>。实例不通过 REST 注册，使用下文的 <code>embeddedAgent().register(...)</code>。</li>
+<li><strong><code>enableAllCategories()</code></strong>（<code>@BeforeEach</code>）——把全部 category 翻成
+  enabled，生命周期测试不用跟 disabled 缺省基线较劲。</li>
+<li><strong><code>resetMetaDb()</code></strong>（<code>@AfterEach</code>）——清理本轮测试的 slot、快照、审计及其他相关记录，
+  保留 <code>root</code>、<code>it-runner</code> 固定测试账号和基础设施注册；不是清空全部元数据。</li>
+<li>meta DB 是真 SQLite 文件 + Flyway + JPA——跑的是完整持久化路径，不是内存假件。</li>
+</ul>
+<h3 id="pinning-the-engines-call-order">检查引擎的调用顺序<a class="headerlink" href="#pinning-the-engines-call-order" title="Permanent link">&para;</a></h3>
+<p><code>@Import(RecordingDriverConfiguration.class)</code> 把测试 context 里的每个 <code>SlotDriver</code>
+bean 包成记录代理——<code>BeanPostProcessor</code> <strong>原位</strong>包装（引擎按 List 注入收集 driver，多加
+一个 bean 或 @Primary 都可能导致启动失败）。driver 必须<strong>按接口类型</strong>注入——代理只实现
+<code>SlotDriver</code> 接口——然后 REST 生命周期结束后按 slot id 过滤记录，与 harness 用的同一组
+<code>TwoPhaseSequence</code> 常量比对：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nd">@TestInstance</span><span class="p">(</span><span class="n">TestInstance</span><span class="p">.</span><span class="na">Lifecycle</span><span class="p">.</span><span class="na">PER_CLASS</span><span class="p">)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nd">@Import</span><span class="p">(</span><span class="n">RecordingDriverConfiguration</span><span class="p">.</span><span class="na">class</span><span class="p">)</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="kd">class</span> <span class="nc">YourCatSlotLifecycleIT</span><span class="w"> </span><span class="kd">extends</span><span class="w"> </span><span class="n">AbstractKailashRestIT</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">  </span><span class="nd">@Autowired</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="n">SlotDriver</span><span class="w"> </span><span class="n">driver</span><span class="p">;</span><span class="w">   </span><span class="c1">// 按接口注入：bean 已是代理</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="w">  </span><span class="nd">@Autowired</span><span class="w"> </span><span class="kd">private</span><span class="w"> </span><span class="n">RecordingDriverConfiguration</span><span class="p">.</span><span class="na">RecordingDriverPostProcessor</span><span class="w"> </span><span class="n">recorders</span><span class="p">;</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="w">  </span><span class="nd">@Test</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="nf">fullChain_callSequenceMatchesHarness</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="w">    </span><span class="c1">// ... acquire → provision → release 全走真 HTTP ...</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="w">    </span><span class="n">SequenceRecorder</span><span class="w"> </span><span class="n">recorder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">recorders</span><span class="p">.</span><span class="na">recorderOf</span><span class="p">(</span><span class="s">"yourcat"</span><span class="p">).</span><span class="na">orElseThrow</span><span class="p">();</span>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="w">    </span><span class="n">assertThat</span><span class="p">(</span><span class="n">recorder</span><span class="p">.</span><span class="na">callNamesForSlot</span><span class="p">(</span><span class="n">slotId</span><span class="p">))</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="w">        </span><span class="p">.</span><span class="na">containsExactlyElementsOf</span><span class="p">(</span><span class="n">TwoPhaseSequence</span><span class="p">.</span><span class="na">ACQUIRE_PROVISION</span><span class="p">);</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="p">}</span>
+</code></pre></div>
+<p>无 slot id 的后台调用（实例健康探测、sweeper 的 deprovision）过不了过滤器。引擎哪天改了
+调用序，这个 smoke 当场红而 harness 还是绿——两层钉同一组常量，漂移藏不住。</p>
+<p>demo 模块额外在它的零容器 driver 上承载引擎级回归套件（并发、归属隔离、TTL 清理、
+热切换、spec 列冲刷）——那是引擎语义，不是 driver 契约。想要零容器的引擎回归就照抄这个
+模式，并把它挡在你的 driver smoke 类之外。</p>
+<h2 id="instance-backed-plugins-registering-instances-in-tests">实例池型插件：测试里注册实例<a class="headerlink" href="#instance-backed-plugins-registering-instances-in-tests" title="Permanent link">&para;</a></h2>
+<p>实例池型插件在 <code>acquire</code> 前需要已注册实例。REST IT 基座以<strong>内嵌 agent</strong> 形态起
+引擎；经 <code>AbstractKailashRestIT</code> 的 <code>embeddedAgent()</code> 帮助方法注册，放在
+<code>@BeforeEach</code> 里（幂等 upsert；<code>resetMetaDb()</code> 不清实例注册，固定名重注册永远不会触发
+活跃 slot 409）：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nd">@BeforeEach</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="kt">void</span><span class="w"> </span><span class="nf">registerInstance</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span><span class="n">embeddedAgent</span><span class="p">().</span><span class="na">register</span><span class="p">(</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">      </span><span class="s">"yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"yourcat-1"</span><span class="p">,</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">      </span><span class="n">KailashInstanceFixtures</span><span class="p">.</span><span class="na">registration</span><span class="p">(</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">          </span><span class="s">"16.4"</span><span class="p">,</span><span class="w">                                         </span><span class="c1">// version（须匹配上报的 supportedVersions 清单）</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">          </span><span class="s">"jdbc:postgresql://localhost:5432/warehouse"</span><span class="p">,</span><span class="w">   </span><span class="c1">// endpoint</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">          </span><span class="k">new</span><span class="w"> </span><span class="n">SlotCredentials</span><span class="p">(</span><span class="s">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s">"&lt;admin-password&gt;"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">),</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="w">          </span><span class="mi">20</span><span class="p">));</span><span class="w">                                           </span><span class="c1">// capacity</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="p">}</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="nd">@AfterAll</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="kt">void</span><span class="w"> </span><span class="nf">deregisterInstance</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a><span class="w">  </span><span class="n">embeddedAgent</span><span class="p">().</span><span class="na">deregister</span><span class="p">(</span><span class="s">"yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"yourcat-1"</span><span class="p">);</span><span class="w">     </span><span class="c1">// teardown；容忍 404/409</span>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="p">}</span>
+</code></pre></div>
+<p><code>registration(...)</code> 覆盖常见形态；需要 <code>managementUrl</code> 或 <code>attributes</code> 时直接构造
+<code>InstanceRegistration</code>。（实例注册 REST 面已退役——<code>KailashInstanceFixtures</code> 的直连
+JDBC helper 保留，服务不起 agent 的白盒引擎 IT。）</p>
+<p>注册 endpoint 背后的真实基础设施是 IT 设施的事——第一方插件在 <code>src/it</code> 里用 Testcontainers
+起一次性容器并注册其地址，这就是预期形态：<strong>生产代码里的 driver 永不起容器；起容器的是测试层。</strong></p>
+<p>要零容器先行，demo 的 <code>instance-mode</code> 展示了另一个方向：在测试里把你的 instanceless driver
+翻成实例池 backed 形态，不起任何真实基础设施就能演练放置、容量、健康门控。</p>
+<h2 id="level-4-black-box-e2e">层级 4：黑盒 e2e<a class="headerlink" href="#level-4-black-box-e2e" title="Permanent link">&para;</a></h2>
+<p>黑盒 e2e 套件对插件作者是可选设施（不进 Maven 构建）：除 hatchet 外的每个第一方插件都带一份，经纯 HTTP
+驱动容器化的 kailash 栈。想在 IT 之上再加部署形态校验时照抄。</p>
+<h2 id="command-cheat-sheet">命令速查<a class="headerlink" href="#command-cheat-sheet" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># 单测（driver + sdk 两模块）</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>./mvnw<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-pl<span class="w"> </span>plugins/kailash-plugin-yourcat/kailash-plugin-yourcat-driver,plugins/kailash-plugin-yourcat/kailash-plugin-yourcat-sdk
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="c1"># driver 契约 IT（层级 2——经 harness 直调 driver，无引擎）</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>./mvnw<span class="w"> </span>test-compile<span class="w"> </span>failsafe:integration-test<span class="w"> </span>-pl<span class="w"> </span>:kailash-plugin-yourcat-driver<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="w">  </span>-Dit.test<span class="o">=</span>YourCatDriverContractIT<span class="w"> </span>failsafe:verify
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="c1"># 引擎集成 smoke（层级 3——REST 全链；必须先 test-compile，failsafe 不重编译）</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>./mvnw<span class="w"> </span>test-compile<span class="w"> </span>failsafe:integration-test<span class="w"> </span>-pl<span class="w"> </span>plugins/kailash-plugin-yourcat/kailash-plugin-yourcat-driver<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">  </span>-Dit.test<span class="o">=</span>YourSlotLifecycleIT<span class="w"> </span>failsafe:verify
+</code></pre></div>
+<p>IT 需要 <code>kailash-app</code>/<code>kailash-test</code> artifact（harness 还需要 <code>kailash-sdk</code> 的 test
+jar）在本地 Maven 仓库——克隆后先对这几个模块跑一次
+<code>./mvnw install -DskipTests</code>。</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

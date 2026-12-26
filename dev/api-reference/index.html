@@ -1,0 +1,3781 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/api-reference/">
+      
+      
+        <link rel="prev" href="../plugin-development/testing/">
+      
+      
+        <link rel="next" href="../faq/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/api-reference/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>API Reference - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="API Reference - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/api-reference.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/api-reference/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="API Reference - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/api-reference.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#api-reference" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              API Reference
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/api-reference/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy Your Own
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slots & Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs & Credentials
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Auth & Ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis Isolation Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Pinned)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Namespace)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clients
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Clients
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit Integration Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credential Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seeds & Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome Tunnel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Administration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose Stack Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Enablement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meta & Snapshot Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics & Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugin Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anatomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging & Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Your Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#conventions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conventions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slot observability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-usage-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slot usage data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Snapshots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Categories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auth
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Auth">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-websocket-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP WebSocket handshake
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cdp-http-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP HTTP discovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-plane-internal-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data-plane internal endpoints
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data-plane internal endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-relay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP relay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#byoc-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent channel
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Users
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tenants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-else" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everything else
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-openapi-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The OpenAPI spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../blog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tags
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#conventions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conventions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slot observability
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-usage-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slot usage data
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Snapshots
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Categories
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent Metrics
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Instances
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Auth
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Auth">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-websocket-handshake" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP WebSocket handshake
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cdp-http-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP HTTP discovery
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-plane-internal-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Data-plane internal endpoints
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Data-plane internal endpoints">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-relay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP relay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#byoc-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Agent channel
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Users
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Tenants
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Audit
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-else" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Everything else
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Error codes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-openapi-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The OpenAPI spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="api-reference">API Reference<a class="headerlink" href="#api-reference" title="Permanent link">&para;</a></h1>
+<p>Know what you want to do and just need the endpoint, fields, or permissions?
+Use the tables below. For your first calls, try the <a href="../clients/rest-api/">REST API examples</a>.
+The running instance's <a href="#the-openapi-spec">OpenAPI</a> defines its current public
+contract. Internal service endpoints are listed here too for deployment and
+debugging, though they aren't part of public OpenAPI.</p>
+<h2 id="conventions">Conventions<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Base URL</strong> — the examples on this site use <code>http://&lt;your-host&gt;:48080</code>;
+  substitute your instance's host and API port.</li>
+<li><strong>Authentication</strong> — except for login, <code>/api/*</code> requests require authentication.
+  Call <code>POST /api/auth/login</code> with username and password, then send the returned
+  token as <code>Authorization: Bearer &lt;token&gt;</code> on each protected request. Tokens are
+  valid for 12 hours by default; after expiry, log in again. A <code>401</code> does not
+  trigger automatic re-login or replay the request. HTTP Basic is disabled by
+  default; set <code>KAILASH_AUTH_BASIC_ENABLED=true</code> only to verify the Basic channel
+  itself. <code>POST /api/auth/login</code>, <code>/v3/api-docs</code>, and <code>/actuator/health</code> permit
+  anonymous access. <code>/actuator/metrics</code> and <code>/actuator/prometheus</code> require ROOT;
+  USER and AGENT receive 403. See <a href="../concepts/auth-ownership/">Auth &amp; Ownership</a>.</li>
+<li><strong>Roles</strong> — <code>ROOT</code> is the administrator role; "any user" below means <code>ROOT</code> or
+  <code>USER</code>. <code>AGENT</code> is a service account for data-plane processes, not a human slot
+  consumer; its allowlist is <code>/api/internal/dataplane/**</code>, read-only
+  <code>GET /api/categories</code> and its subpaths, and <code>/api/auth/**</code>. Every other
+  <code>/api/*</code> path is denied with 403 — including <code>GET /api/slots</code> and
+  <code>GET /api/users/me</code>. Slot and snapshot endpoints are also gated by <strong>ownership</strong>:
+  a non-ROOT caller can only touch resources it acquired.</li>
+<li><strong>Errors</strong> — failures return a JSON body with <code>code</code>, <code>message</code>,
+  <code>messageKey</code> and <code>args</code>. The <code>code</code> is stable and greppable, shaped
+  <code>PREFIX-NNNN</code> (for example <code>SLOT-1017</code>); the full list is
+  <a href="#error-codes">below</a>. Bean-validation failures (a missing required field in
+  the request body) surface as <code>400</code> with message key
+  <code>wxcount.validation.failed</code>. Unknown request-body fields (a typo'd key, or a
+  field placed at the wrong level — e.g. <code>idempotencyKey</code> inside <code>spec</code>
+  instead of at the top level of the acquire request) are rejected with
+  <code>400 SYS-3007</code>; they used to be silently ignored, which made a mistyped
+  <code>idempotencyKey</code> look accepted while doing nothing. The <code>400</code> message names
+  the offending field; the MCP surface names it in the tool-error message the
+  same way.</li>
+<li><strong>Request bodies</strong> — a request with a body must send <code>Content-Length</code>. A body
+  sent with <code>Transfer-Encoding: chunked</code> is rejected before the handler runs with
+  <code>411</code> (<code>SYS-3007</code>, message <code>Content-Length header is required; chunked request
+  bodies are not supported</code>). The per-request cap is <strong>69 MiB</strong> (seeds:
+  <a href="../guides/seeds-and-snapshots/">Seeds &amp; Snapshots</a>); a declared <code>Content-Length</code>
+  above it returns <code>413</code>. Bodies far above the cap may surface as a connection
+  reset rather than the <code>413</code> response.</li>
+<li><strong>Transitional states</strong> — an endpoint answered with <code>409 SLOT-1017</code>
+  (<code>SLOT_TRANSITIONAL</code>) means another operation's driver I/O is in flight on
+  the same slot; the
+  semantics are <em>retry later</em> and it heals by itself. See
+  <a href="../concepts/slots-lifecycle/#why-you-sometimes-get-409-slot_transitional">Slots &amp; Lifecycle</a>.</li>
+</ul>
+<h2 id="slots">Slots<a class="headerlink" href="#slots" title="Permanent link">&para;</a></h2>
+<p>Acquire takes an <code>AcquireRequest</code>. Fill the required polymorphic <code>spec</code>, whose
+<code>category</code> selects the resource type, then add optional top-level fields as needed:</p>
+<ul>
+<li><code>snapshotId</code>: prepare a new slot from a snapshot.</li>
+<li><code>whenFull</code>: defaults to <code>FAIL_FAST</code>; use <code>WAIT</code> to wait for capacity.</li>
+<li><code>clientId</code>: up to 128 printable ASCII characters; longer values, control
+  characters, or non-ASCII characters return 400. New acquires in the same tenant
+  and category try to reuse that client's previous instance. Give runners sharing
+  an account different ids to keep their preferences separate. This field does
+  not grant permissions; copying another client's id only affects same-tenant
+  placement preference.</li>
+<li><code>idempotencyKey</code>: identifies retries of one acquisition, using 1–128 printable
+  ASCII characters. Empty, overlong, or invalid values return <code>400</code>. While the
+  bound slot is valid, the same key and unchanged <code>spec</code> return that slot. Release
+  or reclamation frees the key. It also binds the original <code>snapshotId</code>, so changing
+  either the spec or snapshot and reusing the key returns <code>400</code>. See
+  <a href="../concepts/slots-lifecycle/#idempotent-acquire">Idempotent acquire</a>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots</code></td>
+<td>any user</td>
+<td>Acquire a slot; body carries the spec (and optional <code>snapshotId</code>/<code>whenFull</code>/<code>clientId</code>/<code>idempotencyKey</code>). The caller becomes the slot's owner.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots</code></td>
+<td>any user</td>
+<td>Paged slot list, scoped to your own slots (ROOT sees all). Filters: <code>category</code>, <code>status</code>, <code>ownerUsername</code>, <code>callerApp</code>, <code>callerRun</code> (comma-separated, OR within a group), <code>q</code> (case-insensitive contains), <code>page</code> (0-based), <code>size</code> (default 20, max 100 — out of range is a 400), <code>sort</code> (default <code>createdAt,desc</code>, whitelisted fields).</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/slots/{slotId}</code></td>
+<td>owner or ROOT</td>
+<td>Release the slot — deprovisions the underlying resource and deletes the row. There is no row-only path: every release is a full one.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots/{slotId}/provision</code></td>
+<td>owner or ROOT</td>
+<td>Apply the seed from the request body, driving the slot to <code>PROVISIONED</code>.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots/{slotId}/snapshot</code></td>
+<td>owner or ROOT</td>
+<td>Snapshot the slot's data; returns the new snapshot object. Optional body: <code>autoDeleteOnRelease</code> (default <code>true</code> — the snapshot is deleted automatically when the slot is released, by either an explicit release or the slot-TTL sweeper; pass <code>false</code> to keep it as a long-lived template).</td>
+</tr>
+</tbody>
+</table>
+<p>Every slot response (the acquire response and every list row) carries the
+connection payload alongside the usual bookkeeping:</p>
+<ul>
+<li><code>connection</code> — the structured connection facts, a polymorphic object keyed
+  by its own <code>category</code> discriminator field (one shape per category:
+  PostgreSQL adds <code>database</code>/<code>searchPath</code>, mysql <code>database</code>, rabbitmq
+  <code>vhost</code>/<code>managementUrl</code>, redis <code>db</code>/<code>channelPrefix</code>, hatchet
+  <code>managementUrl</code> with a scheme-less bare address, chrome <code>path</code>, ...).
+  Read fields from here when your client cannot use a ready-made URL — never
+  parse the URL strings.</li>
+<li><code>urls</code> — ready-made connection strings computed from <code>connection</code> +
+  <code>credentials</code> on every response (never persisted). Plain keys carry no
+  credentials; the same key with an <code>Auth</code> suffix carries them (e.g.
+  PostgreSQL <code>jdbc</code>/<code>jdbcAuth</code>, redis <code>redis</code>/<code>redisAuth</code>), in the shape the
+  client protocol expects (userinfo or query). Key sets are category-owned —
+  the per-key table lives on each <a href="../categories/postgresql/">category page</a>.</li>
+<li><code>credentials</code> — the slot's own account, never the instance admin.</li>
+</ul>
+<p>The same responses also carry three read-only placement fields: <code>tenantId</code>
+(the owning tenant; <code>null</code> for platform-level ROOT acquires and pre-existing
+rows), <code>site</code> (the site of the instance the slot landed on; <code>null</code> for
+provider-pool deliveries), and <code>provider</code> (<code>true</code> = the slot was served by
+the shared provider pool — you can tell when you are running on fallback
+capacity). The same fields appear on the embedded <code>instance</code> descriptor. See
+<a href="../concepts/instances-placement/">Instances &amp; Placement</a>.</p>
+<p>The acquire-side spec fields that every category shares — <code>timeoutSeconds</code>
+(required), <code>callerApp</code>, <code>callerRun</code> (both required), plus the optional
+<code>requestedCredentials</code> / <code>precreateResource</code> / <code>version</code> — are described in
+<a href="../concepts/specs-credentials/">Specs &amp; Credentials</a>; per-category fields are
+under <a href="../categories/postgresql/">Categories</a>.</p>
+<h2 id="slot-observability">Slot observability<a class="headerlink" href="#slot-observability" title="Permanent link">&para;</a></h2>
+<p>Read-only probes, implemented by the driver against the live resource.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/health</code></td>
+<td>owner or ROOT</td>
+<td>Run the driver's health probe against the slot's resource.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/logs</code></td>
+<td>owner or ROOT</td>
+<td>Paged log retrieval with an optional <code>query</code> keyword filter. <code>page</code> (0-based), <code>size</code> (default 50, max 200 — out of range is a 400).</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/stats</code></td>
+<td>owner or ROOT</td>
+<td>Resource-specific data statistics.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/history</code></td>
+<td>owner or ROOT</td>
+<td>The slot's audit trail: every recorded event, <code>occurredAt</code> ascending, not paginated.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="slot-usage-data">Slot usage data<a class="headerlink" href="#slot-usage-data" title="Permanent link">&para;</a></h2>
+<p>Use samples or hourly data to inspect resource volume, and summary to inspect
+a user's acquisitions and holding time. Background sampling runs every five
+minutes by default, retains 30 days, and builds hourly aggregates. Records
+belong to the slot holder (<code>owner</code> is a userId), so history remains queryable
+after release. USER sees only its own records; ROOT can query all or filter
+by <code>owner</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slot-stats/samples</code></td>
+<td>any user</td>
+<td>Paged raw sampling rows (5-minute cadence, 30-day default retention), scoped to your own slots (ROOT sees all). Filters: <code>slotId</code> (exact), <code>category</code> (comma-separated, OR within a group), <code>from</code>/<code>to</code> (ISO-8601 on <code>sampledAt</code>, inclusive; <code>from &gt; to</code> is a 400), <code>page</code> (0-based), <code>size</code> (default 20, max 100 — out of range is a 400), <code>sort</code> (default <code>sampledAt,desc</code>, whitelisted fields), <code>owner</code> (ROOT only). Sentinel values mean probe failure, not data: <code>docCount = -1</code> and <code>sizeBytes = "unknown"</code> — display them as unknown, never as 0/empty.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slot-stats/hourly</code></td>
+<td>any user</td>
+<td>Paged hourly rollup rows (aggregated by hour × owner × tenant × agent × category — no <code>slotId</code> dimension), scoped to your own slots (ROOT sees all). Filters: <code>category</code> (comma-separated), <code>from</code>/<code>to</code> (ISO-8601 on <code>hourBucket</code>, inclusive; <code>from &gt; to</code> is a 400), <code>page</code>/<code>size</code> as above, <code>sort</code> (default <code>hourBucket,desc</code>), <code>owner</code> (ROOT only). <code>docCountLastSum</code>/<code>docCountMax</code> are <code>null</code> when the group has no valid sample (all probes failed) — that is unknown, not zero.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/usage/summary</code></td>
+<td>any user</td>
+<td>Per-user usage summary (six slot metrics + snapshot count/bytes + the newest hourly data volume). USER gets exactly one row (self); ROOT gets a paged row per user with an <code>owner</code> (userId) filter. <code>from</code>/<code>to</code> only window the six metrics (audit-based); snapshot count/bytes are the current stock and <code>latestHour</code> is the newest rollup row — neither is window-limited. <code>page</code> (0-based), <code>size</code> (default 20, max 100).</td>
+</tr>
+</tbody>
+</table>
+<p>The six audit-based metrics in <code>/api/usage/summary</code> are not live slot-probe results:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>acquireCount</code></td>
+<td>Successful acquisitions.</td>
+</tr>
+<tr>
+<td><code>acquireFailureCount</code></td>
+<td>Failed acquisitions.</td>
+</tr>
+<tr>
+<td><code>releaseCount</code></td>
+<td>RELEASE events, including failures and sweeper reclamation.</td>
+</tr>
+<tr>
+<td><code>avgLifetimeMs</code></td>
+<td>Average holding time in milliseconds.</td>
+</tr>
+<tr>
+<td><code>maxLifetimeMs</code></td>
+<td>Longest holding time in milliseconds.</td>
+</tr>
+<tr>
+<td><code>totalLifetimeMs</code></td>
+<td>Total holding time in milliseconds.</td>
+</tr>
+</tbody>
+</table>
+<p>The three lifetime metrics include only <code>RELEASE</code> / <code>SUCCESS</code> events with a
+non-null <code>slotLifetimeMs</code>; they are 0 when there are no samples. These six metrics
+use the <code>from</code>/<code>to</code> window; current snapshot totals and <code>latestHour</code> do not.</p>
+<h2 id="snapshots">Snapshots<a class="headerlink" href="#snapshots" title="Permanent link">&para;</a></h2>
+<p>For per-test resets, keep the default <code>autoDeleteOnRelease: true</code>: release or
+expiry reclamation deletes the snapshot with its source slot. To reuse it in a
+later run, set <code>false</code>. That template has no TTL and needs explicit deletion by
+its owner or ROOT. See <a href="../concepts/snapshots/">Snapshots</a>. Foreign and unknown
+snapshots return the same 404, without revealing whether the snapshot exists.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/snapshots</code></td>
+<td>any user</td>
+<td>Paged snapshot list, scoped to your own snapshots. Filters: <code>slotId</code> (exact), <code>q</code>, <code>page</code>/<code>size</code>/<code>sort</code> as above.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/snapshots/{snapshotId}/restore</code></td>
+<td>owner or ROOT</td>
+<td>Restore snapshot contents into the <strong>source slot's</strong> resource namespace. Whether structures are kept or rebuilt depends on the category; PostgreSQL's data-level restore rules do not apply to all categories. The slot must still exist. To stamp a <strong>new</strong> slot from a snapshot, do not use this — acquire with <code>snapshotId</code> instead (see <a href="../concepts/snapshots/">Snapshots</a>). Dispatched as two ordered instructions (admin step, then slot step), each with its own 1800s default budget — the nominal wait budgets of the two instructions total 3600s, in practice close to one step (see <a href="../concepts/snapshots/#restore-timeout-budget">Snapshots</a>).</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/snapshots/{snapshotId}</code></td>
+<td>owner or ROOT</td>
+<td>Delete the snapshot (payload included).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="categories">Categories<a class="headerlink" href="#categories" title="Permanent link">&para;</a></h2>
+<p>Category discovery is open to every user; the enable/disable hot switch is
+ROOT-only (<a href="../administration/instances-and-enablement/#category-enablement-the-hot-switch">Instances &amp; Enablement</a>).
+Disabled categories remain visible and their instances keep registering —
+<code>enabled</code> only gates acquire.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories</code></td>
+<td>any user</td>
+<td>List all categories with <code>enabled</code>, <code>supportedVersions</code> (aggregated from the registered instances' reported version lists), <code>sdkVersion</code> and instance health counts. <strong>Multi-tenant scope</strong>: <code>instanceCount</code>/<code>healthyCount</code>/<code>totalCapacity</code> count the instances <em>you can see</em> (USER: own tenant; ROOT and tenant-less AGENT accounts: all). <code>totalUsed</code> stays a global slot count across tenants.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories/{category}</code></td>
+<td>any user</td>
+<td>One category's detail: runtime state plus spec/seed field introspection. The detail also carries <code>gaugeFields</code> — a self-describing list (<code>name</code> + <code>description</code>) of the instance-level numeric metric keys this category's probes report (PG, for example, reports <code>connections</code>/<code>connections_limit</code>); categories without gauge collection return an empty list. Unknown category → 404.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/categories/{category}/enable</code></td>
+<td>ROOT</td>
+<td>Flip <code>enabled</code> to true. Idempotent; unknown category → 404 (<code>SLOT-1009</code>).</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/categories/{category}/disable</code></td>
+<td>ROOT</td>
+<td>Flip <code>enabled</code> to false. Idempotent; unknown → 404; active slots → 409 (<code>SLOT-1002</code>).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="agent-metrics">Agent Metrics<a class="headerlink" href="#agent-metrics" title="Permanent link">&para;</a></h2>
+<p>Manual control over the agent metrics forwarding described in
+<a href="../administration/metrics/#manual-refresh-post-apiagent-metricsrefresh">Metrics &amp; Monitoring</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/agent-metrics/refresh</code></td>
+<td>ROOT</td>
+<td>Pull every connected remote agent's metrics snapshot now. One result per agent (<code>success</code>, <code>failed</code>, or <code>skipped</code>); optional <code>agentId</code> query parameter narrows it to one agent.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="instances">Instances<a class="headerlink" href="#instances" title="Permanent link">&para;</a></h2>
+<p>Instances reach the pool through the owning agent's declarative <code>agent.yml</code>
+report (<a href="../administration/instances-and-enablement/">Instances &amp; Enablement</a>)
+— there is no registration REST surface. Listed credentials are redacted.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories/{category}/instances</code></td>
+<td>any user</td>
+<td>List the category's registered instances with live <code>healthy</code> and active-slot counts. <strong>Multi-tenant scope</strong>: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries <code>agentId</code> (owning agent account), plus the read-only <code>tenantId</code>/<code>site</code> ownership fields. Each entry also carries three read-only probe fields: <code>lastProbedAt</code> (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with <code>healthy</code> and <code>lastProbeDetail</code>), <code>lastProbeDetail</code> (probe detail text, three shapes: probe success = the driver's probe context, e.g. <code>SELECT 1 ok</code>; instance probe failure = the driver's real failure reason, e.g. <code>SELECT 1 failed: Connection refused ...</code>; agent disconnect = the <code>agent down</code> marker carrying the close reason — so an offline instance's real cause is visible right here, no need to dig through agent logs), and <code>gauges</code> (the most recently collected numeric metrics, e.g. PG's <code>connections</code>/<code>connections_limit</code>; <code>null</code> when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's <code>agent.yml</code> and reach the control plane through the agent's register channel (full-replacement semantics).</td>
+</tr>
+</tbody>
+</table>
+<h2 id="auth">Auth<a class="headerlink" href="#auth" title="Permanent link">&para;</a></h2>
+<p>Token exchange for the Bearer channel. The full authentication model — Bearer
+by default, the optional Basic channel, and the <code>?token=</code> fallback — is in
+<a href="../concepts/auth-ownership/">Auth &amp; Ownership</a>.</p>
+<p>Authentication filters return <code>401</code> with <code>WWW-Authenticate: Bearer realm="kailash"</code> and <code>X-Kailash-Auth-Mode: local</code> or <code>external</code>. When the local Basic channel is explicitly enabled, the challenge lists both schemes: <code>Basic realm="kailash", Bearer realm="kailash"</code>. Clients should use <code>X-Kailash-Auth-Mode</code>, not the challenge scheme, to choose the login flow.</p>
+<p>CDP clients unable to set headers may use <code>?token=&lt;bearer&gt;</code> on
+the <code>/api/slots/{slotId}/cdp</code> WebSocket upgrade and
+<code>/api/slots/{slotId}/cdp/json/version|list</code> discovery endpoints. Other
+authenticated REST endpoints require <code>Authorization</code>.</p>
+<h3 id="cdp-websocket-handshake">CDP WebSocket handshake<a class="headerlink" href="#cdp-websocket-handshake" title="Permanent link">&para;</a></h3>
+<p><code>GET /api/slots/{slotId}/cdp</code> accepts one active relay bridge per occupied
+connection slot. <code>kailash.cdp-relay.max-connections-per-slot</code> defaults to <strong>4</strong>
+and must be at least 1. The limit counts both completed bridges and handshakes
+that have passed authentication and ownership checks but have not finished
+connecting. A rejected handshake does not consume capacity; closing a bridge or
+failing to establish its upstream releases the capacity for a later handshake.</p>
+<table>
+<thead>
+<tr>
+<th>HTTP status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>405</code></td>
+<td>The handshake method is not <code>GET</code>.</td>
+</tr>
+<tr>
+<td><code>400</code></td>
+<td><code>Upgrade</code> is not a single <code>websocket</code> value (protocol lists such as <code>h2c, websocket</code> are rejected), <code>Connection</code> is not exactly <code>Upgrade</code> or <code>upgrade</code> (mixed case and lists are rejected), or <code>Sec-WebSocket-Key</code> is not valid base64 encoding exactly 16 bytes.</td>
+</tr>
+<tr>
+<td><code>426</code></td>
+<td><code>Sec-WebSocket-Version</code> is missing or not <code>13</code>; the response includes <code>Sec-WebSocket-Version: 13</code>.</td>
+</tr>
+<tr>
+<td><code>429</code></td>
+<td>The slot has reached <code>kailash.cdp-relay.max-connections-per-slot</code>. Close an existing bridge before reconnecting.</td>
+</tr>
+</tbody>
+</table>
+<p>These checks run before a connection slot is reserved.</p>
+<h3 id="cdp-http-discovery">CDP HTTP discovery<a class="headerlink" href="#cdp-http-discovery" title="Permanent link">&para;</a></h3>
+<p>Chrome's stock HTTP discovery paths, mirrored on the relay per slot
+(<code>CdpDiscoveryController</code>) — same authentication and slot-ownership checks as
+the WebSocket handshake, plus the <code>?token=</code> fallback noted above:</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/cdp/json/version</code></td>
+<td>owner or ROOT</td>
+<td>Forwards the upstream chrome <code>/json/version</code>; the <code>webSocketDebuggerUrl</code> value is rewritten to the relay's browser-level bridge address (derived from the request <code>Host</code> header — the internal chrome address is never leaked). Upstream failure → 502.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/cdp/json/list</code></td>
+<td>owner or ROOT</td>
+<td>Runs a transient <code>Target.getTargets</code>, filters to the slot's browser context and renders a chrome-compatible list; both <code>url</code> and <code>webSocketDebuggerUrl</code> point at the relay's proxied page-level addresses. Upstream failure → 502.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/auth/login</code></td>
+<td>anonymous</td>
+<td>Validate credentials and return a Bearer token. The token TTL defaults to 12h (<code>kailash.auth.token-ttl</code>). Rate-limited: 5 failed attempts lock that IP + username pair for 5 minutes; failures on the optional Basic channel count into the same window.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/auth/logout</code></td>
+<td>authenticated</td>
+<td>Revoke the Bearer token used for this request (idempotent). A request without a Bearer token → 400.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="mcp">MCP<a class="headerlink" href="#mcp" title="Permanent link">&para;</a></h2>
+<p>kailash embeds an MCP (Model Context Protocol) server on the streamable-HTTP
+transport, registered as a plain servlet at <code>/api/mcp</code>
+(<code>McpServerConfiguration</code>). It exposes common REST resource operations as MCP
+tools, not every REST endpoint. Calls are stateless and authenticated per request;
+the full client guide is
+<a href="../guides/mcp-server/">MCP Server</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/mcp</code></td>
+<td>any user</td>
+<td>MCP JSON-RPC over streamable HTTP. Authenticates with a Bearer token from <code>POST /api/auth/login</code> (the auth filter covers the path; AGENT allowlist accounts are denied like every other non-dataplane <code>/api/*</code> path) and every tool runs as the calling user — ownership rules apply. Requires <code>Accept: application/json, text/event-stream</code>. Stateless: no <code>Mcp-Session-Id</code> is issued or validated.</td>
+</tr>
+<tr>
+<td><code>GET</code> / <code>DELETE</code></td>
+<td><code>/api/mcp</code></td>
+<td>any user</td>
+<td>Answer <code>405</code> — the server never pushes server-initiated messages and keeps no session to close.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="data-plane-internal-endpoints">Data-plane internal endpoints<a class="headerlink" href="#data-plane-internal-endpoints" title="Permanent link">&para;</a></h2>
+<p>These endpoints are internal service-to-service contracts annotated with
+<code>@Hidden</code>: they are <strong>not</strong> included in the public OpenAPI document or the six
+generated language clients. They still require authentication under <code>/api/*</code>.
+There are two families: the CDP relay handshake/alive pair consumed by the
+standalone relay (and by the agent's embedded relay), and the data-plane
+agent's reverse JSON-RPC WebSocket consumed by a <code>kailash-agent</code> process (see
+the agent channel section below;
+<a href="../administration/compose-stack/#byoc-agent-profile-byoc">Compose stack reference</a> covers the
+deployment side).</p>
+<h3 id="cdp-relay">CDP relay<a class="headerlink" href="#cdp-relay" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/internal/dataplane/cdp-relay/authorize</code></td>
+<td>authenticated</td>
+<td>Authorize one CDP connection and return its slot view plus the authenticated principal. The relay forwards the end user's credentials; normal slot ownership and state checks still apply.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/internal/dataplane/cdp-relay/alive</code></td>
+<td>AGENT or ROOT</td>
+<td>Given a list of slot ids, return the subset that still exists and is not in a transitional state. Used by the relay to close bridges after release.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="byoc-agent">Agent channel<a class="headerlink" href="#byoc-agent" title="Permanent link">&para;</a></h3>
+<p>An agent process authenticates with its dedicated AGENT service account (one
+account per agent — <code>agentId</code> equals the username; an embedded agent has no
+account, registering in-process instead) over a single reverse JSON-RPC
+WebSocket at <code>/api/internal/dataplane/agent-ws</code> (Bearer handshake;
+AGENT or ROOT only). Registration is a full declared-inventory reconciliation
+sent as the <code>agent.register</code> notify on that channel: instances absent from
+the payload are retired, and admin credentials never leave the agent (the
+control plane stores no instance credentials at all).
+Agent liveness is the connection itself — a disconnect marks the agent DOWN
+and its instances unhealthy;
+<code>agent.heartbeat</code> notifies carry per-instance health only. The engine
+dispatches driver operations to the agent over the same channel and pushes the
+snapshot-reconciliation ref list via the <code>agent.reconcileSnapshots</code> invoke.
+There are no agent REST endpoints — the former register / heartbeat / poll /
+result / snapshots HTTP surface was removed with the reverse JSON-RPC rework
+(<code>kailash-agent</code> consumes the WebSocket exclusively).</p>
+<h2 id="users">Users<a class="headerlink" href="#users" title="Permanent link">&para;</a></h2>
+<p>User management is ROOT-only; the <code>/me</code> endpoints are for the caller's own
+account. Password hashes never leave the API.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/users</code></td>
+<td>ROOT</td>
+<td>Create a user (<code>role</code> is <code>ROOT</code>, <code>USER</code> or <code>AGENT</code>, case-insensitive). AGENT is for data-plane service accounts.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/users</code></td>
+<td>ROOT</td>
+<td>List all users.</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/users/{id}</code></td>
+<td>ROOT</td>
+<td>Delete a user. User still owns active slots → 409 (<code>AUTH-1007</code>); still owns snapshots → 409 (<code>AUTH-1012</code>).</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/{id}/password</code></td>
+<td>ROOT</td>
+<td>Reset any user's password; no old-password check.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/users/me</code></td>
+<td>USER / ROOT</td>
+<td>The caller's own profile (id, username, nickName, role). AGENT is rejected with 403.</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/me</code></td>
+<td>any user</td>
+<td>Change own username and/or nickName (at least one field; role is not self-serviceable).</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/me/password</code></td>
+<td>any user</td>
+<td>Change own password; the old password is verified.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tenants">Tenants<a class="headerlink" href="#tenants" title="Permanent link">&para;</a></h2>
+<p>Tenant configuration is ROOT-only. A tenant groups users and instances for
+placement (see <a href="../concepts/instances-placement/">Instances &amp; Placement</a> for
+how <code>sitePriority</code>/<code>providerFallback</code>/<code>providerSlotQuota</code> steer the
+placement pipeline); where a caller's tenant comes from is described in
+<a href="../concepts/auth-ownership/#tenants">Auth &amp; Ownership</a>. Policy changes are
+audited (<code>TENANT_POLICY_CHANGE</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/tenants</code></td>
+<td>ROOT</td>
+<td>List all registered tenants with their policy.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/tenants</code></td>
+<td>ROOT</td>
+<td>Register a tenant: <code>tenantId</code> (required, ≤ 64 chars) plus optional <code>sitePriority</code> (ordered site list), <code>providerFallback</code> (<code>ENABLED</code>/<code>DISABLED</code>), <code>providerSlotQuota</code> (active provider-pool slot ceiling; <code>null</code> = unlimited). Duplicate id → 409 (<code>KAILASH-4005</code>); negative quota / blank or duplicated <code>sitePriority</code> entries → 400.</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/api/tenants/{tenantId}</code></td>
+<td>ROOT</td>
+<td>Replace the policy of a registered tenant (whole-object update; unknown tenant → 404 <code>KAILASH-4002</code>). Same validation as <code>POST</code>; the change is audited with the previous values.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="audit">Audit<a class="headerlink" href="#audit" title="Permanent link">&para;</a></h2>
+<p>Audit endpoints are ROOT-only, except single-slot history which the slot's
+owner may also read. What gets recorded and retention rules are in
+<a href="../administration/meta-and-snapshot-stores/">Meta &amp; Snapshot Stores</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/events</code></td>
+<td>ROOT</td>
+<td>Paged audit-event query. Filters: <code>slotId</code>, <code>callerApp</code>, <code>callerRun</code>, <code>category</code>, <code>operator</code>, <code>eventType</code>, <code>outcome</code> (<code>SUCCESS</code>/<code>FAILURE</code>), <code>triggerSource</code>, <code>from</code>/<code>to</code> (ISO-8601, <code>from &gt; to</code> is a 400), <code>page</code>, <code>size</code> (default 50, max 200), <code>sort</code> (default <code>occurredAt,desc</code>). <code>category</code>, <code>eventType</code>, <code>outcome</code>, and <code>triggerSource</code> accept comma-separated values for OR matching within each group (AND across groups).</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/events/export</code></td>
+<td>ROOT</td>
+<td>Same filters as above, no paging: a streamed <code>application/x-ndjson</code> export, one event per line, <code>occurredAt</code> ascending.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/stats</code></td>
+<td>ROOT</td>
+<td>Usage statistics; <code>groupBy</code> is required (<code>category</code>, <code>callerApp</code>, <code>callerRun</code>, <code>operator</code>, <code>tenantId</code> or <code>agentId</code>), <code>from</code>/<code>to</code> and <code>granularity</code> (<code>HOUR</code>/<code>DAY</code>) optional. When <code>from</code>/<code>to</code> are omitted, the query defaults to a 30-day window (<code>[now-30d, now]</code>); queries matching more than 50,000 rows return 400 (<code>KAILASH-4001</code>, narrow <code>from</code>/<code>to</code>).</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/audit/events?before=</code></td>
+<td>ROOT</td>
+<td>Purge events older than the required ISO-8601 <code>before</code> timestamp; returns the deleted count. The purge itself is audited.</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>detail</code> field truncation</strong>: an event's <code>detail</code> object is capped at 65,536 characters at write time. Oversized details are not truncated byte-wise (that would corrupt the JSON); instead they are stored as a valid summary object <code>{"_truncated": true, "originalLength": &lt;chars&gt;, "preview": "&lt;first 16,384 chars&gt;"}</code> — always parseable, and the original length is preserved for diagnosis. <code>operator</code> is capped at 255 characters. Credentials in <code>detail.spec.requestedCredentials</code> are masked (<code>password</code>/<code>token</code> become <code>"***"</code>).</p>
+<h2 id="everything-else">Everything else<a class="headerlink" href="#everything-else" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/v3/api-docs</code></td>
+<td>anonymous</td>
+<td>The instance's OpenAPI 3 document (JSON), covering every registered category — first-party and third-party, enabled or not.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/actuator/health</code></td>
+<td>anonymous</td>
+<td>Liveness check; remains available to unauthenticated health probes.</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/actuator/metrics</code> · <code>/actuator/prometheus</code></td>
+<td>ROOT</td>
+<td>Metrics and Prometheus scrape endpoints. Configure collectors with a ROOT Bearer token; USER and AGENT tokens receive 403.</td>
+</tr>
+</tbody>
+</table>
+<p>There is no interactive Swagger UI: the server ships the springdoc <em>api</em>
+starter, which serves the OpenAPI document but no UI. Generate a client from
+the spec instead (<a href="../clients/rest-api/#generating-your-own-client">REST API</a>).</p>
+<h2 id="error-codes">Error codes<a class="headerlink" href="#error-codes" title="Permanent link">&para;</a></h2>
+<p>Handle errors by their stable <code>PREFIX-NNNN</code> code; each has a fixed HTTP status.
+<code>409 SLOT-1017</code> means an operation hasn't finished, so retry later. On acquire
+with an idempotency key, <code>410 SLOT-1016</code> means waiting for the expired slot to be
+reclaimed and the key freed. For other 4xx responses, check the request and
+preconditions before resending it unchanged.</p>
+<p><strong>Slot (<code>SLOT-…</code>)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SLOT-1001</code></td>
+<td>404</td>
+<td>Slot does not exist; access to another user's existing slot returns <code>403 AUTH-1004</code>. When the audit trail still holds the sweeper's RELEASE event, the message carries the reclaim — with the TTL-expiry attribution only when the slot was past its expiresAt at reclaim time (audit-anchored).</td>
+</tr>
+<tr>
+<td><code>SLOT-1002</code></td>
+<td>409</td>
+<td>Slot state does not satisfy the operation's precondition. Will <strong>not</strong> heal by itself (e.g. provisioning an already-<code>PROVISIONED</code> slot, disabling a category with active slots).</td>
+</tr>
+<tr>
+<td><code>SLOT-1003</code></td>
+<td>400</td>
+<td>Unknown category — the spec's <code>category</code> has no spec report on the classpath (typo, or the plugin's sdk jar is not mounted).</td>
+</tr>
+<tr>
+<td><code>SLOT-1004</code></td>
+<td>500</td>
+<td>Provision failed while the driver was setting up the resource.</td>
+</tr>
+<tr>
+<td><code>SLOT-1005</code></td>
+<td>500</td>
+<td>Deprovision failed while the driver was tearing the resource down.</td>
+</tr>
+<tr>
+<td><code>SLOT-1006</code></td>
+<td>500</td>
+<td>Snapshot failed.</td>
+</tr>
+<tr>
+<td><code>SLOT-1007</code></td>
+<td>500</td>
+<td>Restore failed.</td>
+</tr>
+<tr>
+<td><code>SLOT-1008</code></td>
+<td>400</td>
+<td>Category is disabled — enable it first.</td>
+</tr>
+<tr>
+<td><code>SLOT-1009</code></td>
+<td>404</td>
+<td>Category not found (enable/disable on an unknown category).</td>
+</tr>
+<tr>
+<td><code>SLOT-1010</code></td>
+<td>503</td>
+<td>No healthy registered instance for this category (and version, when requested) — including the case of no declared instance at all (every category places on registered instances).</td>
+</tr>
+<tr>
+<td><code>SLOT-1011</code></td>
+<td>400</td>
+<td>An instance declaration's version is not supported by the category during agent registration. Acquire-side version validation uses <code>SLOT-1025</code>.</td>
+</tr>
+<tr>
+<td><code>SLOT-1012</code></td>
+<td>400</td>
+<td>The pinned snapshot-source instance is currently unhealthy (acquire-with-snapshot reports it instead of re-homing).</td>
+</tr>
+<tr>
+<td><code>SLOT-1013</code></td>
+<td>409</td>
+<td>Instance still has active slots — the agent's full-replacement register refuses to retire it.</td>
+</tr>
+<tr>
+<td><code>SLOT-1014</code></td>
+<td>404</td>
+<td>Instance not found (an acquire-with-snapshot whose pinned source instance is no longer registered).</td>
+</tr>
+<tr>
+<td><code>SLOT-1015</code></td>
+<td>503</td>
+<td>Healthy instances exist but every candidate is at capacity.</td>
+</tr>
+<tr>
+<td><code>SLOT-1016</code></td>
+<td>410</td>
+<td>Slot TTL has expired. Two surfaces: the Chrome CDP relay handshake path, and an acquire carrying an <code>idempotencyKey</code> whose key is bound to an expired slot (reclamation pending — retry after the sweeper frees the key and the retry acquires a fresh slot). The sweeper reclaims it shortly. On the idempotent surface the response <code>message</code> is the verbatim diagnostic sentence (slot id and key), not an i18n summary — consume it as <code>messageKey</code> + <code>message</code> together.</td>
+</tr>
+<tr>
+<td><code>SLOT-1017</code></td>
+<td>409</td>
+<td>Slot is in a transitional state (<code>ALLOCATING</code>/<code>PROVISIONING</code>/<code>RELEASING</code>/<code>SNAPSHOTTING</code>/<code>RESTORING</code>) — another operation's I/O is in flight. Retry later; heals by itself. Also answered to an acquire carrying an <code>idempotencyKey</code> whose key is bound to a slot in a transitional state (an operation on the slot bound to the same key is running) — same retry-later semantics: keep the key and resend unchanged. On the idempotent surface the response <code>message</code> is the verbatim diagnostic sentence (slot id, key and current status), not an i18n summary — consume it as <code>messageKey</code> + <code>message</code> together.</td>
+</tr>
+<tr>
+<td><code>SLOT-1018</code></td>
+<td>404</td>
+<td>Snapshot not found (or not yours).</td>
+</tr>
+<tr>
+<td><code>SLOT-1019</code></td>
+<td>400</td>
+<td>Snapshot quota exceeded (per-owner count/bytes or global bytes). Delete old snapshots; nothing is evicted automatically.</td>
+</tr>
+<tr>
+<td><code>SLOT-1020</code></td>
+<td>501</td>
+<td>This category does not support snapshot template distribution (<code>acquire</code> with <code>snapshotId</code>) — Chrome and Hatchet declare it unsupported by design; all other categories support it.</td>
+</tr>
+<tr>
+<td><code>SLOT-1021</code></td>
+<td>409</td>
+<td>No candidate remains after filtering by the snapshot's owning agent. A snapshot with a source instance name must also use that original instance, not another instance on the same agent.</td>
+</tr>
+<tr>
+<td><code>SLOT-1022</code></td>
+<td>409</td>
+<td>Placement conflict — the placement pipeline refuses (tenant sites exhausted with provider fallback disabled / credential-group pinned instance unavailable / provider-pool quota exhausted / provider snapshot with fallback disabled). The response <code>message</code> is the verbatim diagnostic sentence (instance name, tenant, quota numbers), not an i18n summary: consume it as <code>messageKey</code> + <code>message</code> together — the <code>messageKey</code> is stable for localization, the <code>message</code> names the concrete cause.</td>
+</tr>
+<tr>
+<td><code>SLOT-1023</code></td>
+<td>501</td>
+<td>The category does not support the logs probe (e.g. the current Chrome plugin; its unsupported-operation result is translated like SLOT-1020).</td>
+</tr>
+<tr>
+<td><code>SLOT-1025</code></td>
+<td>400</td>
+<td>Spec field validation failed — an identifier, timeout/version range, credential shape or snapshot/template match did not pass validation, or an invalid <code>idempotencyKey</code> (checked on MCP and direct-call entries; the REST entry pre-intercepts it via bean validation); also answered to an acquire whose <code>idempotencyKey</code> is already bound to a slot acquired with a different <code>spec</code> or a different <code>snapshotId</code> than the one the key is bound to (resend the original request unchanged, use a new key, or release the bound slot first). The <code>message</code> is the verbatim diagnostic sentence, not an i18n summary — consume it as <code>messageKey</code> + <code>message</code> together.</td>
+</tr>
+<tr>
+<td><code>SLOT-1026</code></td>
+<td>409</td>
+<td>Instance name ownership conflict — the <code>(category, name)</code> is already registered by another agent, and a register declaring the same name from a different agent refuses to take it over (re-registering your own instances is a normal upsert and never answers this code). The whole register batch is rejected and rolled back; the requesting agent's WS connection (the connection that sent the clashing register) is dropped by the notify router as with any rejected register — the owning agent's connection is unaffected. The <code>message</code> is the verbatim diagnostic sentence naming the instance and both agentIds — consume it as <code>messageKey</code> + <code>message</code> together. Taking over an instance legitimately = remove it from the owning agent's declaration (its next register retires the row once it has no active slots) or clear the row via an operator DB intervention, then re-register. Each rejected attempt also lands one <code>INSTANCE_REGISTER</code> audit row with outcome <code>FAILURE</code> (detail: <code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>).</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Auth (<code>AUTH-…</code>)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTH-1001</code></td>
+<td>401</td>
+<td>No recognizable credentials on the request.</td>
+</tr>
+<tr>
+<td><code>AUTH-1002</code></td>
+<td>401</td>
+<td>Bad credentials (same message for unknown user and wrong password — anti-enumeration).</td>
+</tr>
+<tr>
+<td><code>AUTH-1003</code></td>
+<td>401</td>
+<td>Token expired or revoked.</td>
+</tr>
+<tr>
+<td><code>AUTH-1004</code></td>
+<td>403</td>
+<td>Authenticated, but not allowed: another user's slot, or a ROOT-only endpoint. (Someone else's snapshot gets a 404 instead — anti-enumeration.)</td>
+</tr>
+<tr>
+<td><code>AUTH-1005</code></td>
+<td>404</td>
+<td>User does not exist.</td>
+</tr>
+<tr>
+<td><code>AUTH-1006</code></td>
+<td>409</td>
+<td>Username already taken.</td>
+</tr>
+<tr>
+<td><code>AUTH-1007</code></td>
+<td>409</td>
+<td>User still owns active slots — deletion refused.</td>
+</tr>
+<tr>
+<td><code>AUTH-1012</code></td>
+<td>409</td>
+<td>User still owns snapshots — deletion refused (orphan snapshots would skip quota checks).</td>
+</tr>
+<tr>
+<td><code>AUTH-1009</code></td>
+<td>400</td>
+<td>Old password does not match (own-password change).</td>
+</tr>
+<tr>
+<td><code>AUTH-1010</code></td>
+<td>409</td>
+<td>nickName already taken (globally unique).</td>
+</tr>
+</tbody>
+</table>
+<p>(<code>AUTH-1008</code> is intentionally unused.)</p>
+<p><strong>General (<code>KAILASH-…</code>)</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KAILASH-4001</code></td>
+<td>400</td>
+<td>Invalid argument — an enum value, page/size bound or time window failed validation.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4002</code></td>
+<td>404</td>
+<td>Tenant not found (tenant registry lookup, e.g. <code>PUT /api/tenants/{tenantId}</code> on an unregistered id).</td>
+</tr>
+<tr>
+<td><code>KAILASH-4003</code></td>
+<td>503</td>
+<td>Service unavailable.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4004</code></td>
+<td>500</td>
+<td>Internal error.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4005</code></td>
+<td>409</td>
+<td>Tenant id already registered (<code>POST /api/tenants</code> on an existing id).</td>
+</tr>
+<tr>
+<td><code>KAILASH-4006</code></td>
+<td>422</td>
+<td>Request is syntactically valid but semantically rejected; also the engine-side fallback for a remote 422 response.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4007</code></td>
+<td>429</td>
+<td>Rate limited; also the engine-side fallback for a remote 429 response.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4008</code></td>
+<td>502</td>
+<td>Upstream or upstream-agent failure; also the engine-side fallback for a remote 502 response.</td>
+</tr>
+<tr>
+<td><code>KAILASH-4009</code></td>
+<td>504</td>
+<td>Upstream or upstream-agent timeout; also the engine-side fallback for a remote 504 response.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>System (<code>SYS-…</code>)</strong> — framework-level codes that surface on the HTTP API for malformed or unreadable request bodies and the 500 fallback:</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SYS-3001</code></td>
+<td>500</td>
+<td>Internal error fallback (unexpected server-side failure; details only in the server log).</td>
+</tr>
+<tr>
+<td><code>SYS-3007</code></td>
+<td>400 / 413 / 411</td>
+<td>Request body unreadable or rejected: broken JSON, a type mismatch, or an <strong>unknown field</strong> (typo'd key, or a field placed at the wrong level — e.g. <code>idempotencyKey</code> inside <code>spec</code> instead of at the top level of the acquire request). The response message names the offending field — <code>unknown field "idempotencyKey" for category "mysql" (valid fields: ...)</code> — with no Jackson internals leak (no class names, locations, or input values). Also returned by the request-size filter before the handler runs: 413 when the declared Content-Length exceeds the per-request cap (69 MiB), 411 when the body is sent chunked — see Conventions above.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Data-plane agent (<code>AGENT-…</code>)</strong> — returned to slot callers when the
+reverse JSON-RPC dispatch to the slot's owning agent fails (separate-agent
+deployments):</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AGENT-1001</code></td>
+<td>503</td>
+<td>Operation did not finish before its wait window — the control plane gave up server-side.</td>
+</tr>
+<tr>
+<td><code>AGENT-1002</code></td>
+<td>409</td>
+<td>Reserved, currently unused — the HTTP result-report surface that returned it was removed with the reverse JSON-RPC rework (duplicate reports over the new channel are idempotent, not a conflict).</td>
+</tr>
+<tr>
+<td><code>AGENT-1003</code></td>
+<td>503</td>
+<td>The agent is offline (WebSocket not connected) — fail-fast: no buffering, no waiting.</td>
+</tr>
+<tr>
+<td><code>AGENT-1004</code></td>
+<td>422</td>
+<td>A control-plane-to-agent message exceeds the 8 MiB (UTF-8) single-message limit. The request was rejected before it was written to the WebSocket, so the agent connection stays online and other requests are unaffected. <code>args</code> is <code>[bytes, limit, target]</code> where <code>target</code> names the operation type (<code>ACQUIRE</code>, <code>PROVISION</code>, ...); for acquire <code>bytes</code> is normally a worst-case shell estimate (deliberate upper bound), but if the seed alone exceeds the limit, the early rejection reports the seed's exact serialized size (a lower bound on the complete message); for provision it is the real encoded size. Reduce the seed/spec size and retry.</td>
+</tr>
+<tr>
+<td><code>AGENT-1005</code></td>
+<td>502</td>
+<td>The agent produced a response larger than the 8 MiB (UTF-8) single-message limit. The instruction was already delivered and may have executed; only the response was replaced by a compact error. <code>args</code> is <code>[bytes, limit, target]</code> where <code>target</code> names the operation type; check the slot/resource state before retrying. The agent connection stays online.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-openapi-spec">The OpenAPI spec<a class="headerlink" href="#the-openapi-spec" title="Permanent link">&para;</a></h2>
+<p>One source, covered in detail in
+<a href="../clients/rest-api/#getting-the-openapi-spec">REST API</a>:</p>
+<ul>
+<li><strong>From a running instance</strong> — <code>GET /v3/api-docs</code>; no credentials needed.
+  It reflects exactly what your instance has registered, third-party plugins
+  included:</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>curl<span class="w"> </span>-sS<span class="w"> </span>http://&lt;your-host&gt;:48080/v3/api-docs<span class="w"> </span>-o<span class="w"> </span>kailash-api.json
+</code></pre></div>
+<p>If this page and your instance ever disagree, trust your instance's
+<code>/v3/api-docs</code> and file an issue.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,3109 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/blog/">
+      
+      
+        <link rel="prev" href="../license/">
+      
+      
+        <link rel="next" href="../tags/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/blog/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Blog - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Blog - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/blog/index.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/blog/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="Blog - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/blog/index.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#blog" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Blog
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/blog/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy Your Own
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slots & Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs & Credentials
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Auth & Ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis Isolation Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Pinned)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Namespace)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clients
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Clients
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit Integration Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credential Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seeds & Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome Tunnel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Administration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose Stack Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Enablement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meta & Snapshot Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics & Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugin Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anatomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging & Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Your Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+    
+      
+    
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tags
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content" data-md-component="content">
+    <div class="md-content__inner">
+      <header class="md-typeset">
+        <h1 id="blog">Blog<a class="headerlink" href="#blog" title="Permanent link">&para;</a></h1>
+<p>Release notes, design articles and tutorials.</p>
+      </header>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-18 00:00:00+00:00">December 18, 2026</time></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              8 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="archon-and-kailash-less-database-lifecycle-code-but-a-slower-suite"><a class="toclink" href="2026/12/18/archon-kailash-postgres/">Archon and Kailash: less database lifecycle code, but a slower suite</a></h2>
+<p>Archon's PostgreSQL parity job is a useful test of what Kailash changes in
+practice. We replaced hand-written scratch-database setup and teardown with
+Kailash schema slots, kept the existing tests and CI sequence intact, and ran
+both versions three times. The result is mixed: there is less test
+infrastructure to maintain, but the converted suite became <strong>35.465 seconds
+slower at the median</strong>.</p>
+<p>This is a maintenance reduction, not a speed win.</p>
+<h3 id="what-we-changed"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#what-we-changed">What we changed</a></h3>
+<p>The baseline was Archon commit
+<code>0bfbe2e55a23bd6a469765f300b972c435d5f59d</code>, on the <code>postgres-parity</code> CI job. Its
+14 test commands ran serially. At each resource point, test code opened an
+administrative PostgreSQL connection and managed a scratch database with
+<code>CREATE DATABASE</code> and <code>DROP DATABASE</code>.</p>
+<p>We replaced <strong>33 hand-written database lifecycle sites across 14 CI test
+files</strong> with one test-only helper,
+<code>packages/core/src/db/postgres-kailash-test-resource.ts</code>. The helper uses
+<code>kailash-client-ts@0.10.3</code> to acquire a real PostgreSQL schema slot and its
+dedicated role, then checks <code>SELECT current_schema()</code> through node-postgres
+before handing the connection URL to the test.</p>
+<p>The tests still use real PostgreSQL, node-postgres (<code>pg</code>), and <code>Bun.SQL</code>. They
+still run migrations and advisory locks. No SQLite, mock resource, or parallel
+test runner replaced the database under test.</p>
+<p>The change preserved:</p>
+<ul>
+<li>all <strong>807</strong> JUnit test elements in each round;</li>
+<li>all assertions and test timeouts;</li>
+<li><strong>17 → 17</strong> skip markers, in the same files;</li>
+<li>the 14 step names, order, and commands;</li>
+<li>job dependencies and the existing job parallel structure;</li>
+<li><strong>zero production-code changes</strong>.</li>
+</ul>
+<p>The converted test files added 354 lines and removed 267. The new helper and
+its unit tests add 1,184 lines, so this is not a claim that total line count
+fell. The specific reduction is repeated lifecycle and administrative
+connection code: one shared helper now owns configuration validation,
+readiness, credential redaction, and the close-before-release order. Its 34
+unit tests include cases where closing or releasing fails, verifying that
+multiple errors are preserved in an <code>AggregateError</code> rather than swallowed.</p>
+<p>The CI workflow changed only how <code>postgres-parity</code> obtains resources. Its
+per-step PostgreSQL service and administrative URL were replaced by Kailash
+configuration and a fail-fast preflight check. Other jobs were untouched.</p>
+<h3 id="the-suite-became-slower"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#the-suite-became-slower">The suite became slower</a></h3>
+<p>Both phases ran all 14 commands for three complete rounds on the same local
+machine:</p>
+<table>
+<thead>
+<tr>
+<th>Round</th>
+<th style="text-align: right;">Baseline</th>
+<th style="text-align: right;">Kailash</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align: right;">224.897s</td>
+<td style="text-align: right;">254.993s</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">220.153s</td>
+<td style="text-align: right;">255.980s</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">217.101s</td>
+<td style="text-align: right;">255.618s</td>
+</tr>
+<tr>
+<td><strong>Median</strong></td>
+<td style="text-align: right;"><strong>220.153s</strong></td>
+<td style="text-align: right;"><strong>255.618s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The Kailash median was <strong>+35.465s</strong>. Every round had 807 tests, zero failures,
+and zero skips. Across three rounds, Kailash recorded <strong>538 acquires and 538
+releases per round</strong>, with zero acquire/release errors. Eight live listSlots
+sweeps returned zero residual slots; two additional probe runs had successful
+release events but no post-teardown listSlots verification.</p>
+<p>Step 10, <code>Run Postgres workflow-store conformance</code>, explains most of the wall
+clock change: its median rose from <strong>190.580s to 223.139s</strong>, or <strong>+32.559s</strong>,
+about 92% of the total regression. That step acquires <strong>501 per-test slots</strong>
+in each round.</p>
+<p>That count does not mean we can multiply the acquire median by 501 and call
+the result the regression. The baseline already paid its own <code>CREATE/DROP
+DATABASE</code> cost inside step 10's 190.580s, and the acquire timing excludes the
+rest of each test's work. The evidence establishes where the extra time
+appeared, not a complete latency breakdown. If runtime is the deciding factor,
+this measurement does not favor Kailash.</p>
+<p>There is also a compatibility variable: the baseline used <strong>PostgreSQL 17.12</strong>,
+while Kailash used <strong>18.4 (Debian 18.4-1.pgdg13+1)</strong>. This was not a same-version
+comparison, and we do not treat the two versions as equivalent. Gate 0 did
+verify that both <code>pg</code> and <code>Bun.SQL</code> reached the expected schema, ran migration
+probes and advisory locks, and reported PostgreSQL 18.4 in the Kailash stack.</p>
+<h3 id="preparation-feedback-with-different-units"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#preparation-feedback-with-different-units">Preparation feedback, with different units</a></h3>
+<p>The baseline started one local PostgreSQL container per round and polled
+<code>pg_isready</code>. Its preparation times were 2.572s, 2.350s, and 2.314s: median
+<strong>2.350s once per round</strong>.</p>
+<p>For Kailash, the runner's stack-preparation field was 0.0s because the stack
+was already running. The actual resource-preparation measurement happened
+inside the suite: from acquire through a real <code>current_schema()</code> readiness
+check for <strong>538 resource points per round</strong>. The per-round p50 values were
+0.104s, 0.105s, and 0.104s; maxima were 0.174s, 0.187s, and 0.166s.</p>
+<p>These measurements have different denominators: <strong>one container startup</strong>
+versus <strong>hundreds of individual resource acquisitions</strong>. They cannot be
+subtracted or presented as a same-unit speedup. They show that an individual
+slot became ready quickly; they do not erase the slower end-to-end result.</p>
+<h3 id="local-resource-cost-is-not-zero"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#local-resource-cost-is-not-zero">Local resource cost is not zero</a></h3>
+<p>The baseline phase ran one local PostgreSQL container. The Kailash phase ran a
+local one-shot Kailash stack comprising <strong>19 containers</strong> on the same machine.
+The recorded container peak is host-wide and includes unrelated containers,
+so it is not a measurement-specific count either.</p>
+<p>We therefore make no claim that this experiment reduced container count or
+made total resource consumption zero. The maintenance benefit is specific:
+the 14 test files no longer each implement database provisioning and cleanup.
+A shared deployment may avoid running a one-shot stack for every test run,
+but its resource usage was not measured here.</p>
+<h3 id="isolation-means-schemas-not-databases"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#isolation-means-schemas-not-databases">Isolation means schemas, not databases</a></h3>
+<p>A Kailash PostgreSQL slot is a <strong>schema with a dedicated role inside one shared
+database</strong>. <code>current_database()</code> does not change. Advisory locks share the
+database-wide namespace, not a separate namespace per schema. Any test whose
+correctness depends on database identity or database-scoped advisory locks
+needs that distinction checked before conversion.</p>
+<p>The fault-injection run passed all six checks:</p>
+<ul>
+<li>Two slots could each create and read the same table name without seeing the
+  other's row. Cross-schema access was denied: <code>42501</code> for a qualified read,
+  and <code>42P01</code> when the other schema was placed on <code>search_path</code> but remained
+  inaccessible.</li>
+<li>Releasing with an open transaction failed loudly with <code>SLOT-1005</code>; after
+  the connection closed, the sweeper reclaimed the slot and its old credential
+  stopped working.</li>
+<li>Normal release removed the schema, role, and table: the local administrator
+  check found <strong>0 schema rows, 0 role rows, and 0 tables left</strong>.</li>
+<li>After <code>SIGKILL</code>, a <strong>60-second</strong> time-to-live plus sweeping reclaimed the slot
+  in <strong>64.406s</strong>, one sample rather than a median. Old credentials then failed.</li>
+<li>An unreachable control plane and invalid credentials both failed acquisition.
+  A planted fallback PostgreSQL URL was not consulted, and no slot was created.</li>
+<li>The helper's <strong>34 tests</strong> passed, including close-and-release failure
+  aggregation.</li>
+</ul>
+<p>The release order matters. The helper requires stopping test background
+activity, closing every test-owned connection, and only then releasing the
+slot. Kailash's release operation does not close consumer connections for the
+caller. This is enforced cleanup discipline, not a claim that Kailash fixes
+background watches or makes an abandoned transaction safe to leave running.
+Kailash also does not solve file HOME isolation, business-level locks, or
+ordinary compute.</p>
+<p>The full agent-side exception stack from the open-transaction injection was
+observed during the run but was not saved verbatim. The saved control-plane
+error (<code>SLOT-1005</code>), the failed release response, the agent's deprovision error
+line, and the later reclamation independently support the reported behavior.</p>
+<h3 id="what-remains-untested"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#what-remains-untested">What remains untested</a></h3>
+<p>The modified branch was not pushed, so hosted GitHub Actions status is
+<strong><code>not_measured_push_forbidden</code></strong>. Local wall time divided by 60 gives a
+Kailash median of <strong>4.26 local-equivalent minutes</strong>; that is not GitHub hosted
+runner billing time. Hosted runner minutes were not measured.</p>
+<p>Timed Kailash rounds used the local one-shot stack, as required by the test
+plan. The remote shared Kailash deployment received a functional smoke check
+only. We did <strong>not</strong> run the converted suite's timing or behavioral rounds
+there: at the observed <strong>9.5ms round-trip time</strong>, long sequential cases hit
+Bun's existing <strong>5000ms ambient per-test timeout</strong> before they could complete.
+Remote suite behavior remains <strong>UNTESTED</strong>, and remote host resource usage and
+physical cleanup were not measured.</p>
+<p>Host-wide CPU, memory, disk, and network samples were collected, but dedicated
+PostgreSQL traffic could not be isolated. Test-process RSS was not tracked.
+Those gaps prevent a complete resource-cost comparison.</p>
+<h3 id="when-this-tradeoff-makes-sense"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#when-this-tradeoff-makes-sense">When this tradeoff makes sense</a></h3>
+<p>For Archon, Kailash replaced 33 copies of database lifecycle handling with one
+test-only helper while preserving all 807 tests, assertions, timeouts, skip
+structure, production code, and CI sequencing. Acquire-to-readiness feedback
+was fast per resource, and cleanup behaved as expected under both normal and
+injected failures.</p>
+<p>The price was explicit: <strong>220.153s → 255.618s at the median, +35.465s</strong>. This
+case supports Kailash as a way to reduce test-infrastructure maintenance, not
+as a proven runtime optimization. Teams evaluating it should measure their own
+slot-acquisition pattern, PostgreSQL version, deployment distance, and runtime
+budget rather than assume the tradeoff goes away.</p>
+<p>If you want to try the mechanism, start with the
+<a href="../categories/postgresql/">PostgreSQL resource guide</a> and the
+<a href="../concepts/slots-lifecycle/">slot lifecycle</a>.</p>
+<h3 id="follow-up-2026-12-22-the-regression-flipped"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#follow-up-2026-12-22-the-regression-flipped">Follow-up (2026-12-22): the regression flipped</a></h3>
+<p>After publication, the consumer-side stack (Chrome whitelist, SOCKS tunnel
+registration) and the stale page-level assertions were fixed, and the
+Kailash control plane shipped the Bearer auth channel with a server-side
+token cache (0.11.x). The helper now logs in once per process and reuses
+that client. Re-running the full 14-step kailash phase, three rounds with
+the same 807 tests (<code>kailash-client-ts@0.11.4</code>, server 0.11.4, same local
+stack form and PG 18.4):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th style="text-align: right;">Basic rounds (0.10.4)</th>
+<th style="text-align: right;"><strong>Bearer rounds (0.11.4)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>suite wall median</td>
+<td style="text-align: right;">255.618 s</td>
+<td style="text-align: right;"><strong>210.049 s</strong></td>
+</tr>
+<tr>
+<td>vs baseline (220.153 s)</td>
+<td style="text-align: right;">+35.465 s</td>
+<td style="text-align: right;"><strong>−10.104 s</strong></td>
+</tr>
+<tr>
+<td>slot acquire p50</td>
+<td style="text-align: right;">0.104 s</td>
+<td style="text-align: right;"><strong>0.051–0.058 s</strong></td>
+</tr>
+<tr>
+<td>K3 / slot events</td>
+<td style="text-align: right;">0 flips, 538=538</td>
+<td style="text-align: right;">0 flips, 538=538, 0 errors</td>
+</tr>
+</tbody>
+</table>
+<p>The +35.465 s regression did not just recover — the Bearer phase now runs
+<strong>10.1 s faster than the hand-written baseline</strong> (the 501-slot conformance
+step: 223.139 → 179.395 s). Honest attribution: this comparison bundles
+Bearer auth, the server-side identity cache, and per-process client reuse,
+shipped together in 0.11.x, on a different control-plane version than the
+Basic rounds (0.10.4); the per-change isolation is the controlled A/B
+published alongside the cache work. The new rounds are reported separately
+and are not pooled with the Basic rounds above. Raw artifacts and the
+comparison live in the companion repository under
+<code>results/archon/kailash-bearer/</code>.</p>
+<h3 id="network-distance-follow-up-2026-12-23"><a class="toclink" href="2026/12/18/archon-kailash-postgres/#network-distance-follow-up-2026-12-23">Network-distance follow-up (2026-12-23)</a></h3>
+<p>The Bearer suite was then run against two remote positions. The LAN deployment
+(the LAN deployment, 0.475 ms average RTT) completed all 807 tests in 277.113 s with
+538 acquire / 538 release events and zero residuals. The cross-segment shared
+deployment (the cross-segment deployment, 12.838 ms average RTT) stopped at step 10 after
+1319.455 s: 43 tests hit the existing 5000 ms per-test timeout and 3 failed
+timing assertions; steps 11–14 were not run.</p>
+<p>The same three timing assertions pass in every local Bearer round and in the
+LAN round. An isolated cross-segment re-run produced 1 pass and 2 timeouts, so
+these are latency-sensitive timing failures rather than stable functional
+defects. The measured matrix is therefore: loopback 210.049 s median, LAN
+277.113 s, cross-segment failed at 1319.455 s before completing the suite.
+Raw evidence is in <code>results/archon/network-matrix.json</code> and the two remote
+result directories.</p>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-12-14 00:00:00+00:00">December 14, 2026</time></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              17 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="in-the-ai-era-testing-becomes-the-bottleneck"><a class="toclink" href="2026/12/14/why-kailash/">In the AI era, testing becomes the bottleneck</a></h2>
+<h3 id="agents-code-in-parallel-why-do-tests-still-queue"><a class="toclink" href="2026/12/14/why-kailash/#agents-code-in-parallel-why-do-tests-still-queue">Agents code in parallel. Why do tests still queue?</a></h3>
+<p>In the AI era this is already our day-to-day: a group of coding agents working
+on the same project at once, without stepping on each other's code (each in its
+own git worktree, say, or its own git checkout). Say: one adding pagination to
+the orders API, one chasing down an intermittent test failure, one swapping out
+the admin dashboard's charts.</p>
+<p>The code gets written fast now; the trouble is the tests. When they run, one
+agent's cleanup deletes data another just created. Each suite passes on its own
+but becomes unreliable when run alongside the others. More often than not
+there's a single reason: the code isolation is fine, but they all point to the
+same test database and the same index, and step on each other.</p>
+<p>The responses usually take one of two forms. One patches the isolation gaps:
+suffixes on database names, timestamps on indexes, rules about who may clean up
+what. That holds for a handful of tasks; as more agents join in, the rules start
+leaking — and when they leak, whether anything got hit, is down to luck. The
+second avoids the shared environment altogether: unit tests run freely —
+in-memory databases, mocks, nothing real touched — while integration and
+end-to-end tests queue up to run serially, or get pushed to CI entirely. That's
+the traditional route too. The local environment stays clean, but full
+verification moves to the end of the pipeline: an agent finishes a change and
+waits for the next CI run to learn whether it was right.</p>
+<p>The two responses differ in form and point to the same fact: <strong>test environments
+don't go far enough, and testing becomes the bottleneck.</strong> This wall existed
+in the traditional era; the AI era has blown it up. Plenty of people are
+already hitting it. <a href="https://cursor.com/blog/2-0">When Cursor launched its multi-agent
+interface</a>, it wrote:</p>
+<blockquote>
+<p>"As we use agents more for coding, we've seen two new bottlenecks emerge:
+reviewing code and testing the changes."</p>
+</blockquote>
+<h3 id="the-wall-tests-turn-red-can-they-still-be-trusted"><a class="toclink" href="2026/12/14/why-kailash/#the-wall-tests-turn-red-can-they-still-be-trusted">The wall: tests turn red — can they still be trusted?</a></h3>
+<p><a href="https://currents.dev/posts/what-breaks-when-your-test-suite-grows-from-20-to-500-tests">Currents</a>,
+which builds test infrastructure, aggregated numbers across teams they've
+worked with: shared-database runs failed 15–30% of the time, versus under 2% with a
+separate database per worker.</p>
+<p>Worse, green isn't always real either. <a href="https://www.agentastic.dev/blog/parallel-claude-code-worktree-problems">Agentastic</a>,
+which builds agent tooling, reviewed what still breaks in worktree workflows:
+two agents can have perfect file isolation and still corrupt each other's test
+assumptions through one Postgres, Redis, or object store — "a test passes because
+another agent inserted the row." Which is worse still, isn't it?</p>
+<p>And the most annoying part is that at first we don't know it's the tests: we
+have to prove our own production code is fine first. Only after investigating
+does it turn out another task ran cleanup, or a failed run left half its data
+behind. In practice that means an agent burns a lot of time going back to
+investigate — and there's no way to estimate in advance how much. Rerunning
+becomes the first response. Red CI stops demanding attention. Tests that took
+time to maintain become harder to trust.</p>
+<p><a href="https://martinfowler.com/articles/microservice-testing/">Toby Clemson's article on microservice testing</a>
+had already discussed the flakiness, runtime, and maintenance costs this
+causes in end-to-end tests. AI coding makes these problems more frequent: it's
+no longer just a few colleagues preparing and clearing data, but an
+order-of-magnitude larger batch of agents working continuously. Putting "don't
+touch my data" in a prompt doesn't make it a reliable isolation mechanism.</p>
+<h3 id="leave-everything-to-ci-and-feedback-arrives-late"><a class="toclink" href="2026/12/14/why-kailash/#leave-everything-to-ci-and-feedback-arrives-late">Leave everything to CI, and feedback arrives late</a></h3>
+<p>As above, shared test data can't be trusted — so does leaving the full tests to
+CI solve it? Unit tests and a few integration tests run locally, then the rest
+waits until after the push. That has often been a reasonable compromise; with
+agents developing in parallel, submissions explode, and so do the CI queue and
+the rework.</p>
+<p><a href="https://thenewstack.io/ci-for-coding-agents/">Anirudh Ramanathan's article</a>
+calls the split between quick development checks and slower CI verification a
+"two-loop tax." It describes agents making changes in seconds while remote
+verification takes ten or fifteen minutes. The question it raises is practical:
+can an agent verify its change and continue, or must it stop until another CI
+run finishes?</p>
+<p>The gap shows up in Anthropic's own numbers. <a href="https://www.anthropic.com/research/redesigning-source-control">Rewriting its source control
+system</a>, the team
+disclosed that in May 2026 it averaged around 2,500 changes merged per day; by
+September, over 30,000. CI performs on the order of 25 million code checkouts per
+day, "before counting developer environments, agent sandboxes, and research
+jobs." The question they ask speaks to the same point as the two-loop tax. This
+bottleneck existed in the traditional era too, and back then people could live
+with it — but when hundreds or even thousands of changes can merge while tests
+are running, what does CI even mean? Can anyone still live with it?</p>
+<p><a href="https://thenewstack.io/ai-agents-remote-sandboxes/">Vercel CTO Malte Ubl</a> ran
+out of patience with it:</p>
+<blockquote>
+<p>"You shouldn't have to commit and push just to test what an agent is working on."</p>
+</blockquote>
+<p>This isn't an argument for removing CI. Running more integration and end-to-end
+tests before submission means CI receives fewer failures that could have been
+caught earlier—and fewer broken builds on main block subsequent merges.</p>
+<p>But moving tests back onto the dev machine only eases it. Parallel development
+raises CI's concurrency at the same time: multiple pipelines and shards need
+databases and indexes simultaneously, and CI's contention for test resources
+and its isolation demands are heavier than a dev machine's — with only a few
+instances available, the queue only gets longer. Moving verification back onto
+the dev machine, and giving every CI task its own isolated resources: drop
+either end and the bottleneck reappears at the other. Both ends have to be
+covered; both have to be solved.</p>
+<h3 id="the-agent-needs-to-run-the-test-not-just-write-it"><a class="toclink" href="2026/12/14/why-kailash/#the-agent-needs-to-run-the-test-not-just-write-it">The agent needs to run the test, not just write it</a></h3>
+<p>In <a href="https://newsletter.kentbeck.com/p/augmented-coding-beyond-the-vibes">Augmented Coding: Beyond the Vibes</a>,
+Kent Beck stresses that using AI does not remove the need to care about complexity,
+tests, and coverage. He watches for agents manufacturing a pass by disabling or
+deleting tests. <a href="https://code.claude.com/docs/en/best-practices">Claude Code's official guidance</a>
+puts the same requirement in one line: "Give Claude something it can run that
+comes back pass or fail. Once it has that, it can keep going on its own and
+you don't have to watch."</p>
+<p>For backend changes, "can run" means a real database. There is no shortage of
+firsthand material on this.</p>
+<h4 id="serce-the-environment-must-be-recreatable-from-scratch"><a class="toclink" href="2026/12/14/why-kailash/#serce-the-environment-must-be-recreatable-from-scratch">serce: the environment must be recreatable from scratch</a></h4>
+<p>A software engineer at Canva, <a href="https://serce.me/">serce</a>, wrote a
+<a href="https://serce.me/posts/2026-02-05-we-are-qa-engineers-now">retrospective</a> that is
+blunt about agents and test environments:</p>
+<blockquote>
+<p>"The agents can and will make mistakes, remove tables, drop whole databases,
+leave lots of mess behind. They will leave the environment in a broken state
+and then keep building on top of it. Given these constraints, the environment
+must be recreatable from scratch."</p>
+</blockquote>
+<p>The standard he sets for the agent is equally unambiguous: "An agent should be
+able to spin up the environment, run the scenario, assert, and tear it down at
+the end." — spin it up, run it, assert, tear it down, without pulling a person
+back into the loop.</p>
+<h4 id="encore-a-shared-staging-instance-breaks-the-loop"><a class="toclink" href="2026/12/14/why-kailash/#encore-a-shared-staging-instance-breaks-the-loop">Encore: a shared staging instance breaks the loop</a></h4>
+<p><a href="https://encore.dev/articles/best-database-setup-for-ai-coding-agents">Encore's analysis</a>
+explains the loop behind this: a coding agent changes a database the way it
+changes code — write a migration, run the tests, read the errors, try again,
+several times in one session:</p>
+<blockquote>
+<p>"That loop only works when the database is something the agent can create,
+migrate, break and recreate without asking anyone, and it breaks down when
+the only Postgres around is a shared staging instance, because a half-applied
+migration from one session becomes the starting state of the next one, and
+a test that passed against yesterday's rows fails against today's."</p>
+</blockquote>
+<h4 id="databricks-acquires-neon-80-of-databases-created-by-agents"><a class="toclink" href="2026/12/14/why-kailash/#databricks-acquires-neon-80-of-databases-created-by-agents">Databricks acquires Neon: 80% of databases created by agents</a></h4>
+<p>Real money has already been placed on this direction.
+<a href="https://www.databricks.com/company/newsroom/press-releases/databricks-agrees-acquire-neon-help-developers-deliver-ai-systems">Databricks' press release</a>
+acquiring Neon, dated May 2025, disclosed:</p>
+<blockquote>
+<p>"Recent internal telemetry showed that over 80 percent of the databases
+provisioned on Neon were created automatically by AI agents rather than by
+humans, underscoring how explosively agentic workloads are growing."</p>
+</blockquote>
+<p>The press release also names the crux: "Agents operate at machine speed and
+traditional database provisioning often becomes a bottleneck." Neon's answer is
+a fully isolated Postgres instance in 500 milliseconds or less.</p>
+<p>Compiler verification runs and checks the output; Cognition's
+<a href="https://devin.ai/blog/introducing-devin-bots">Devin Bots</a> ran over two thousand
+screenshot tests in delivering an Android app. From what's been made public,
+neither involves a database that has to be prepared and isolated — which is how
+16 Claude agents could ship a C compiler and Devin Bots could deliver an Android
+app. But tests
+for orders, payments, and content systems can't start without an isolated
+database to talk to. Having tests in the repository isn't enough: if connection
+details come from a person, a database requires an administrator to create it,
+and failures need someone to clean up afterwards, the agent can only do part of
+the job. More agents create more requests for the same people.</p>
+<h3 id="the-million-line-demos-dont-have-databases"><a class="toclink" href="2026/12/14/why-kailash/#the-million-line-demos-dont-have-databases">The million-line demos don't have databases</a></h3>
+<p>From the vendor showcases, it can look like these problems were solved long ago.</p>
+<p><a href="https://cursor.com/blog/scaling-agents">Cursor has shown</a> hundreds of workers
+running concurrently, producing a browser written from scratch at about one
+million lines, a Windows 7 emulator at 1.2 million, Excel at 1.6 million.
+An <a href="https://www.anthropic.com/research/building-c-compiler">Anthropic researcher</a>
+ran 16 parallel Claude agents for two weeks and produced a 100,000-line C compiler
+that builds a bootable Linux and compiles QEMU and SQLite.</p>
+<p>The results are real. But what the headlines leave out is real too: this is
+compute-heavy software, not state-heavy. A test runs and its output is checked —
+no isolated database to provision first, no other task that deletes test data.</p>
+<p>Most real systems are the opposite. Operating systems and compilers are the
+minority; the overwhelming majority — orders, payments, content, configuration —
+talk to a database, an index, a cache, a message queue. The part the demos skip
+is what gets prepared, isolated, and cleaned up every day.</p>
+<p>Read those articles and the pages are mostly architecture, coordination, and
+line counts. Cursor's barely mentions testing; Anthropic's has a whole section
+on writing tests, but it's about a compiler's test suites and build verification
+— again nothing that needs a database to be prepared, isolated, and cleaned up.
+That's understandable — a showcase picks the project that best shows off
+parallelism. But one thing the demos are honest about: the concurrency itself.
+Hundreds of agents writing code at once is real; switch to a stateful project —
+orders, payments — and that's hundreds of test runs happening at once, each
+needing its database, index, and cache. Concurrency explodes, and the contention
+for test resources explodes with it. What the demos never show is that part:
+the agents can write the code — who provisions their test environment?</p>
+<h3 id="where-should-the-test-middleware-run"><a class="toclink" href="2026/12/14/why-kailash/#where-should-the-test-middleware-run">Where should the test middleware run?</a></h3>
+<p>The middleware has to run somewhere. On the dev machine there are only two ways
+to put it. One shared set: easy, but back to the opening scene of tests deleting
+and overwriting each other's data. One set per task: isolated, but every
+database, cache, and search engine now starts as a full stack — slow to start,
+with CPU, memory, and disk all paying for the whole thing, which eats up the
+very efficiency gain AI coding brought.</p>
+<p>So the instinct is to push it off the machine?</p>
+<h4 id="move-to-a-remote-sandbox-and-the-bill-gets-steeper"><a class="toclink" href="2026/12/14/why-kailash/#move-to-a-remote-sandbox-and-the-bill-gets-steeper">Move to a remote sandbox, and the bill gets steeper</a></h4>
+<p>One way to do that: put the whole agent into a remote
+sandbox. One developer running more than 50 agent sessions found their Mac had
+become the bottleneck. In the <a href="https://thenewstack.io/ai-agents-remote-sandboxes/">report</a>
+quoted earlier, Ubl also discusses dozens of agents building at once, competing
+for one machine, and moving builds and tests to remote sandboxes.</p>
+<p>Machines can be added remotely, but every sandbox still has a budget. For example,
+<a href="https://docs.e2b.dev/template/base-image">E2B's default base template</a> starts with
+2 vCPU and 512 MiB of RAM, adjustable when building the template. The agent
+vendors' own clouds are just as tight: <a href="https://learn.chatgpt.com/docs/environments/cloud-environments">Codex cloud tasks</a>
+run on VMs with 2 vCPU, 8 GiB of RAM, and 8 GiB of disk on the Plus plan, or
+4 vCPU and 16 GiB on Pro. Running PostgreSQL, Elasticsearch, and Redis alongside the application requires
+more CPU and memory — and you tend to need far more sandboxes than traditional
+dev machines, while a large spec is too expensive and a small one can't hold
+the application plus a whole set of middleware. The bottleneck hasn't gone away.</p>
+<p>Image caches and snapshots can save installation, download, and startup time.
+They don't remove the memory used by running databases. Moving an agent remotely
+and supplying its test dependencies remain separate decisions.</p>
+<p>If a sandbox can obtain separate test resources on shared services, that
+duplication never has to happen — the sandbox keeps only application and test
+code, the middleware stays on a shared server, and the schema or index each test
+needs is acquired on demand, connection details returned and ready to use. The
+same applies to a Windows or macOS laptop.</p>
+<p>The other way to do that: hand it to a cloud vendor — subscribe to managed
+databases, AWS RDS and the like. But they weren't built for tests; they were
+built for production — high availability, auto-scaling, backups — and tests
+rarely use any of it, yet all of it is still on the invoice; at most companies,
+getting one opened means an approval process, so having an agent open one on
+demand is essentially out of the question.</p>
+<p>These solutions — shared or per-task on the dev machine, moved into a sandbox,
+handed to a cloud vendor — share one line of thinking: find the services a place
+to run. Yet the sandbox section already pointed at another direction: the
+middleware stays put on a shared server, and the schema or index each test needs
+is acquired on demand. Don't move the services. Hand out the resources.</p>
+<h3 id="testcontainers-what-it-gets-right-where-it-gets-stuck"><a class="toclink" href="2026/12/14/why-kailash/#testcontainers-what-it-gets-right-where-it-gets-stuck">Testcontainers: what it gets right, where it gets stuck</a></h3>
+<p>Handing out resources on demand: the most common answer today is Testcontainers,
+and what it gets right comes first.</p>
+<p>It writes the dependencies into the test code. Integration tests run against a
+real PostgreSQL, a real Redis — no pretending H2 is PostgreSQL. Which service,
+which version: declared in the repository, so any machine with Docker runs it
+the same way, with no dependence on what someone once installed by hand on one
+particular machine. Containers start and tear down with the tests, every run
+from a clean state. Nobody waits for a database to be assigned; nobody has to
+remember to clean up. Databases, caches, message queues, search engines — if
+there is an image, it can be started. What used to run on conventions, waiting
+in line, and someone watching over it becomes a few lines of code.</p>
+<p>The direction is right, and it sounds ideal — but what holds it back is the
+granularity of what gets handed out: a whole container set.</p>
+<p>Why? Because true isolation means a full set per task. The data no longer
+collides, but every run starts the containers again — the Currents article
+reports database-container startup times of 30–60 seconds cold and 5–10 seconds
+even with pre-warmed images — and CPU, memory, and disk pay for the whole stack.
+A dozen stacks on one machine: don't expect them to run like one. To go faster,
+a container gets shared across a test class, a worker, or an
+<a href="https://java.testcontainers.org/test_framework_integration/manual_lifecycle_control/">entire suite</a> —
+but sharing only saves startups; the tables, indexes, and accounts inside it
+aren't isolated by it. Isolate and it's slow; speed up and it's shared. The
+tradeoff still lands on the tests — awkward.</p>
+<p>A side note on memory: in most integration tests, the CPU goes to application
+and test code, while the middleware holds memory that serves only a few test
+paths, so its utilization stays low. One stack per task copies that
+reserved-but-little-used memory for every task; pooling it is the
+more efficient shape. And this round of memory pricing happens to be no
+one-off:
+<a href="https://www.jpmorgan.com/insights/global-research/artificial-intelligence/dram-memory-shortage-from-ai">J.P. Morgan</a>
+estimates DRAM prices will have risen more than 400% from the start of 2024 to
+the end of 2026, and even the memory makers themselves see no end in sight —
+Intel's CEO, <a href="https://spectrum.ieee.org/dram-shortage">at the Cisco AI Summit</a>:
+"There's no relief until 2028"; <a href="https://www.tomshardware.com/pc-components/dram/micron-projects-tightening-ram-shortages-through-2028-as-it-generates-record-profit-record-86-25-percent-gross-margin-drives-over-usd53-billion-in-quarterly-profit">Micron's</a>:
+"We do not have line of sight to when supply and demand will return to balance";
+<a href="https://finance.yahoo.com/technology/articles/sk-hynix-ceo-sees-even-185747698.html">SK Hynix's</a>
+expects demand to stay above supply capacity "even beyond 2030."</p>
+<p>Testcontainers offers another kind of reuse,
+<a href="https://java.testcontainers.org/features/reuse/">Reusable Containers</a>, which
+keeps containers across runs. But it's an experimental feature, its
+documentation says it is not suited for CI, and some cleanup and networking
+features are not fully supported — and it doesn't solve isolation either. CI
+is exactly where concurrency matters most, and that door is closed there.</p>
+<p>When one machine can't keep up, there is a cloud edition,
+<a href="https://testcontainers.com/cloud/">Testcontainers Cloud</a>: containers start in
+the cloud instead of on the local machine, with no changes to the tests. At
+this point "don't move the services, hand out the resources" has taken shape in
+embryo: no Docker to install on the dev machine; whoever runs a test gets a
+container. It is a commercial SaaS, metered in cloud runtime minutes;
+allowances and charges are on the
+<a href="https://testcontainers.com/cloud/pricing/">official pricing page</a>.</p>
+<p>Cloud changes where containers start and who supplies the compute. That solves
+the resource-utilization problem, but the speed-versus-isolation tradeoff is
+still unsolved and still sitting there: a set of tasks still needs as many
+stacks as before, just started elsewhere.</p>
+<p>So the whole Testcontainers lineup — local plus Cloud — gets stuck in the same
+place: resources are handed out on demand, but what gets handed out is a whole
+container set, not the small, isolated slice of data a test actually needs.</p>
+<h3 id="kailash-a-different-solution"><a class="toclink" href="2026/12/14/why-kailash/#kailash-a-different-solution">Kailash: a different solution</a></h3>
+<p>The solutions so far all change where the services run; Kailash takes a
+different one: leave the services where they are, and shrink the granularity of
+what gets allocated down to the data itself.</p>
+<h4 id="dont-move-the-services-hand-out-the-resources"><a class="toclink" href="2026/12/14/why-kailash/#dont-move-the-services-hand-out-the-resources">Don't move the services. Hand out the resources.</a></h4>
+<p><strong>Kailash is a source-available, self-hosted test resource manager.</strong> It
+manages the resources a shared service can hand out — PostgreSQL schemas,
+Elasticsearch indexes, Redis databases, MinIO buckets, RabbitMQ vhosts, Chrome
+browser contexts — as individually acquirable units. Test code or an agent
+requests one; Kailash creates it and returns the connection details. The task
+releases it when done; expiration covers what never reaches cleanup.</p>
+<p>Against the full Testcontainers lineup (local + Cloud):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Testcontainers (local + Cloud)</th>
+<th>Kailash</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Allocation granularity</td>
+<td>A full container set per task</td>
+<td>One slice of data per task on a shared instance: a schema, an index, a database, a bucket</td>
+</tr>
+<tr>
+<td>Service lifecycle</td>
+<td>Containers start and stop with tests, and start again on every run</td>
+<td>Services stay up; tasks create and release only their own slice of data</td>
+</tr>
+<tr>
+<td>Isolation and speed</td>
+<td>Isolate and it's slow; speed up and it's shared</td>
+<td>Both: the data stays separate, the service never restarts</td>
+</tr>
+<tr>
+<td>How cost grows</td>
+<td>Scales linearly with task count; Cloud bills by cloud-runtime minutes</td>
+<td>Scales with concurrently held slices, not with task count</td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td>Anything with an image; ready-made modules for common services</td>
+<td>The common test middleware behind one API; anything missing is a plugin you write</td>
+</tr>
+<tr>
+<td>Deployment</td>
+<td>Local Docker; in the cloud, an external SaaS</td>
+<td>You deploy and host it yourself</td>
+</tr>
+</tbody>
+</table>
+<p>In our measurements, Kailash allocated a schema or an index in hundreds of
+milliseconds — set that against the minutes it takes to start an Elasticsearch
+instance from scratch: Kailash is far lighter.</p>
+<p>The idea isn't Kailash's alone either. After wiring disposable database
+environments for parallel agents, Microsoft's Cosmos DB team concluded that
+"disposable environments turn that state into an explicit input for each task
+rather than an accidental dependency on whatever another task last wrote."
+The Currents article likewise recommends a separate database per worker — for
+Postgres alone; Neon spins up Postgres databases in seconds. Kailash turns the
+same idea into a general service with broader coverage, spread across the
+PostgreSQL, Elasticsearch, Redis, and other middleware already in place.</p>
+<h4 id="test-resources-acquired-on-demand"><a class="toclink" href="2026/12/14/why-kailash/#test-resources-acquired-on-demand">Test resources, acquired on demand</a></h4>
+<p>Looking back again, the bottleneck was the same one all along: the databases, indexes,
+and other resources tests need are slow to prepare, hard to isolate, and
+dependent on people to clean up. Share one set, and tests step on each other;
+spin up a set per task, and it's heavy and slow; squeeze them into a sandbox,
+and they don't fit; leave everything to CI, and feedback arrives late; leave it
+to the agent to fetch, and it can't. Kailash turns these resources into an
+on-demand layer — acquire on request, release when done, expiration as the
+cleanup safety net — with one interface for dev machines, sandboxes, CI, and
+agents. Here is what it provides.</p>
+<p><strong>Supported services, and what one resource is</strong></p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>One resource is</th>
+<th>Also supports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>A private schema with its own database role</td>
+<td>Seeds, snapshots, credential groups</td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td>A private database with its own user</td>
+<td>Seeds, snapshots, credential groups</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>A private index</td>
+<td>Index definitions, index templates, seeds, snapshots, credential groups</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>A private db or key; Kailash provides a dedicated Redis proxy for three isolation tiers, two of which go through it</td>
+<td>Seeds, snapshots</td>
+</tr>
+<tr>
+<td>MinIO</td>
+<td>A private bucket</td>
+<td>Object seeds, snapshots, credential groups</td>
+</tr>
+<tr>
+<td>RabbitMQ</td>
+<td>A private vhost</td>
+<td>Topology declarations, snapshots, credential groups</td>
+</tr>
+<tr>
+<td>Hatchet</td>
+<td>A private tenant with its own token</td>
+<td>Snapshots (rollback of the same tenant only; no template distribution)</td>
+</tr>
+<tr>
+<td>Chrome</td>
+<td>A private browser context, reached over CDP</td>
+<td>A tunnel back to your machine</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The life of one resource</strong></p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Acquire</td>
+<td>Name the service and the test run. A seed or a snapshot can ride along, so the resource arrives ready to use</td>
+</tr>
+<tr>
+<td>Placement</td>
+<td>An instance is picked by health, version, and capacity; a version can be requested (MySQL 8.4, say)</td>
+</tr>
+<tr>
+<td>Connect</td>
+<td>Structured host, port, and database name, plus ready-made connection strings for common clients</td>
+</tr>
+<tr>
+<td>Prepare data</td>
+<td>Seed data at acquire; or seed data applied to an existing resource; or a snapshot, to acquire new resources from it later</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>The resource and its dedicated account are deleted together</td>
+</tr>
+<tr>
+<td>Forgot to release</td>
+<td>Reclaimed at expiry; state survives an engine restart</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Isolation and reuse</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Resource isolation</td>
+<td>A random name and a dedicated account per resource; clients never get the instance's admin account</td>
+</tr>
+<tr>
+<td>Access control</td>
+<td>Permissions are separate: only your own resources and snapshots; anyone else's resource returns 403, and anyone else's snapshot returns 404</td>
+</tr>
+<tr>
+<td>Multi-tenancy</td>
+<td>Placement by tenant; one tenant's resources never land on another tenant's instances</td>
+</tr>
+<tr>
+<td>Shared login</td>
+<td>When the app under test accepts one account, several resources can join one credential group (very useful for testing SaaS applications)</td>
+</tr>
+<tr>
+<td>Data reuse</td>
+<td>Two kinds of snapshot: a baseline deleted with its resource, and a template that can be handed out again and again</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Ways in</strong></p>
+<table>
+<thead>
+<tr>
+<th>Who</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Test code</td>
+<td>Six clients — Java, Python, TypeScript, JavaScript, Go, Rust — generated from OpenAPI</td>
+</tr>
+<tr>
+<td>JUnit, pytest</td>
+<td>Ready-made extensions and fixtures that handle acquire, prepare, and release</td>
+</tr>
+<tr>
+<td>Other languages</td>
+<td>Call the REST API directly</td>
+</tr>
+<tr>
+<td>AI agents</td>
+<td>An MCP server (16 resource-management tools) plus the official skill: acquire, inspect, and clean up on their own</td>
+</tr>
+</tbody>
+</table>
+<h4 id="plugins-wire-in-what-the-official-set-doesnt-cover"><a class="toclink" href="2026/12/14/why-kailash/#plugins-wire-in-what-the-official-set-doesnt-cover">Plugins: wire in what the official set doesn't cover</a></h4>
+<p>The official plugin catalog keeps growing, but however many there are, they
+can't cover every piece of middleware. So every resource type in Kailash is a
+plugin — the eight official ones included, all on the same plugin mechanism.
+None of them is hard-wired into the core.</p>
+<p>That allows two ways to plug in.</p>
+<p>One is middleware everyone uses that the official set hasn't reached yet.
+Whoever needs it first writes it, and can share it — which, in the AI era, is
+no great feat.</p>
+<p>The other is middleware proprietary to one company. An in-house config center,
+an internal message bus, storage that only a legacy system uses — nobody
+outside is going to write that for you, yet its tests need an isolated
+environment just the same. Write a plugin that only your company uses, and
+those resources can be acquired, released, and reclaimed at expiry like
+PostgreSQL or Redis — no more preparing them by hand.</p>
+<p>What writing one takes, and what it gets you:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What you write</td>
+<td>Two jars: an SDK jar describing the acquire parameters, and a driver jar that performs the concrete operations — creating, releasing, and so on — for this type of resource</td>
+</tr>
+<tr>
+<td>What you don't touch</td>
+<td>The engine core; acquire, placement, expiry reclamation, access control, and audit — those are the engine's job, already there</td>
+</tr>
+<tr>
+<td>What comes along</td>
+<td>The unified API, six language clients, MCP tools and the skill</td>
+</tr>
+<tr>
+<td>What you still write</td>
+<td>How to create a resource on this service, load a seed, take a snapshot of the data — the driver implements these operations, and declares the ones this service doesn't support</td>
+</tr>
+<tr>
+<td>Where to start</td>
+<td>The repository ships a minimal example plugin that needs no containers at all; start from it</td>
+</tr>
+</tbody>
+</table>
+<p>Back to that group of agents at the start: each task gets its own schema or
+index and hands the connection details to its application. Data setup needs no
+scheduling, cleanup can't delete another task's resources, and CI concurrency is
+no longer capped by the number of database instances.</p>
+<p><strong>AI raised the parallelism of writing code. Kailash takes care of the
+parallelism of running tests.</strong> Next: the
+<a href="../getting-started/quickstart/">Quickstart</a>.</p>
+    
+    
+  </div>
+</article>
+      
+        <article class="md-post md-post--excerpt">
+  <header class="md-post__header">
+    
+    <div class="md-post__meta md-meta">
+      <ul class="md-meta__list">
+        <li class="md-meta__item">
+          <time datetime="2026-10-12 00:00:00+00:00">October 12, 2026</time></li>
+        
+        
+          
+          <li class="md-meta__item">
+            
+              2 min read
+            
+          </li>
+        
+        
+      </ul>
+      
+    </div>
+  </header>
+  <div class="md-post__content md-typeset">
+    <h2 id="kailash-docs-site-is-live"><a class="toclink" href="2026/10/12/hello-kailash/">Kailash docs site is live</a></h2>
+<p>Preparing test resources shouldn't take over your development time. Kailash
+allocates PostgreSQL schemas, Elasticsearch indices, Redis databases, Hatchet
+tenants, MinIO buckets, MySQL databases, RabbitMQ vhosts, and Chrome contexts,
+and manages expiry and release. The docs now cover these workflows in English
+and Chinese. Try an acquisition first, then look up the resource, client, or
+deployment instructions you need.</p>
+<h3 id="a-map-of-the-site"><a class="toclink" href="2026/10/12/hello-kailash/#a-map-of-the-site">A map of the site</a></h3>
+<p>You don't need to read it cover to cover. Pick from seven sections, with an
+API reference and FAQ for quick lookups:</p>
+<ul>
+<li><strong><a href="../getting-started/quickstart/">Getting Started</a></strong> — three short
+  pages take you from a running server to your first slot acquired, seeded,
+  snapshotted and released.</li>
+<li><strong><a href="../concepts/slots-lifecycle/">Concepts</a></strong> — the model behind the
+  API: the slot lifecycle, the instance pool that places slots, specs and
+  credentials, snapshots, and who owns what.</li>
+<li><strong><a href="../categories/postgresql/">Categories</a></strong> — one page per resource
+  type — PostgreSQL, Elasticsearch, Redis, Hatchet, MinIO, MySQL, RabbitMQ,
+  Chrome and Demo — with its spec fields and seed options.</li>
+<li><strong><a href="../clients/">Clients</a></strong> — first-class SDKs for Java, Python,
+  TypeScript, JavaScript, Go and Rust, plus the plain REST API.</li>
+<li><strong><a href="../guides/junit-it/">Guides</a></strong> — instructions organized by task: JUnit
+  integration tests, pytest fixtures, credential groups, seeds and snapshots,
+  the web UI, and the Chrome tunnel.</li>
+<li><strong><a href="../administration/compose-stack/">Administration</a></strong> — for
+  operators: the compose stack reference, instances and enablement, meta and
+  snapshot stores.</li>
+<li><strong><a href="../plugin-development/anatomy/">Plugin Development</a></strong> — how to add
+  a resource type through a plugin: the two-jar structure, the driver SPI
+  contract, and testing.</li>
+</ul>
+<h3 id="improving-the-docs"><a class="toclink" href="2026/10/12/hello-kailash/#improving-the-docs">Improving the docs</a></h3>
+<p>Found a typo, a missing example, or an explanation that's hard to follow?
+Send a pull request. Pages are Markdown under
+<a href="https://github.com/billgone/kailash/tree/master/docs-site"><code>docs-site/</code> in the kailash repository</a>.
+Keep three things in mind before submitting:</p>
+<ul>
+<li><strong>Keep English and Chinese in sync.</strong> Every English page <code>page.md</code> has a
+  corresponding Chinese page <code>page.zh.md</code>; when you change one, update the
+  other in the same pull request.</li>
+<li><strong>The gate.</strong> <code>python3 docs.py check</code> builds the site in strict mode —
+  broken links and warnings fail the build — and additionally verifies the
+  bilingual pairing and that no forbidden strings appear in pages.</li>
+<li><strong>Links point at real pages.</strong> Internal links reference pages that exist,
+  so renaming or moving a page includes updating the links to it.</li>
+</ul>
+<p>Fixes, missing topics and new guides are welcome as pull requests. The site
+lives at <a href="https://billgone.github.io/kailash/">https://billgone.github.io/kailash/</a> — the fastest way in is the
+<a href="../getting-started/quickstart/">Quickstart</a>.</p>
+    
+    
+  </div>
+</article>
+      
+      
+        
+          
+
+
+
+<nav class="md-pagination">
+  
+</nav>
+        
+      
+    </div>
+  </div>
+
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

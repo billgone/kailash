@@ -1,0 +1,2916 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/zh/blog/2026/12/14/why-kailash/">
+      
+      
+        <link rel="prev" href="../../../10/12/hello-kailash/">
+      
+      
+        <link rel="next" href="../../18/archon-kailash-postgres/">
+      
+      
+        
+          <link rel="alternate" href="/kailash/dev/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../../../../../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>AI 编程时代，测试成了瓶颈 - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../../../../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../../../../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../../../../../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="AI 编程时代，测试成了瓶颈 - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/blog/2026/12/14/why-kailash.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/zh/blog/2026/12/14/why-kailash/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="AI 编程时代，测试成了瓶颈 - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/blog/2026/12/14/why-kailash.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#ai" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../../../../../" title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../../../../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              AI 编程时代，测试成了瓶颈
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="/kailash/dev/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" hidden>
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../../../../../" title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../../../../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    快速上手
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部署自己的实例
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一个 slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概念
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    概念
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    slot 与生命周期
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例池与放置
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec 与凭证
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    认证与归属
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis 隔离三档
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    资源类型
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    资源类型
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（Pinned）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（前缀隔离）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    客户端
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    客户端
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概览
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven 仓库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指南
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    指南
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit 集成测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest fixture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    凭证组
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed 与快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 界面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome 隧道
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP 服务端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    运维管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    运维管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose 栈参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例与开关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元数据与快照存储
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指标与监控
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件开发
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    插件开发
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../plugin-development/anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件结构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../plugin-development/spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI 契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../plugin-development/packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    打包与加载
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../plugin-development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    测试你的插件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常见问题
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+    
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      <a href="../../../../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    标签
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+                
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        代码可以并行写，测试为什么还在排队？
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        撞墙了，测试变红了，还信不信它
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ci" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        都交给 CI，反馈就晚了
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        测试能跑，还得让 agent 自己跑
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="测试能跑，还得让 agent 自己跑">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#serce" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        serce：环境必须能从零重建
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#encore-staging" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Encore：共享的 staging 库会让循环散架
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#databricks-neon80-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Databricks 收购 Neon：80% 的库由 agent 创建
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        百万行演示里没有数据库
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        测试中间件，放在哪儿？
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="测试中间件，放在哪儿？">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#sandbox" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        换成远端 sandbox，账单更贵
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#testcontainers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Testcontainers：好在哪，卡在哪
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kailash" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Kailash：另一条路
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Kailash：另一条路">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        服务不动，把资源分出去
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        测试资源，随取随用
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        插件：官方覆盖不到的，自己接
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+  <div class="md-content md-content--post" data-md-component="content">
+    <div class="md-sidebar md-sidebar--post" data-md-component="sidebar" data-md-type="navigation">
+      <div class="md-sidebar__scrollwrap">
+        <div class="md-sidebar__inner md-post">
+          <nav class="md-nav md-nav--primary">
+            <div class="md-post__back">
+              <div class="md-nav__title md-nav__container">
+                <a href="../../../../" class="md-nav__link">
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+                  <span class="md-ellipsis">
+                    回到主页
+                  </span>
+                </a>
+              </div>
+            </div>
+            
+            <ul class="md-post__meta md-nav__list">
+              <li class="md-nav__item md-nav__item--section">
+                <div class="md-post__title">
+                  <span class="md-ellipsis">
+                    元数据
+                  </span>
+                </div>
+                <nav class="md-nav">
+                  <ul class="md-nav__list">
+                    <li class="md-nav__item">
+                      <div class="md-nav__link">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 19H5V8h14m-3-7v2H8V1H6v2H5c-1.11 0-2 .89-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-1V1m-1 11h-5v5h5z"/></svg>
+                        <time datetime="2026-12-14 00:00:00+00:00" class="md-ellipsis">2026年12月14日</time>
+                      </div>
+                    </li>
+                    
+                    
+                    
+                      
+                      <li class="md-nav__item">
+                        <div class="md-nav__link">
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
+                          <span class="md-ellipsis">
+                            
+                              需要 6 分钟阅读时间
+                            
+                          </span>
+                        </div>
+                      </li>
+                    
+                  </ul>
+                </nav>
+              </li>
+            </ul>
+            
+          </nav>
+          
+        </div>
+      </div>
+    </div>
+    <article class="md-content__inner md-typeset">
+      
+        
+  
+
+
+  <nav class="md-tags" >
+    
+      
+      
+      
+      
+        <span class="md-tag">design</span>
+      
+    
+  </nav>
+
+
+  
+  
+
+
+<h1 id="ai">AI 编程时代，测试成了瓶颈<a class="headerlink" href="#ai" title="Permanent link">&para;</a></h1>
+<h2 id="_1">代码可以并行写，测试为什么还在排队？<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<p>AI 编程时代，我们的日常已经是这样：同一个项目上，一组编程 agent 同时开工，代码互不
+干扰（比如各领一个 git worktree，或各自一份 git checkout）。譬如：一个给
+订单接口加分页，一个修那个偶发失败的测试，一个给管理台换图表组件。</p>
+<p>代码已经写得飞快，但麻烦在测试。测试一跑，一个 agent 刚写好的数据，被
+另一个的清理脚本删了；各自单跑都通过，放在一起却时好时坏。原因往往就一个：
+代码隔离没问题，但它们都连着同一个测试数据库、同一个索引，互相踩踏。</p>
+<p>应对通常有两条路。一条是补隔离的漏洞：给库名加后缀，给索引加时间戳，再约定
+谁能清理什么。几个任务时还管得过来，agent 一多，约定就开始漏，什么时候漏
+不知道，撞上没撞上全看“运气”。另一条是绕开：单测随写随跑——内存库、mock，
+不碰真环境；集成测试和端到端测试要么排队串行，要么干脆全推给 CI。这也是
+传统的路——本地环境保住了清净，代价是完整验证被挪到了流水线末尾，agent 改完
+代码，得等下一轮 CI 才知道对不对。</p>
+<p>两条路形式不同，指向同一个事实：<strong>测试环境不够分，测试成了瓶颈。</strong> 这堵墙
+传统编程时代就在，到了 AI 编程时代被急剧放大，已经有很多人在撞。<a href="https://cursor.com/blog/2-0">Cursor 发布多 agent 界面时</a>写过：</p>
+<blockquote>
+<p>"As we use agents more for coding, we've seen two new bottlenecks emerge:
+reviewing code and testing the changes."</p>
+<p>随着 agent 越来越多地用于编码，我们看到了两个新的瓶颈：review 代码，和测试改动。</p>
+</blockquote>
+<h2 id="_2">撞墙了，测试变红了，还信不信它<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<p>做测试基础设施的 <a href="https://currents.dev/posts/what-breaks-when-your-test-suite-grows-from-20-to-500-tests">Currents</a>
+汇总过他们接触的团队：共享数据库时，15–30% 的运行会失败；每个 worker 用独立
+数据库后，降到 2% 以下。</p>
+<p>更麻烦的是，绿了也未必是真的。做 agent 工具的
+<a href="https://www.agentastic.dev/blog/parallel-claude-code-worktree-problems">Agentastic</a>
+这样复盘 worktree 工作流：两个 agent 文件隔离得再完美，依然可以通过同一个
+PostgreSQL、Redis 或对象存储弄脏彼此的测试假设——“一个测试之所以通过，是因为
+另一个 agent 插入了那一行数据。”这更糟糕，不是吗？</p>
+<p>而且最烦的是，起初我们往往不知道是测试的问题，得先证明自己的生产代码没问题。
+查完才知道另一个任务刚执行过清理，或者上一次失败留下了半套数据。实践中，这
+意味着 agent 要耗费大量时间回头排查，而且排查的工作量事先没法估。于是先重跑
+一遍成了习惯，CI 变红也不再值得立即查看。花了时间维护的测试，就这样失去了
+可信度。</p>
+<p><a href="https://martinfowler.com/articles/microservice-testing/">Toby Clemson 的微服务测试文章</a>
+早已讨论过由此造成的端到端测试的不稳定、耗时和维护成本。到了 AI 编程，问题
+更频繁了：同时改代码、准备数据、执行清理的，不再只是几位同事，而是成数量级
+增加的一批持续工作的 agent。
+把“别碰我的数据”写进提示词，并不能让它成为可靠的隔离机制。</p>
+<h2 id="ci">都交给 CI，反馈就晚了<a class="headerlink" href="#ci" title="Permanent link">&para;</a></h2>
+<p>前面说了，共享测试数据靠不住。那么，把完整测试留给 CI，能解决问题吗？本地先跑
+单测和几项集成测试，提交以后再等完整结果。过去这常是合理取舍；agent 并行开发
+后，提交量爆炸，CI 的排队和返工也跟着爆炸。</p>
+<p><a href="https://thenewstack.io/ci-for-coding-agents/">Anirudh Ramanathan 的文章</a>
+把开发阶段的快速检查与较慢的 CI 验证称为“two-loop tax”。文中举的是 agent 几秒钟
+改完一版，远端验证却要十几分钟的情况。它提出的问题很实际：agent 改完后能否
+自己继续验证，还是必须停下来等下一次 CI？</p>
+<p>这个缺口已经能在 Anthropic 的公开数字里读出来。他们<a href="https://www.anthropic.com/research/redesigning-source-control">重造版本控制系统</a>
+时披露：2026 年 5 月，平均每天合并约 2,500 次代码改动；到 9 月，超过 30,000 次；
+CI 每天执行约 2,500 万次代码 checkout——"还没算开发环境、agent sandbox 和研究
+任务"。他们问的问题和 two-loop 是相通的。这个瓶颈传统编程时代就有，那时大家
+忍得住；可当几百上千个改动可以在测试还在跑的时候合进来，CI 还有什么意义？
+还忍得住吗？</p>
+<p><a href="https://thenewstack.io/ai-agents-remote-sandboxes/">Vercel CTO Malte Ubl</a> 已经
+表达了不耐烦：</p>
+<blockquote>
+<p>“You shouldn't have to commit and push just to test what an agent is working on.”</p>
+<p>不该为了测试 agent 正在修改的代码，就必须先 commit 和 push。</p>
+</blockquote>
+<p>这不是要取消 CI。提交前能跑更多集成测试和端到端测试，CI 就少接到一些本可提前
+发现的失败；main 分支也少一次因为测试失败而挡住后续合并的机会。</p>
+<p>但测试挪回开发机也只是缓解。并行开发让 CI 的并发需求同步上涨：多条流水线、多个
+分片同时要数据库和索引，CI 对测试资源的争用和对隔离的要求，比开发机更重——
+实例就那几个，排队只会更凶。挪回开发机验证，和让 CI 的每个任务都拿到自己那份
+隔离资源，缺了哪一头，瓶颈都会出现在另一头。两头都要兼顾，都要解决。</p>
+<h2 id="agent">测试能跑，还得让 agent 自己跑<a class="headerlink" href="#agent" title="Permanent link">&para;</a></h2>
+<p>Kent Beck 在 <a href="https://newsletter.kentbeck.com/p/augmented-coding-beyond-the-vibes">《Augmented Coding: Beyond the Vibes》</a>
+里强调，他用 AI 写代码，仍然关注复杂度、测试和覆盖率；尤其警惕 agent 通过禁用、
+删除测试来制造“通过”。<a href="https://code.claude.com/docs/en/best-practices">Claude Code 的官方建议</a>
+把同一个要求说成了一句话："Give Claude something it can run that comes back
+pass or fail. Once it has that, it can keep going on its own and you don't
+have to watch."</p>
+<p>后端改动的“能跑”，绕不开真数据库。这件事，一手材料已经不少。</p>
+<h3 id="serce">serce：环境必须能从零重建<a class="headerlink" href="#serce" title="Permanent link">&para;</a></h3>
+<p>Canva 的工程师 <a href="https://serce.me/posts/2026-02-05-we-are-qa-engineers-now">serce 的复盘</a>
+把 agent 和测试环境的关系写得很直白：</p>
+<blockquote>
+<p>"The agents can and will make mistakes, remove tables, drop whole databases,
+leave lots of mess behind. They will leave the environment in a broken state
+and then keep building on top of it. Given these constraints, the environment
+must be recreatable from scratch."</p>
+<p>agent 会犯错，会删表、删掉整个库、留下一堆烂摊子，再把环境踩坏了接着往上盖。
+在这样的约束下，环境必须能从零重建。</p>
+</blockquote>
+<p>他给 agent 定的标准同样不含糊："An agent should be able to spin up the
+environment, run the scenario, assert, and tear it down at the end."——自己起
+环境、跑场景、断言、收尾拆掉，全程不把人拉回环里。</p>
+<h3 id="encore-staging">Encore：共享的 staging 库会让循环散架<a class="headerlink" href="#encore-staging" title="Permanent link">&para;</a></h3>
+<p><a href="https://encore.dev/articles/best-database-setup-for-ai-coding-agents">Encore 的分析</a>
+讲清了这背后的循环：agent 改数据库就像改代码——写迁移、跑测试、读报错、再试，
+一个会话来回好几轮：</p>
+<blockquote>
+<p>"That loop only works when the database is something the agent can create,
+migrate, break and recreate without asking anyone, and it breaks down when
+the only Postgres around is a shared staging instance, because a half-applied
+migration from one session becomes the starting state of the next one, and
+a test that passed against yesterday's rows fails against today's."</p>
+<p>这个循环只有在“库是 agent 不用求人就能创建、迁移、弄坏、重建的东西”时才转
+得动；一旦手头只有一台共享的 staging 实例，它就散架——上一个会话的半截迁移，
+成了下一个会话的起点；昨天能过的测试，今天挂在今天的行上。</p>
+</blockquote>
+<h3 id="databricks-neon80-agent">Databricks 收购 Neon：80% 的库由 agent 创建<a class="headerlink" href="#databricks-neon80-agent" title="Permanent link">&para;</a></h3>
+<p>这个方向已经有真金白银投过票。<a href="https://www.databricks.com/company/newsroom/press-releases/databricks-agrees-acquire-neon-help-developers-deliver-ai-systems">Databricks 收购 Neon 的新闻稿</a>披露：</p>
+<blockquote>
+<p>"Recent internal telemetry showed that over 80 percent of the databases
+provisioned on Neon were created automatically by AI agents rather than by
+humans, underscoring how explosively agentic workloads are growing."</p>
+<p>新闻稿发布时，Neon 近期的内部遥测显示，平台上超过 80% 的数据库由 AI agent
+自动创建，而不是人——agentic 负载正爆炸式增长。</p>
+</blockquote>
+<p>新闻稿还点出了要害："Agents operate at machine speed and traditional database
+provisioning often becomes a bottleneck."——agent 跑得快，传统的建库流程反而
+成了瓶颈。Neon 的答案是在 500 毫秒内起一个完全隔离的 Postgres。</p>
+<p>编译器的验证跑一遍看输出；Cognition 的 <a href="https://devin.ai/blog/introducing-devin-bots">Devin Bots</a>
+交付 Android 应用时跑了两千多次截图测试。从公开材料看，这两件事都不涉及要
+准备、隔离的数据库——16 个 Claude 写出 C 编译器、Devin Bots 交付 Android 应用，
+都成立。可订单、支付、
+内容这些系统的测试，连不上隔离的数据库就开不了跑。测试放在仓库里还不够：
+如果连接信息要找人拿，测试库要管理员手工创建，失败后又要等人清理，agent
+仍然只能完成一半工作。人一多就得排期，agent 一多也一样。</p>
+<h2 id="_3">百万行演示里没有数据库<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>只看厂商的宣传，容易以为这些麻烦早就被解决了。</p>
+<p><a href="https://cursor.com/blog/scaling-agents">Cursor 展示过</a>数百个 worker 同时开工，从零写出的浏览器
+约 100 万行，Windows 7 模拟器约 120 万行，Excel 约 160 万行。
+<a href="https://www.anthropic.com/research/building-c-compiler">Anthropic 的研究员</a>让 16 个 Claude
+并行干了两周，写出约 10 万行的 C 编译器，能编译出可启动的 Linux，也能编译
+QEMU 和 SQLite。</p>
+<p>这些成果都是真的。但标题里没提的也是真的：它们都是计算密集而非状态密集的软件。
+测试就是跑一遍看输出对不对——不用先准备隔离的数据库，也没有别的任务会删掉
+测试数据。</p>
+<p>现实世界恰好反过来。操作系统和编译器是少数，绝大多数系统——订单、支付、
+内容、配置——都要连数据库、索引、缓存、消息队列。演示里省掉的那部分，
+正是每天要准备、隔离、清理的那部分。</p>
+<p>再翻那些文章，篇幅多半给了架构、协调和行数。Cursor 那篇几乎没提测试；Anthropic
+那篇专门讲了一节怎么写测试，但讲的是编译器的测试套件和构建验证，同样不涉及要
+准备、隔离、清理的数据库。这不难理解：演示自然挑最能展示并行度的项目。但演示
+有一件事是诚实的：并发度本身。数百个 agent 同时写代码是真的；换成订单、支付这类
+有状态的项目，就是数百份测试同时要跑，每份都要数据库、索引和缓存——并发度
+爆炸，测试资源的争用跟着爆炸。演示恰恰没演的是这一段：agent 会写代码了，谁来
+给它们准备测试环境？</p>
+<h2 id="_4">测试中间件，放在哪儿？<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>中间件总得有个地方跑。放在开发机上，只有两种放法。共用一套：省事，但回到开头
+互相删改数据的局面。各起一套：隔离有了，但数据库、缓存、搜索引擎整套整套地起，
+启动要等，CPU、内存、磁盘全按整套算，把 AI 编程带来的效率提升生生吃掉。</p>
+<p>那就往外搬？</p>
+<h3 id="sandbox">换成远端 sandbox，账单更贵<a class="headerlink" href="#sandbox" title="Permanent link">&para;</a></h3>
+<p>一种搬法是把 agent 整个搬进远端 sandbox。一位开发者同时运行
+50 多个 agent 会话，发现自己的 Mac 成了瓶颈。前面引过 Ubl 的那篇
+<a href="https://thenewstack.io/ai-agents-remote-sandboxes/">报道</a>里，他也谈到几十个 agent
+同时跑构建、争用同一台机器，以及把构建和测试移到远端 sandbox 的做法。</p>
+<p>远端当然能加机器，但每个 sandbox 仍有自己的资源预算。例如
+<a href="https://docs.e2b.dev/template/base-image">E2B 的默认 base 模板</a>配置是 2 vCPU、512 MiB
+内存，可以在构建模板时调整。编程 agent 自家的云端也一样：
+<a href="https://learn.chatgpt.com/docs/environments/cloud-environments">Codex 云端任务</a>的虚拟机，
+Plus 档 2 vCPU、8 GiB 内存、8 GiB 磁盘，Pro 档也不过 4 vCPU、16 GiB。
+要在里面再跑 PostgreSQL、Elasticsearch 和 Redis，就得给它们另留 CPU 和内存；
+而需要的 sandbox 数量往往比传统开发机多得多，单个的规格给高了太贵，给低了又
+放不下应用加一整套中间件——瓶颈没有消失。</p>
+<p>镜像缓存和快照可以省掉一些安装、下载和启动时间，却不会让运行中的数据库不占内存。
+所以，“把 agent 搬到远端”与“怎么供应测试中间件”，仍是两件事。</p>
+<p>如果 sandbox 能直接取得共享服务上的独立测试资源，这份复制就没必要发生——
+sandbox 里只留应用和测试代码，中间件留在共享服务器，测试要的 schema、索引
+按需申请，拿回连接信息就能跑。Windows、macOS 开发者的笔记本同理。</p>
+<p>另一种搬法是交给云厂商：直接订阅云托管的数据库，AWS RDS 这一类。可它们不是
+为测试而生的，是为生产准备的——高可用、自动扩展、备份——测试多半用不上，
+用不上的却照样体现在账单里；多数公司开通它还得走一遍审批，想让 agent 按需
+自动开通，基本不可能。</p>
+<p>这几条路——开发机上共用、各起一套，搬进 sandbox，或者交给云厂商——思路是一样的：
+给服务找一个地方放。可 sandbox 那段的结尾已经露出了另一个方向：中间件留在
+共享服务器上不动，测试要的 schema、索引按需申请，拿回连接信息就能跑。服务不动，
+把资源分出去。</p>
+<h2 id="testcontainers">Testcontainers：好在哪，卡在哪<a class="headerlink" href="#testcontainers" title="Permanent link">&para;</a></h2>
+<p>按需发资源这件事，现在最常见的做法是 Testcontainers。先说它好在哪。</p>
+<p>它把依赖服务写进了测试代码。集成测试连的是真实的 PostgreSQL、真实的 Redis，
+不是拿 H2 假装 PostgreSQL；要用哪个服务、哪个版本，声明在仓库里，任何装了
+Docker 的机器都能原样跑起来，不依赖某台机器上谁手工装过的库；容器随测试自动
+起、跑完自动拆，每次都从干净的状态开始。用不着等人分配数据库，也不用记着回去
+清理。数据库、缓存、消息队列、搜索引擎，有镜像就能起。以前靠约定、靠排期、
+靠人盯的那一摊事，变成了几行代码。</p>
+<p>方向是对的，听上去非常理想，但卡住它的是分出去的粒度：一整套容器。</p>
+<p>为什么？因为真要隔离，每个任务就得各起一套。数据互不干扰了，代价是每轮都要
+重新启动——Currents 的文章记录过数据库容器冷启动 30–60 秒、镜像预热过也要
+5–10 秒——CPU、内存、磁盘也都按整套服务计，一台机器上同时起十几套，就别指望
+和单跑一样快。想快一点，就把容器放在测试类、worker 或
+<a href="https://java.testcontainers.org/test_framework_integration/manual_lifecycle_control/">整个测试套件的生命周期</a>
+里共用；可共用只是少启动了几次，里面的表、索引和账号并没有因此隔离。隔离就慢，
+提速就不隔离，取舍还得测试自己扛，尴尬。</p>
+<p>再顺带一提内存这笔账：多数集成测试里，吃 CPU 的是应用和测试代码，中间件占着
+内存，却只服务于局部测试路径，实际利用率并不高；每个任务各起一套，等于按份数
+复制这份占而少用的内存，集中共享才是高利用率。而内存这轮贵得又很巧，又不是
+一时：
+<a href="https://www.jpmorgan.com/insights/global-research/artificial-intelligence/dram-memory-shortage-from-ai">J.P. Morgan</a>
+估算 2024 年初至 2026 年末累计涨超 400%；连内存厂商们自己也看不到尽头——
+Intel CEO 在 <a href="https://spectrum.ieee.org/dram-shortage">Cisco AI Summit 上</a>说
+"There's no relief until 2028"，<a href="https://www.tomshardware.com/pc-components/dram/micron-projects-tightening-ram-shortages-through-2028-as-it-generates-record-profit-record-86-25-percent-gross-margin-drives-over-usd53-billion-in-quarterly-profit">Micron CEO</a>
+说看不到供需恢复平衡的时点，
+<a href="https://finance.yahoo.com/technology/articles/sk-hynix-ceo-sees-even-185747698.html">SK 海力士 CEO</a>
+预期需求超出供给"even beyond 2030"。</p>
+<p>Testcontainers 还支持另一种复用，叫
+<a href="https://java.testcontainers.org/features/reuse/">Reusable Containers</a>，跨次运行
+保留容器。但它是实验功能，官方注明不适合 CI，部分清理和网络功能尚未完全支持，
+隔离问题它也不解决。CI 恰恰是最需要并发的地方，这条路在那儿走不通。</p>
+<p>单机撑不住，Testcontainers 还有云端版本 <a href="https://testcontainers.com/cloud/">Testcontainers Cloud</a>：
+容器不在本机起，在云上起，测试代码一行不改。到这一步，“服务不动，把资源分出去”
+已经有了雏形：开发机上连 Docker 都不用装，谁要测试，谁领一个容器。它是商业 SaaS，
+按云端运行分钟计量，额度和费用见
+<a href="https://testcontainers.com/cloud/pricing/">官方定价</a>。</p>
+<p>Cloud 改变的是容器在哪儿起、算力谁出。资源利用率的问题解决了，但速度和隔离
+的取舍没解决，还在那里：任务该起多少套还是多少套，只是换了地方起。</p>
+<p>所以 Testcontainers 全家——本地加 Cloud——卡在同一个地方：资源是按需发了，
+发的却是一整套容器，而不是测试真正要用的那一小份被隔离的数据。</p>
+<h2 id="kailash">Kailash：另一条路<a class="headerlink" href="#kailash" title="Permanent link">&para;</a></h2>
+<p>前面几条路都在换服务放在哪，Kailash 走的是另一条路：服务不动，把资源分配的
+粒度缩到数据本身。</p>
+<h3 id="_5">服务不动，把资源分出去<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p><strong>Kailash 是一个测试资源管理器，源码公开、可自托管。</strong> 它把共享服务上可分出去
+的资源——PostgreSQL 的 schema、Elasticsearch 的索引、Redis 的库、MinIO 的
+bucket、RabbitMQ 的 vhost、Chrome 的浏览器 context——管理成随取随用的一份份。
+测试代码或 agent 申请，Kailash 负责创建资源、返回连接信息；任务结束释放，
+没执行到清理的由到期回收兜底。</p>
+<p>和 Testcontainers 全家（本地 + Cloud）对照：</p>
+<table>
+<thead>
+<tr>
+<th>对照点</th>
+<th>Testcontainers（本地 + Cloud）</th>
+<th>Kailash</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分配粒度</td>
+<td>每个任务一套完整容器</td>
+<td>共享实例上的一份份数据：schema、索引、库、bucket</td>
+</tr>
+<tr>
+<td>服务生命周期</td>
+<td>容器随测试起停，每轮都要重新启动</td>
+<td>服务常驻，任务只创建、释放自己的那份数据</td>
+</tr>
+<tr>
+<td>隔离和速度</td>
+<td>隔离就慢，提速就不隔离</td>
+<td>两个都要：数据各归各的，服务不用重启</td>
+</tr>
+<tr>
+<td>成本怎么涨</td>
+<td>随任务数线性堆叠；Cloud 按云端分钟计费</td>
+<td>随并发占用的份数走，不随任务数复制</td>
+</tr>
+<tr>
+<td>覆盖面</td>
+<td>有镜像就能起，常见服务有现成模块</td>
+<td>常见测试中间件在同一套 API 后面，缺的自己写插件</td>
+</tr>
+<tr>
+<td>部署形态</td>
+<td>本地 Docker；上云是外部 SaaS</td>
+<td>自己部署、自己托管</td>
+</tr>
+</tbody>
+</table>
+<p>我们实测过：Kailash 分配一个 schema 或索引是百毫秒级；对照从零启动一个
+Elasticsearch 实例的分钟级，Kailash 轻量得多。</p>
+<p>这个思路也不是 Kailash 独有的。微软的 Cosmos DB 团队给并行 agent 配一次性数据库
+环境后总结：一次性环境让测试状态从"碰巧依赖上一个任务写了什么"，变成每个任务
+的显式输入。Currents 的文章推荐的也是每个 worker 一个独立数据库，只覆盖 Postgres
+一种；Neon 提供的是 Postgres 一种数据库的秒级创建。Kailash 把同样的思路做成
+覆盖面更广的通用服务，铺到已有的 PostgreSQL、Elasticsearch、Redis 等一整排
+中间件上。</p>
+<h3 id="_6">测试资源，随取随用<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>再回头看，一路的瓶颈其实是同一个：测试要的数据库、索引这些资源，准备慢、隔离难、
+清理靠人。共享一套，测试互相踩；各起一套，重且慢；塞进 sandbox，放不下；全交给
+CI，反馈晚一拍；留给 agent 自己拿，又拿不到。Kailash 把这些资源变成随取随用的
+一层：申请即得、用完即走、漏掉的清理由到期兜底，开发机、sandbox、CI、agent 用
+的是同一套接口。下面是它具体提供什么。</p>
+<p><strong>支持的服务，和每份资源是什么</strong></p>
+<table>
+<thead>
+<tr>
+<th>服务</th>
+<th>一份资源是</th>
+<th>支持</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td>独立的 schema，自带专用账号</td>
+<td>种子数据、快照、凭证组</td>
+</tr>
+<tr>
+<td>MySQL</td>
+<td>独立的 database，自带专用账号</td>
+<td>种子数据、快照、凭证组</td>
+</tr>
+<tr>
+<td>Elasticsearch</td>
+<td>独立的索引</td>
+<td>索引定义、索引模板、种子数据、快照、凭证组</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td>独立的 db 或 key；Kailash 提供专门的 Redis Proxy 支持三档隔离，其中两档经代理</td>
+<td>种子数据、快照</td>
+</tr>
+<tr>
+<td>MinIO</td>
+<td>独立的 bucket</td>
+<td>对象种子、快照、凭证组</td>
+</tr>
+<tr>
+<td>RabbitMQ</td>
+<td>独立的 vhost</td>
+<td>拓扑声明、快照、凭证组</td>
+</tr>
+<tr>
+<td>Hatchet</td>
+<td>独立的 tenant，带专用 token</td>
+<td>快照（只能回滚同一个 tenant，不能当模板分发）</td>
+</tr>
+<tr>
+<td>Chrome</td>
+<td>独立的浏览器 context，经 CDP 连接</td>
+<td>隧道回连本机</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一份资源的一生</strong></p>
+<table>
+<thead>
+<tr>
+<th>步骤</th>
+<th>做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>申请</td>
+<td>指定服务类型和这次测试的标识。可以同时带上种子数据或一份快照，拿到手就是可用的状态</td>
+</tr>
+<tr>
+<td>放置</td>
+<td>按健康、版本、容量挑实例；可以指定版本（如 MySQL 8.4）</td>
+</tr>
+<tr>
+<td>拿连接信息</td>
+<td>返回结构化的主机、端口、库名，以及给各种客户端现成的连接串</td>
+</tr>
+<tr>
+<td>准备数据</td>
+<td>申请时带种子数据；或在已创建的资源上单独执行种子数据；或存成快照，之后从快照申请新的资源</td>
+</tr>
+<tr>
+<td>释放</td>
+<td>资源和它的专用账号一起删除</td>
+</tr>
+<tr>
+<td>忘了释放</td>
+<td>到期自动回收；引擎重启不丢状态</td>
+</tr>
+</tbody>
+</table>
+<p><strong>隔离与复用</strong></p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>资源隔离</td>
+<td>每份资源一个随机名字、一套专用账号，客户端拿不到实例的管理员账号</td>
+</tr>
+<tr>
+<td>访问控制</td>
+<td>权限分开，只能操作自己的资源和快照；别人的资源返回 403，别人的快照返回 404</td>
+</tr>
+<tr>
+<td>多租户</td>
+<td>按租户放置，一个租户的资源不会落到另一个租户的实例上</td>
+</tr>
+<tr>
+<td>共用登录</td>
+<td>被测应用只认一组账号时，多份资源可以加入同一个凭证组（这对测试 SaaS 应用很有用）</td>
+</tr>
+<tr>
+<td>数据复用</td>
+<td>快照分两种：随资源一起删的基线，和留作模板、可反复分发的</td>
+</tr>
+</tbody>
+</table>
+<p><strong>怎么接进来</strong></p>
+<table>
+<thead>
+<tr>
+<th>使用方</th>
+<th>方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>测试代码</td>
+<td>Java、Python、TypeScript、JavaScript、Go、Rust 六种客户端，由 OpenAPI 生成</td>
+</tr>
+<tr>
+<td>JUnit、pytest</td>
+<td>现成的扩展和 fixture：申请、准备、释放都接管</td>
+</tr>
+<tr>
+<td>其它语言</td>
+<td>直接调 REST API</td>
+</tr>
+<tr>
+<td>AI agent</td>
+<td>MCP 服务端（16 个资源管理工具）加官方 skill，申请、查看、清理都能自己做</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">插件：官方覆盖不到的，自己接<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<p>官方插件目录会持续扩展，但再全也不可能覆盖所有中间件。所以 Kailash 的每一类
+资源都是插件，官方那八类用的是同一套插件机制，没有谁是写死在核心里的。</p>
+<p>这意味着两种接法。</p>
+<p>一种是大家常见的中间件，官方还没做的，谁先用到谁写一个，写完可以分享出来——
+AI 时代，这不是难事。</p>
+<p>另一种是公司内部专有的中间件。自研的配置中心、内部的消息总线、老系统专用的
+存储——这些外人不会替你写，但测试同样需要隔离的环境。写一个只在自己公司里
+用的插件，它们就能和 PostgreSQL、Redis 一样被申请、被释放、被到期回收，
+不用再靠手工准备。</p>
+<p>写一个插件要做什么、能得到什么：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>要写的</td>
+<td>两个 jar：一个 SDK jar 描述申请参数，一个驱动 jar 执行特定类型资源的创建、释放等具体操作</td>
+</tr>
+<tr>
+<td>不用碰的</td>
+<td>引擎核心；申请、放置、超时回收、访问控制、审计，那些都是引擎的事情，是现成的</td>
+</tr>
+<tr>
+<td>一并得到的</td>
+<td>统一 API、六种语言客户端、MCP 工具和 skill</td>
+</tr>
+<tr>
+<td>要自己写的</td>
+<td>怎么在这种服务上建资源、加载种子、打快照数据——驱动里的这些操作由插件实现，这类服务不支持的就声明不支持</td>
+</tr>
+<tr>
+<td>从哪开始</td>
+<td>仓库里带一个不需要任何容器的最小示例插件，照着它改</td>
+</tr>
+</tbody>
+</table>
+<p>回到开头那组 agent：每个任务拿到自己的 schema、索引，把连接信息交给各自的
+被测程序。准备数据不必约时间，清理不会删掉别人的资源，CI 的并发也不再被
+数据库实例数卡住。</p>
+<p><strong>AI 把写代码的并行度提了上来。测试环境的并行度，交给 Kailash。</strong> 下一步：
+<a href="../../../../../getting-started/quickstart/">快速开始</a>。</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+  
+
+
+
+
+
+      
+    </article>
+  </div>
+
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../../../../../..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../../../../../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../../../../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

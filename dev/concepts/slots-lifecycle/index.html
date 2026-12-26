@@ -1,0 +1,2826 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/concepts/slots-lifecycle/">
+      
+      
+        <link rel="prev" href="../../getting-started/first-slot/">
+      
+      
+        <link rel="next" href="../instances-placement/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../../zh/concepts/slots-lifecycle/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Slots & Lifecycle - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Slots & Lifecycle - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/concepts/slots-lifecycle.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/concepts/slots-lifecycle/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="Slots & Lifecycle - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/concepts/slots-lifecycle.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#slots-lifecycle" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Slots & Lifecycle
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../../zh/concepts/slots-lifecycle/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deploy Your Own
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Your First Slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slots & Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Slots & Lifecycle
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-eight-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The eight states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ttl-every-slot-has-a-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TTL: every slot has a deadline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-sweeper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The sweeper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-you-sometimes-get-409-slot_transitional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why you sometimes get 409 SLOT_TRANSITIONAL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#idempotent-acquire" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idempotent acquire: safe retries with idempotencyKey
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Idempotent acquire: safe retries with idempotencyKey">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-key-per-acquisition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One key per acquisition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-server-answers-on-a-key-hit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the server answers on a key hit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#retries-must-be-verbatim" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retries must be verbatim
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-order-matters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade order matters
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-a-slow-driver-does-not-block-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Driver I/O and metadata transactions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-connection-and-urls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting: connection and urls
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-command-channel-the-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One command channel: the agent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#whats-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What's next
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Placement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Specs & Credentials
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Auth & Ownership
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis Isolation Tiers
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Categories
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Categories
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Pinned)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis (Namespace)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Clients
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Clients
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Overview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven Repository
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit Integration Tests
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest Fixtures
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Credential Groups
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seeds & Snapshots
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web UI
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome Tunnel
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP Server
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Administration
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Administration
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose Stack Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Instances & Enablement
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Meta & Snapshot Stores
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Metrics & Monitoring
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Plugin Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Plugin Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugin-development/anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Anatomy
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugin-development/spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI Contract
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugin-development/packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Packaging & Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../plugin-development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing Your Plugin
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    FAQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../../blog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Blog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tags
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-eight-states" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The eight states
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ttl-every-slot-has-a-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        TTL: every slot has a deadline
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-sweeper" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The sweeper
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-you-sometimes-get-409-slot_transitional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Why you sometimes get 409 SLOT_TRANSITIONAL
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#idempotent-acquire" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Idempotent acquire: safe retries with idempotencyKey
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Idempotent acquire: safe retries with idempotencyKey">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-key-per-acquisition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One key per acquisition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-the-server-answers-on-a-key-hit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What the server answers on a key hit
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#retries-must-be-verbatim" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retries must be verbatim
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#upgrade-order-matters" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Upgrade order matters
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-a-slow-driver-does-not-block-the-api" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Driver I/O and metadata transactions
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#connecting-connection-and-urls" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Connecting: connection and urls
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-command-channel-the-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One command channel: the agent
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#whats-next" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What's next
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="slots-lifecycle">Slots &amp; Lifecycle<a class="headerlink" href="#slots-lifecycle" title="Permanent link">&para;</a></h1>
+<p>Why did acquire return <code>ALLOCATED</code>? When can you load data, and should you
+retry a 409? The slot's state answers those questions. Start with the eight
+states below, then check expiry and retry behavior. To try each step yourself,
+follow <a href="../../getting-started/first-slot/">Your First Slot</a>.</p>
+<h2 id="the-eight-states">The eight states<a class="headerlink" href="#the-eight-states" title="Permanent link">&para;</a></h2>
+<p>A slot has a row in the engine's meta database, with its state stored in the
+<code>status</code> column. Three states are <strong>steady</strong> (no lifecycle operation is running)
+and five are <strong>transitional</strong> (a lifecycle operation is running):</p>
+<table>
+<thead>
+<tr>
+<th>State</th>
+<th>Kind</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ALLOCATED</code></td>
+<td>steady</td>
+<td>The resource has been created (e.g. a schema), but no seed data has been loaded.</td>
+</tr>
+<tr>
+<td><code>PROVISIONED</code></td>
+<td>steady</td>
+<td>Seeding finished; the slot is ready to use.</td>
+</tr>
+<tr>
+<td><code>FAILED</code></td>
+<td>steady</td>
+<td>Seeding failed; terminal — clean up with <code>release</code>.</td>
+</tr>
+<tr>
+<td><code>ALLOCATING</code></td>
+<td>transitional</td>
+<td>Acquire accepted; the driver is creating the resource.</td>
+</tr>
+<tr>
+<td><code>PROVISIONING</code></td>
+<td>transitional</td>
+<td>Provision accepted; the driver is applying your seed.</td>
+</tr>
+<tr>
+<td><code>RELEASING</code></td>
+<td>transitional</td>
+<td>Release accepted; the driver is tearing down the underlying resource.</td>
+</tr>
+<tr>
+<td><code>SNAPSHOTTING</code></td>
+<td>transitional</td>
+<td>A snapshot is being captured; the slot's data plane is untouched.</td>
+</tr>
+<tr>
+<td><code>RESTORING</code></td>
+<td>transitional</td>
+<td>A snapshot is being restored into the slot; the slot is temporarily unusable.</td>
+</tr>
+</tbody>
+</table>
+<p>The transitions:</p>
+<ul>
+<li><strong>acquire</strong> → <code>ALLOCATING</code> → <code>ALLOCATED</code> (no seed given) or <code>PROVISIONED</code>
+  (seed given inline)</li>
+<li><strong>provision</strong> → <code>ALLOCATED</code> → <code>PROVISIONING</code> → <code>PROVISIONED</code>, or <code>FAILED</code>
+  on driver error</li>
+<li><strong>release</strong> → any steady state → <code>RELEASING</code> → the row
+  is physically deleted, together with the underlying resource (schema,
+  index, bucket, vhost, …) — there is no row-only path</li>
+<li><strong>snapshot / restore</strong> are state-neutral detours: the engine records the
+  previous status, flips to <code>SNAPSHOTTING</code> / <code>RESTORING</code>, and returns to the
+  previous status when done — an <code>ALLOCATED</code> slot is never "promoted" by a
+  failed restore.</li>
+</ul>
+<p>What a restore leaves behind is owned by the target slot: PostgreSQL runs the
+restore's statements as the target slot's own account (both rollback and
+template distribution), and so does MySQL's template distribution — every
+restored object (tables, indexes, functions, views, routines, triggers,
+events) belongs to that account. MySQL's same-slot rollback reloads data over
+the admin channel instead (identifiers stay fully qualified, so no session
+state leaks), and Elasticsearch rebuilds its index from the
+snapshot's mappings and settings. Details and the boundaries that remain are
+on <a href="../snapshots/">Snapshots</a>.</p>
+<h2 id="ttl-every-slot-has-a-deadline">TTL: every slot has a deadline<a class="headerlink" href="#ttl-every-slot-has-a-deadline" title="Permanent link">&para;</a></h2>
+<p><code>timeoutSeconds</code> is <strong>required</strong> in the acquire spec — there is no "never
+expires":</p>
+<ul>
+<li>Omit it → <code>400 wxcount.validation.failed</code> (bean validation rejects the
+  request before it reaches the engine).</li>
+<li>Pass 0, a negative number, or a value over the cap →
+  <code>400 SLOT-1025 kailash.slot.spec_field_invalid</code>. The cap is the server-side
+  <code>kailash.slot.max-timeout</code> (default <strong>1h</strong>).</li>
+</ul>
+<p>Every response includes <code>expiresAt</code>: the acquire-acceptance time plus the TTL.
+Set <code>timeoutSeconds</code> for the test's expected duration and release when it
+finishes. Expiry reclamation handles resources the caller didn't release.</p>
+<h2 id="the-sweeper">The sweeper<a class="headerlink" href="#the-sweeper" title="Permanent link">&para;</a></h2>
+<p>A background sweeper runs every <code>kailash.slot.scan-interval</code> (default <strong>60s</strong>)
+and does two things:</p>
+<ol>
+<li><strong>Expiry reclaim</strong> — every slot whose <code>expiresAt</code> has passed is released
+   automatically, with the same semantics as a manual
+   release: the underlying resource (schema, index, bucket…) is deprovisioned
+   and the audit event is recorded with trigger source <code>SWEEPER</code>. (A slot
+   caught mid-transition when its deadline passes is skipped for that round
+   and converged by the second leg instead.)</li>
+<li><strong>Transition reconcile</strong> — a row stuck in a transitional state longer than
+   <code>kailash.slot.transition-reconcile</code> (default <strong>10min</strong>) means the engine
+   crashed mid-IO. The sweeper converges it: <code>ALLOCATING</code>/<code>RELEASING</code> rows are
+   deprovisioned and deleted, <code>PROVISIONING</code> becomes <code>FAILED</code>, and
+   <code>SNAPSHOTTING</code>/<code>RESTORING</code> return to their recorded previous status.</li>
+</ol>
+<p>Slot metadata lives in the meta database, not in memory — a kailash restart
+loses nothing, and the sweeper simply resumes its rounds.</p>
+<h2 id="why-you-sometimes-get-409-slot_transitional">Why you sometimes get 409 SLOT_TRANSITIONAL<a class="headerlink" href="#why-you-sometimes-get-409-slot_transitional" title="Permanent link">&para;</a></h2>
+<p>Any non-read-only operation on a slot that is in a transitional state fails
+with <code>409 SLOT_TRANSITIONAL</code> (SLOT-1017). The semantics are <strong>retry later</strong>:
+the in-flight operation will finish and the slot will settle into a steady
+state on its own. It is deliberately a different code from
+<code>SLOT_STATE_CONFLICT</code> (SLOT-1002), which means the current state simply does
+not allow the operation (e.g. provisioning an already-<code>PROVISIONED</code> slot) and
+will <em>never</em> heal by waiting. Acquire callers can make such retries safe
+against double-creation with an <code>idempotencyKey</code> — see
+<a href="#idempotent-acquire">Idempotent acquire</a>.</p>
+<h2 id="idempotent-acquire">Idempotent acquire: safe retries with <code>idempotencyKey</code><a class="headerlink" href="#idempotent-acquire" title="Permanent link">&para;</a></h2>
+<p>An acquire timeout doesn't tell you whether creation failed or only the
+response was lost. A fresh request can leave you with a second slot that
+nobody releases. Send an <code>idempotencyKey</code> on the first request and keep it when
+retrying, so the server can recognize the same acquisition:</p>
+<ul>
+<li>The key is a string of <strong>1–128 printable ASCII characters</strong> (an empty
+  value, a longer one, or one containing control/non-ASCII characters →
+  <code>400</code>). The server does not interpret it — it only guarantees that the
+  triple (your account, the category, the key) is unique while the slot
+  acquired with it is alive.</li>
+<li>The key goes at the <strong>top level</strong> of the acquire request (a sibling of
+  <code>spec</code>), <strong>not inside the spec</strong> — a stray field inside <code>spec</code> is rejected
+  with <code>400</code> instead of being silently ignored, so a misplaced key can no
+  longer look accepted while doing nothing.</li>
+<li><strong>Resending the same key with an identical <code>spec</code> returns the existing
+  slot</strong> instead of creating a second one. The response has exactly the
+  first acquire's shape; the TTL is <strong>not</strong> renewed — it stays fixed at the
+  first acceptance time.</li>
+<li>The key is bound only while the slot row lives: a release, the sweeper's
+  reclamation or a crashed acquire's cleanup all free the key for reuse.
+  There is no separate key TTL and nothing to clean up.</li>
+</ul>
+<h3 id="one-key-per-acquisition">One key per acquisition<a class="headerlink" href="#one-key-per-acquisition" title="Permanent link">&para;</a></h3>
+<p>A key identifies <strong>one logical acquisition of one category</strong>. In one run,
+every slot of the same category needs its own key: a run acquiring a main
+PostgreSQL and an IAM PostgreSQL performs two acquisitions, with keys
+<code>20261128-host-pid:pg-main</code> and <code>20261128-host-pid:pg-iam</code> —
+<code>callerRun + ":" + the resource's role</code> is a good default shape. Keys of
+different categories are independent, so the same key may be reused across
+categories.</p>
+<h3 id="what-the-server-answers-on-a-key-hit">What the server answers on a key hit<a class="headerlink" href="#what-the-server-answers-on-a-key-hit" title="Permanent link">&para;</a></h3>
+<p>A resend hits the slot bound to your key; the bound row's state decides the
+answer, checked in this order:</p>
+<table>
+<thead>
+<tr>
+<th>Bound slot state</th>
+<th>Answer</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Past its <code>expiresAt</code> (any state, including mid-release)</td>
+<td><code>410 SLOT-1016</code> — expired, reclamation pending</td>
+<td>Wait for the sweeper to free the key (usually 1–2 minutes; longer when the reclaim queue is backed up), then retry — the retry acquires a fresh slot.</td>
+</tr>
+<tr>
+<td>Transitional (<code>ALLOCATING</code>/<code>PROVISIONING</code>/<code>RELEASING</code>/<code>SNAPSHOTTING</code>/<code>RESTORING</code>)</td>
+<td><code>409 SLOT-1017</code> — an operation on the slot bound to the same key is running</td>
+<td>Back off and resend <strong>unchanged, same key</strong> — do not switch keys.</td>
+</tr>
+<tr>
+<td>Steady and the <code>spec</code> matches and the <code>snapshotId</code> matches the key's snapshot binding</td>
+<td>The existing slot is returned</td>
+<td>Use it — the hit does not keep the slot alive: if a concurrent release removes it right after your hit, just re-acquire with the same key (you get a fresh slot).</td>
+</tr>
+<tr>
+<td>Steady but the <code>spec</code> differs, or the <code>snapshotId</code> differs from the key's snapshot binding (including a bare acquire retried with a snapshot and vice versa)</td>
+<td><code>400 SLOT-1025</code> — the key is bound to a different acquire request</td>
+<td>Resend the original request unchanged, use a new key, or release the bound slot first.</td>
+</tr>
+<tr>
+<td><code>FAILED</code></td>
+<td>Returned as-is, with <code>status: FAILED</code></td>
+<td>The only way out is <code>release(slotId)</code>; then retry with the same key.</td>
+</tr>
+</tbody>
+</table>
+<p><code>FAILED</code> is a steady state: it appears in the table separately because its
+handling is special, but the ordering rules above apply to it too (a
+matching resend returns it, a non-matching one gets the <code>400</code>).</p>
+<p>How long the wait branches can run: a plain acquire's driver I/O finishes
+within <strong>≤ 60s</strong>; an acquire with a <code>snapshotId</code> within <strong>≤ 30min</strong> (the
+snapshot restore is the slowest instruction); and when the engine crashed
+mid-acquire, the sweeper's transition reconcile converges the row within
+<strong>≤ 12min</strong>.</p>
+<h3 id="retries-must-be-verbatim">Retries must be verbatim<a class="headerlink" href="#retries-must-be-verbatim" title="Permanent link">&para;</a></h3>
+<p>A retry must resend the request unchanged — the <code>spec</code> includes
+<code>timeoutSeconds</code> and any seed, so <em>any</em> change (a longer TTL, a different
+seed) is a new acquisition and needs either a new key or a release of the
+bound slot first. The key also binds the <code>snapshotId</code>: the first
+acquire-with-snapshot stamps the slot with that snapshot's id, and a retry
+under the same key with a <em>different</em> <code>snapshotId</code> — including switching
+between a bare acquire and a snapshot acquire — is a <code>400 SLOT-1025</code> (the
+response message names both snapshot ids and the slot). <code>whenFull</code>/
+<code>clientId</code> are admission and placement choices, not part of what the key
+binds.</p>
+<h3 id="upgrade-order-matters">Upgrade order matters<a class="headerlink" href="#upgrade-order-matters" title="Permanent link">&para;</a></h3>
+<p>Upgrade the server before the calling code. An older server ignores an
+unknown <code>idempotencyKey</code>; a new client sending the field cannot prevent that
+server from creating a second slot on a retry.</p>
+<h2 id="why-a-slow-driver-does-not-block-the-api">Driver I/O and metadata transactions<a class="headerlink" href="#why-a-slow-driver-does-not-block-the-api" title="Permanent link">&para;</a></h2>
+<p>Each write records a transitional state in a short transaction, executes driver
+I/O after that transaction ends, and records the result in another short
+transaction. Running driver I/O outside the metadata transaction avoids holding
+transaction row locks while waiting for resource operations. This does not imply
+that no other locks or waits exist, or guarantee that other slots' API calls
+cannot block.</p>
+<h2 id="connecting-connection-and-urls">Connecting: <code>connection</code> and <code>urls</code><a class="headerlink" href="#connecting-connection-and-urls" title="Permanent link">&para;</a></h2>
+<p>Every slot response (the acquire response and every list row) tells you how
+to reach the resource with two fields:</p>
+<ul>
+<li><strong><code>connection</code></strong> — the structured facts: common fields
+  <code>scheme</code>/<code>host</code>/<code>port</code> plus per-category fields (<code>database</code>/<code>searchPath</code>
+  on PostgreSQL, <code>db</code>/<code>channelPrefix</code> on redis, <code>vhost</code> on rabbitmq, ...).
+  The shape is polymorphic, keyed by its own <code>category</code> discriminator. If
+  your client cannot use a ready-made URL, build the connection from these
+  fields — do not parse URL strings.</li>
+<li><strong><code>urls</code></strong> — ready-made connection strings computed from <code>connection</code> +
+  <code>credentials</code> on every response (never persisted). Pick the key matching
+  your client (<code>jdbc</code> for a JDBC driver, <code>libpq</code>/<code>libpqAuth</code> for psql,
+  <code>sqlalchemyPsycopg2</code> for SQLAlchemy, <code>ws</code> for a CDP client, ...) and use
+  it as-is. Plain keys carry no credentials — pass
+  <code>credentials.username</code>/<code>password</code> separately; the same key with an <code>Auth</code>
+  suffix carries them inside the URL.</li>
+</ul>
+<p>Which keys exist and which client each key fits is category-owned: the full
+per-key table is on each <a href="../../categories/postgresql/">category page</a>, and
+<code>describe_category</code> returns the same usage notes at runtime. A few keys have
+client-specific caveats (SQLAlchemy's asyncpg dialect rejects PostgreSQL URL <code>options</code>; the Go
+MySQL driver rejects <code>mysql://</code> URLs; MinIO needs path-style addressing;
+CDP clients want the chrome <code>ws</code> key) — each category page names them.</p>
+<h2 id="one-command-channel-the-agent">One command channel: the agent<a class="headerlink" href="#one-command-channel-the-agent" title="Permanent link">&para;</a></h2>
+<p>Driver operations run in the agent kernel. Every slot operation — acquire,
+provision, release, snapshot, restore, and slot-level probes — is dispatched
+through a single resolver to the agent that owns the slot's instance. The
+agent runs in one of two forms:</p>
+<ul>
+<li><strong>Separate agent</strong> (split deployment): the engine serializes the typed
+  parameters and sends the instruction over the agent's reverse JSON-RPC
+  WebSocket; the agent executes it against the resource and returns the
+  result on the same connection. Instructions are journaled server-side, so
+  a crashed engine can reconcile in-flight operations on restart.</li>
+<li><strong>Embedded agent</strong> (all-in-one deployment, <code>kailash.agent.embedded=true</code>):
+  the agent kernel runs inside the engine's JVM and the dispatch is a direct
+  in-process method call — zero serialization, zero network.</li>
+</ul>
+<p>The observable lifecycle is identical in both forms; the embedded form simply
+skips the wire. One operational consequence: if the owning agent is offline
+(a split deployment whose WebSocket is down), any write on its slots fails
+fast with <code>503 AGENT-1003</code> (<code>kailash.agent.disconnected</code>) — no buffering, no
+waiting — and resolves itself when the agent reconnects.</p>
+<p>The split-deployment channel caps each text message at <strong>8 MiB (UTF-8)</strong>. An
+oversized acquire/provision is rejected with <code>422 AGENT-1004</code>
+(<code>kailash.agent.message_too_large</code>) before anything is sent; the connection
+stays online, and the error's <code>args</code> are <code>[bytes, limit, target]</code> where <code>target</code>
+names the operation type (<code>ACQUIRE</code>, <code>PROVISION</code>, ...). Acquire also checks the
+stored spec against this cap using a worst-case shell estimate (normally a
+deliberate upper bound). If the seed alone already exceeds the cap, the
+early rejection instead reports the seed's exact serialized size, a lower
+bound on the complete message. This ensures a slot that was accepted can still be
+released and snapshotted with the same spec. Probes are not covered by that
+guarantee: a probe carries a length-unbounded <code>query</code> parameter, so a probe
+against a spec sitting near the cap with a very long query can still get a 422
+(read-only failure, connection stays intact). Periodic reconciliation and other
+channel messages use the same cap. If the agent's response is too large, the
+caller receives <code>502 AGENT-1005</code> (<code>kailash.agent.response_too_large</code>): the
+instruction may already have executed, so check the slot/resource state before
+retrying.</p>
+<h2 id="whats-next">What's next<a class="headerlink" href="#whats-next" title="Permanent link">&para;</a></h2>
+<p>Where a slot lands is decided by the instance pool — see
+<a href="../instances-placement/">Instances &amp; Placement</a>; the fields you pass at
+acquire are covered in <a href="../specs-credentials/">Specs &amp; Credentials</a>.</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

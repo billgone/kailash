@@ -1,0 +1,3670 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Ephemeral test infrastructure, on demand.">
+      
+      
+      
+        <link rel="canonical" href="https://billgone.github.io/kailash/dev/zh/api-reference/">
+      
+      
+        <link rel="prev" href="../plugin-development/testing/">
+      
+      
+        <link rel="next" href="../faq/">
+      
+      
+        
+          <link rel="alternate" href="../../api-reference/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.svg">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>API 参考 - Kailash Docs</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  
+<meta property="og:type" content="website" />
+<meta property="og:title" content="API 参考 - Kailash Docs" />
+<meta property="og:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="og:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/api-reference.png" />
+<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:url" content="https://billgone.github.io/kailash/dev/zh/api-reference/" />
+<meta property="twitter:card" content="summary_large_image" />
+<meta property="twitter:title" content="API 参考 - Kailash Docs" />
+<meta property="twitter:description" content="Ephemeral test infrastructure, on demand." />
+<meta property="twitter:image" content="https://billgone.github.io/kailash/dev/assets/images/social/zh/api-reference.png" />
+</head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#api" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="Kailash Docs" class="md-header__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kailash Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              API 参考
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../api-reference/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="Kailash Docs" class="md-nav__button md-logo" aria-label="Kailash Docs" data-md-component="logo">
+      
+  <img src="../../assets/images/kailash-logo-color.svg" alt="logo">
+
+    </a>
+    Kailash Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/billgone/kailash" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    GitHub
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    首页
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速上手
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    快速上手
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快速开始
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/deploy-your-own/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    部署自己的实例
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/first-slot/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    第一个 slot
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概念
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    概念
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/slots-lifecycle/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    slot 与生命周期
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/instances-placement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例池与放置
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/specs-credentials/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    spec 与凭证
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/auth-ownership/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    认证与归属
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../concepts/redis-isolation-tiers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis 隔离三档
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    资源类型
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    资源类型
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/postgresql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PostgreSQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/elasticsearch/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Elasticsearch
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-pinned/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（Pinned）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/redis-ns/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Redis（前缀隔离）
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/hatchet/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Hatchet
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/minio/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MinIO
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/mysql/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MySQL
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/rabbitmq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    RabbitMQ
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/chrome/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../categories/demo/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Demo
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    客户端
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    客户端
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    概览
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/maven-repository/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Maven 仓库
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/java/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Java
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/python/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/typescript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    TypeScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/javascript/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JavaScript
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/go/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Go
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rust
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../clients/rest-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    REST API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指南
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    指南
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/junit-it/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JUnit 集成测试
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/pytest-fixtures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    pytest fixture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/credential-groups/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    凭证组
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/seeds-and-snapshots/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Seed 与快照
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/web-ui/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Web 界面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/chrome-tunnel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chrome 隧道
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/mcp-server/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    MCP 服务端
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    运维管理
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    运维管理
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/compose-stack/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Compose 栈参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/instances-and-enablement/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    实例与开关
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/meta-and-snapshot-stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    元数据与快照存储
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../administration/metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    指标与监控
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_8" >
+        
+          
+          <label class="md-nav__link" for="__nav_8" id="__nav_8_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件开发
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_8_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_8">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    插件开发
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/anatomy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    插件结构
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/spi-contract/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SPI 契约
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/packaging-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    打包与加载
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../plugin-development/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    测试你的插件
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API 参考
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API 参考
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#conventions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        约定
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot 观测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-usage-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot 用量数据
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        快照
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        资源类型
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        agent 指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实例
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认证
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="认证">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-websocket" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP WebSocket 握手
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cdp-http-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP HTTP 发现
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-plane-internal-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        数据面内部端点（dataplane）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="数据面内部端点（dataplane）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-relay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP relay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#byoc-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        agent 通道
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用户
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        租户
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        审计
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-else" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其余端点
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        错误码
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-openapi-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenAPI spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../faq/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    常见问题
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../license/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    License
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+    
+  
+  
+    <li class="md-nav__item">
+      <a href="../blog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    博客
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tags/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    标签
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#conventions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        约定
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot 观测
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slot-usage-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        slot 用量数据
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#snapshots" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        快照
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#categories" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        资源类型
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#agent-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        agent 指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#instances" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实例
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#auth" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        认证
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="认证">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-websocket" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP WebSocket 握手
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#cdp-http-discovery" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP HTTP 发现
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        MCP
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-plane-internal-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        数据面内部端点（dataplane）
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="数据面内部端点（dataplane）">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cdp-relay" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CDP relay
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#byoc-agent" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        agent 通道
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#users" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        用户
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tenants" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        租户
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#audit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        审计
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#everything-else" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        其余端点
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#error-codes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        错误码
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-openapi-spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        OpenAPI spec
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="api">API 参考<a class="headerlink" href="#api" title="Permanent link">&para;</a></h1>
+<p>已经知道要做什么，只差端点、参数或权限时，直接查下面的表。第一次调用可以先看
+<a href="../clients/rest-api/">REST API 示例</a>。公开 API 的当前契约以运行实例提供的
+<a href="#the-openapi-spec">OpenAPI</a> 为准；这里也列出未进入公开 OpenAPI 的内部服务端点，
+方便部署和排障时查阅。</p>
+<h2 id="conventions">约定<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Base URL</strong>——本站示例都用 <code>http://&lt;your-host&gt;:48080</code>；换成你实例的 host 与 API 端口即可。</li>
+<li><strong>认证</strong>——除登录端点外，<code>/api/*</code> 请求需要认证。先调 <code>POST /api/auth/login</code> 传入用户名和密码，再在每个受保护请求上带 <code>Authorization: Bearer &lt;token&gt;</code>。token 默认有效 12 小时；到期后重新登录。收到 <code>401</code> 不会自动重新登录，也不会重放原请求。HTTP Basic 缺省关闭；只有验证 Basic 通道本身时才设置 <code>KAILASH_AUTH_BASIC_ENABLED=true</code>。<code>POST /api/auth/login</code>、<code>/v3/api-docs</code> 与 <code>/actuator/health</code> 可匿名访问。<code>/actuator/metrics</code> 与 <code>/actuator/prometheus</code> 仅 ROOT 可调用，USER/AGENT 返回 403。见<a href="../concepts/auth-ownership/">认证与归属</a>。</li>
+<li><strong>角色</strong>——<code>ROOT</code> 是管理员角色；下文的「any user」指 <code>ROOT</code> 或 <code>USER</code>。<code>AGENT</code> 是给数据面进程用的服务账号，不是给人用的 slot 消费账号；白名单只有 <code>/api/internal/dataplane/**</code>、只读 <code>GET /api/categories</code> 及其子路径、<code>/api/auth/**</code>。其余 <code>/api/*</code> 一律 403——包括 <code>GET /api/slots</code> 与 <code>GET /api/users/me</code>。slot 与 snapshot 端点还受<strong>归属</strong>门禁：非 ROOT 调用方只能碰自己 acquire 的资源。</li>
+<li><strong>错误</strong>——失败返回 JSON body，含 <code>code</code>、<code>message</code>、<code>messageKey</code>、<code>args</code>。<code>code</code> 是稳定可 grep 的 <code>PREFIX-NNNN</code> 形态（如 <code>SLOT-1017</code>）；全表见<a href="#error-codes">下方错误码节</a>。bean 校验失败（请求体缺必填字段）以 <code>400</code> + message key <code>wxcount.validation.failed</code> 呈现。请求体里的未知字段（拼写错的键，或放错层级的字段——比如把 <code>idempotencyKey</code> 放进 <code>spec</code> 而不是 acquire 请求的顶层）以 <code>400 SYS-3007</code> 拒绝；此前它们被静默忽略，导致拼写错的 <code>idempotencyKey</code> 看起来被接受、实际什么都没做。<code>400</code> 响应的 message 会点名违规字段；MCP 面的工具错误消息以同样形态点名。</li>
+<li><strong>请求体</strong>——带请求体的请求必须带 <code>Content-Length</code>。以 <code>Transfer-Encoding: chunked</code>
+  发送的请求体在进入处理逻辑之前被拒绝，返回 <code>411</code>（<code>SYS-3007</code>，message 为
+  <code>Content-Length header is required; chunked request bodies are not supported</code>）。
+  单请求上限 <strong>69 MiB</strong>（seed 见 <a href="../guides/seeds-and-snapshots/">seed 与快照</a>）；
+  声明的 <code>Content-Length</code> 超过上限返回 <code>413</code>。明显超过上限的请求体可能表现为
+  连接被重置而非 <code>413</code> 响应。</li>
+<li><strong>过渡态</strong>——端点答 <code>409 SLOT-1017</code>（<code>SLOT_TRANSITIONAL</code>）意味着同一 slot 上另一个操作的 driver IO 正在进行；语义是<strong>稍后重试</strong>，会自愈。见 <a href="../concepts/slots-lifecycle/#why-you-sometimes-get-409-slot_transitional">slot 与生命周期</a>。</li>
+</ul>
+<h2 id="slots">slot<a class="headerlink" href="#slots" title="Permanent link">&para;</a></h2>
+<p>acquire 请求使用 <code>AcquireRequest</code>。先填必需的多态 <code>spec</code>，其中 <code>category</code> 决定资源类型；
+其余顶层字段按需要选用：</p>
+<ul>
+<li><code>snapshotId</code>：从快照准备新 slot。</li>
+<li><code>whenFull</code>：默认 <code>FAIL_FAST</code>；需要等容量时用 <code>WAIT</code>。</li>
+<li><code>clientId</code>：最多 128 个可打印 ASCII 字符；过长、控制字符或非 ASCII 返回 400。
+  同租户、同 category 的新申请会尽量使用该 client 上次的实例。多个 runner 共用账号时，
+  给它们不同的 <code>clientId</code>，避免混用这个偏好。它不参与权限检查，伪造别人的值也只影响
+  同租户的分配偏好。</li>
+<li><code>idempotencyKey</code>：用于同一次获取的重试，要求 1–128 个可打印 ASCII 字符。
+  空串、过长或非法字符返回 <code>400</code>。绑定的 slot 仍有效时，同键和原样 <code>spec</code> 返回已有
+  slot；释放或回收后，键可复用。键也绑定首次请求的 <code>snapshotId</code>，修改 spec 或快照后
+  用同键重发会返回 <code>400</code>。详见<a href="../concepts/slots-lifecycle/#idempotent-acquire">幂等 acquire</a>。</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots</code></td>
+<td>any user</td>
+<td>acquire 一个 slot；body 携带 spec（及可选 <code>snapshotId</code>/<code>whenFull</code>/<code>clientId</code>/<code>idempotencyKey</code>）。调用方成为 slot 的 owner。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots</code></td>
+<td>any user</td>
+<td>slot 分页列表，只可见自己的（ROOT 全见）。过滤：<code>category</code>、<code>status</code>、<code>ownerUsername</code>、<code>callerApp</code>、<code>callerRun</code>（逗号分隔多值、组内 OR）、<code>q</code>（大小写不敏感 contains）、<code>page</code>（0 起）、<code>size</code>（缺省 20、上限 100——越界 400）、<code>sort</code>（缺省 <code>createdAt,desc</code>，字段过白名单）。</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/slots/{slotId}</code></td>
+<td>owner 或 ROOT</td>
+<td>release。连底层资源一起 deprovision 并删行。没有「只删行」的路径——每次释放都是完整清理。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots/{slotId}/provision</code></td>
+<td>owner 或 ROOT</td>
+<td>加载请求体中的 seed，成功后将 slot 设为 <code>PROVISIONED</code>。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/slots/{slotId}/snapshot</code></td>
+<td>owner 或 ROOT</td>
+<td>给 slot 数据打快照；返回新建的快照对象。body 可选：<code>autoDeleteOnRelease</code>（缺省 <code>true</code>——快照随 slot release 自动删除，显式 release 与 slot TTL sweeper 回收都生效；传 <code>false</code> 保留为长期模板）。</td>
+</tr>
+</tbody>
+</table>
+<p>每个 slot 响应（acquire 响应与每条列表行）都在常规账目字段之外携带连接信息：</p>
+<ul>
+<li><code>connection</code>——结构化连接事实，多态对象，以自身的 <code>category</code> 字段为鉴别键（每个 category 一种形态：PostgreSQL 加 <code>database</code>/<code>searchPath</code>，mysql 加 <code>database</code>，rabbitmq 加 <code>vhost</code>/<code>managementUrl</code>，redis 加 <code>db</code>/<code>channelPrefix</code>，hatchet 带 <code>managementUrl</code> 且地址无 scheme，chrome 带 <code>path</code>……）。你的客户端用不了现成 URL 时从这里取字段——不要去解析 URL 字符串。</li>
+<li><code>urls</code>——拿来即用的连接串，每次响应由 <code>connection</code> + <code>credentials</code> 现算（不落库）。无密键不含凭证；同名键加 <code>Auth</code> 后缀即带密键（如 PostgreSQL 的 <code>jdbc</code>/<code>jdbcAuth</code>、redis 的 <code>redis</code>/<code>redisAuth</code>），形态按客户端协议定（userinfo 或 query）。键集由各 category 自有——逐键表格在各 <a href="../categories/postgresql/">category 页</a>。</li>
+<li><code>credentials</code>——slot 自己的账号，绝不是实例管理员。</li>
+</ul>
+<p>同样的响应还带三个只读放置字段：<code>tenantId</code>（归属租户；ROOT 平台级 acquire 与存量行为 <code>null</code>）、<code>site</code>（slot 落在的实例站点；PROVIDER 池交付为 <code>null</code>）、<code>provider</code>（<code>true</code> = 该 slot 由共享 PROVIDER 池交付——你在用兜底容量，自己可感知）。内嵌的 <code>instance</code> 描述也带归属字段。见<a href="../concepts/instances-placement/">实例池与放置</a>。</p>
+<p>所有 category 共享的 spec 字段——<code>timeoutSeconds</code>（必填）、<code>callerApp</code>、<code>callerRun</code>（都必填），加可选的 <code>requestedCredentials</code> / <code>precreateResource</code> / <code>version</code>——见 <a href="../concepts/specs-credentials/">spec 与凭证</a>；各 category 专属字段见 <a href="../categories/postgresql/">Categories 章</a>。</p>
+<h2 id="slot-observability">slot 观测<a class="headerlink" href="#slot-observability" title="Permanent link">&para;</a></h2>
+<p>只读探测，由 driver 对活资源实现。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/health</code></td>
+<td>owner 或 ROOT</td>
+<td>对 slot 资源跑 driver 的健康探测。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/logs</code></td>
+<td>owner 或 ROOT</td>
+<td>日志检索，分页，可带 <code>query</code> 关键词过滤。<code>page</code>（0 起）、<code>size</code>（缺省 50、上限 200——越界 400）。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/stats</code></td>
+<td>owner 或 ROOT</td>
+<td>资源相关的数据统计。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/history</code></td>
+<td>owner 或 ROOT</td>
+<td>该 slot 的审计轨迹：全部已记录事件，<code>occurredAt</code> 升序，不分页。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="slot-usage-data">slot 用量数据<a class="headerlink" href="#slot-usage-data" title="Permanent link">&para;</a></h2>
+<p>要看资源用了多少数据，查 samples 或 hourly；要看某个用户申请和持有资源的情况，
+查 summary。后台默认每 5 分钟采样一次，保留 30 天，并按小时汇总。记录归 slot 的
+持有者（<code>owner</code> 是 userId），所以 release 后仍能查询历史。USER 只看自己，ROOT 可
+查询全部或用 <code>owner</code> 过滤。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slot-stats/samples</code></td>
+<td>any user</td>
+<td>原始采样行分页（缺省 5 分钟一轮、保留 30 天），只可见自己 slot 的（ROOT 全见）。过滤：<code>slotId</code>（精确）、<code>category</code>（逗号分隔多值、组内 OR）、<code>from</code>/<code>to</code>（ISO-8601 作用于 <code>sampledAt</code>，双端含；<code>from &gt; to</code> 是 400）、<code>page</code>（0 起）、<code>size</code>（缺省 20、上限 100——越界 400）、<code>sort</code>（缺省 <code>sampledAt,desc</code>，字段过白名单）、<code>owner</code>（仅 ROOT）。哨兵值表示探针失败而非数据：<code>docCount = -1</code> 与 <code>sizeBytes = "unknown"</code>——按「未知」展示，禁止当 0/空。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slot-stats/hourly</code></td>
+<td>any user</td>
+<td>小时预聚合组行分页（聚合键 = 小时 × owner × 租户 × agent × category——无 <code>slotId</code> 维），只可见自己 slot 的（ROOT 全见）。过滤：<code>category</code>（逗号分隔多值）、<code>from</code>/<code>to</code>（ISO-8601 作用于 <code>hourBucket</code>，双端含；<code>from &gt; to</code> 是 400）、<code>page</code>/<code>size</code> 同上、<code>sort</code>（缺省 <code>hourBucket,desc</code>）、<code>owner</code>（仅 ROOT）。该组无任何有效采样（探针全失败）时 <code>docCountLastSum</code>/<code>docCountMax</code> 为 <code>null</code>——是「未知」不是 0。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/usage/summary</code></td>
+<td>any user</td>
+<td>每用户用量汇总（六项指标 + 快照数量/字节合计 + 最新小时数据量）。USER 恒收窄到自己单行；ROOT 按用户分页全量 + <code>owner</code>（userId）过滤。<code>from</code>/<code>to</code> 只作用于六项指标（审计口径）；快照数量/字节是当前存量、<code>latestHour</code> 取最新 rollup 行——两者都不受窗口限制。<code>page</code>（0 起）、<code>size</code>（缺省 20、上限 100）。</td>
+</tr>
+</tbody>
+</table>
+<p><code>/api/usage/summary</code> 的六项审计统计如下，不是 slot 的实时探针结果：</p>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>acquireCount</code></td>
+<td>成功申请次数。</td>
+</tr>
+<tr>
+<td><code>acquireFailureCount</code></td>
+<td>申请失败次数。</td>
+</tr>
+<tr>
+<td><code>releaseCount</code></td>
+<td>RELEASE 事件次数，包括失败事件和 sweeper 回收。</td>
+</tr>
+<tr>
+<td><code>avgLifetimeMs</code></td>
+<td>平均持有时长，毫秒。</td>
+</tr>
+<tr>
+<td><code>maxLifetimeMs</code></td>
+<td>最长持有时长，毫秒。</td>
+</tr>
+<tr>
+<td><code>totalLifetimeMs</code></td>
+<td>累计持有时长，毫秒。</td>
+</tr>
+</tbody>
+</table>
+<p>三项时长只统计 <code>RELEASE</code> / <code>SUCCESS</code> 且 <code>slotLifetimeMs</code> 非空的审计事件；没有样本时为 0。
+这六项受 <code>from</code>/<code>to</code> 窗口限制；当前快照存量与 <code>latestHour</code> 不受该窗口限制。</p>
+<h2 id="snapshots">快照<a class="headerlink" href="#snapshots" title="Permanent link">&para;</a></h2>
+<p>需要临时重置测试数据时，保留默认的 <code>autoDeleteOnRelease: true</code>，快照会随源 slot
+释放或到期回收而删除。要在下一轮运行继续使用，设为 <code>false</code>：这类模板没有 TTL，
+用完由 owner 或 ROOT 显式删除。详见<a href="../concepts/snapshots/">快照</a>。
+别人的快照和不存在的快照都返回同一个 404，不会透露它是否存在。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/snapshots</code></td>
+<td>any user</td>
+<td>快照分页列表，只可见自己的。过滤：<code>slotId</code>（精确）、<code>q</code>、<code>page</code>/<code>size</code>/<code>sort</code> 同上。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/snapshots/{snapshotId}/restore</code></td>
+<td>owner 或 ROOT</td>
+<td>将快照内容恢复到其<strong>源 slot</strong> 的资源空间；保留还是重建结构由 category 决定，不能把 PostgreSQL 的数据级恢复规则套用于其他类型。该 slot 必须还存在。要从快照<strong>生成新 slot</strong>，不要用这个——acquire 时带 <code>snapshotId</code>（见<a href="../concepts/snapshots/">快照概念页</a>）。派发为两条按序指令（先 admin 步、后 slot 步），各带独立 1800 秒缺省预算——两条指令的标称等待预算合计 3600 秒，实际接近单步（详见<a href="../concepts/snapshots/">快照概念页</a>的超时预算节）。</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/snapshots/{snapshotId}</code></td>
+<td>owner 或 ROOT</td>
+<td>删快照（连同 payload）。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="categories">资源类型<a class="headerlink" href="#categories" title="Permanent link">&para;</a></h2>
+<p>category 发现对所有用户开放；enable/disable 热开关仅 ROOT（<a href="../administration/instances-and-enablement/#category-enablement-the-hot-switch">实例与开关</a>）。disabled 的 category 仍然可见、实例照常申报——<code>enabled</code> 只门控 acquire。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories</code></td>
+<td>any user</td>
+<td>列全部 category，含 <code>enabled</code>、<code>supportedVersions</code>（从已注册实例上报的版本清单聚合）、<code>sdkVersion</code> 与实例健康计数。<strong>多租户口径</strong>：<code>instanceCount</code>/<code>healthyCount</code>/<code>totalCapacity</code> 按「请求者可见实例」计数（USER 看本租户；ROOT 与无租户 AGENT 账号看全量）；<code>totalUsed</code> 维持全局口径（跨租户聚合的 slot 计数）。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories/{category}</code></td>
+<td>any user</td>
+<td>单个 category 详情：运行态 + spec/seed 字段内省。详情还带 <code>gaugeFields</code>——自描述清单（<code>name</code> + <code>description</code>），声明该 category 的实例探测会上报的实例数值指标键（比如 PG 上报 <code>connections</code>/<code>connections_limit</code>）；无指标采集的 category 返回空清单。未知 category → 404。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/categories/{category}/enable</code></td>
+<td>ROOT</td>
+<td>把 <code>enabled</code> 翻为 true。幂等；未知 → 404（<code>SLOT-1009</code>）。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/categories/{category}/disable</code></td>
+<td>ROOT</td>
+<td>把 <code>enabled</code> 翻为 false。幂等；未知 → 404；仍有活跃 slot → 409（<code>SLOT-1002</code>）。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="agent-metrics">agent 指标<a class="headerlink" href="#agent-metrics" title="Permanent link">&para;</a></h2>
+<p>agent 指标转发的手动控制入口，机制见<a href="../administration/metrics/#manual-refresh-post-apiagent-metricsrefresh">指标与监控</a>。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/agent-metrics/refresh</code></td>
+<td>ROOT</td>
+<td>立即拉取全部在线远端 agent 的指标快照。每个 agent 一条结果（<code>success</code>、<code>failed</code> 或 <code>skipped</code>）；可选的 <code>agentId</code> query 参数把刷新收窄到单个 agent。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="instances">实例<a class="headerlink" href="#instances" title="Permanent link">&para;</a></h2>
+<p>实例注册是算力进池的方式——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 注册通道到达控制面（<a href="../administration/instances-and-enablement/">实例与开关</a>）。列表里的凭证是脱敏的。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/categories/{category}/instances</code></td>
+<td>any user</td>
+<td>列该 category 的已注册实例，带实时 <code>healthy</code> 与活跃 slot 计数。<strong>多租户过滤</strong>：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 <code>agentId</code>（归属 agent 账号），以及只读归属字段 <code>tenantId</code>/<code>site</code>。每条还带三个只读探测字段：<code>lastProbedAt</code>（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 <code>healthy</code> 与 <code>lastProbeDetail</code> 判断状态）、<code>lastProbeDetail</code>（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 <code>SELECT 1 ok</code>；实例探测失败 = driver 的真实失败原因，如 <code>SELECT 1 failed: Connection refused ...</code>；agent 断连 = 带断连原因的 <code>agent down</code> 标记——实例离线的真实原因直接看这里，不用翻 agent 日志）、<code>gauges</code>（最近一次采集的实例数值指标，如 PG 的 <code>connections</code>/<code>connections_limit</code>；未采集或最近一次采集失败时为 <code>null</code>。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 的注册通道（全量替换语义）到达控制面。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="auth">认证<a class="headerlink" href="#auth" title="Permanent link">&para;</a></h2>
+<p>Bearer 通道的 token 兑换。完整认证模型——默认使用 Bearer、可选的 Basic 通道、<code>?token=</code> 回退——见<a href="../concepts/auth-ownership/">认证与归属</a>。</p>
+<p>认证过滤器返回 <code>401</code> 时带 <code>WWW-Authenticate: Bearer realm="kailash"</code>，并用 <code>X-Kailash-Auth-Mode: local</code> 或 <code>external</code> 告知账号模式。local 模式显式打开 Basic 通道时，挑战头同时列出两种方式：<code>Basic realm="kailash", Bearer realm="kailash"</code>。客户端应按 <code>X-Kailash-Auth-Mode</code> 选择登录流程，不要从挑战头推断账号模式。</p>
+<p>不能设置请求头的 CDP 客户端可在 <code>/api/slots/{slotId}/cdp</code> WebSocket 升级和
+<code>/api/slots/{slotId}/cdp/json/version|list</code> 发现端点使用 <code>?token=&lt;bearer&gt;</code>。其他需要认证的
+REST 端点必须使用 <code>Authorization</code> 请求头。</p>
+<h3 id="cdp-websocket">CDP WebSocket 握手<a class="headerlink" href="#cdp-websocket" title="Permanent link">&para;</a></h3>
+<p><code>GET /api/slots/{slotId}/cdp</code> 按 slot 限制同时在用的 relay 桥数量。
+<code>kailash.cdp-relay.max-connections-per-slot</code> 缺省 <strong>4</strong>，且必须 ≥1。已建立的桥和
+已通过认证/归属校验但尚未建完的连接都占名额；被拒握手不占名额。关闭桥或上游建连失败
+都会释放名额，之后可以重连。</p>
+<table>
+<thead>
+<tr>
+<th>HTTP 状态</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>405</code></td>
+<td>握手方法不是 <code>GET</code>。</td>
+</tr>
+<tr>
+<td><code>400</code></td>
+<td><code>Upgrade</code> 不是单一 <code>websocket</code> 值（<code>h2c, websocket</code> 这类列表拒绝），<code>Connection</code> 不是恰为 <code>Upgrade</code> 或 <code>upgrade</code>（混合大小写和列表都拒绝），或 <code>Sec-WebSocket-Key</code> 不是合法 base64 编码的 16 字节。</td>
+</tr>
+<tr>
+<td><code>426</code></td>
+<td><code>Sec-WebSocket-Version</code> 缺失或不是 <code>13</code>；响应带 <code>Sec-WebSocket-Version: 13</code>。</td>
+</tr>
+<tr>
+<td><code>429</code></td>
+<td>该 slot 已达到 <code>kailash.cdp-relay.max-connections-per-slot</code>；先关闭一条现有桥再重连。</td>
+</tr>
+</tbody>
+</table>
+<p>这些校验都发生在占名额之前。</p>
+<h3 id="cdp-http-discovery">CDP HTTP 发现<a class="headerlink" href="#cdp-http-discovery" title="Permanent link">&para;</a></h3>
+<p>chrome 原生的 HTTP 发现路径，由 relay 按 slot 镜像提供（<code>CdpDiscoveryController</code>）——认证与
+slot 归属检查与 WebSocket 握手同一套，另支持上文提到的 <code>?token=</code> 兜底：</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/cdp/json/version</code></td>
+<td>owner 或 ROOT</td>
+<td>透传上游 chrome 的 <code>/json/version</code>；<code>webSocketDebuggerUrl</code> 改写为 relay 的浏览器级桥地址（按请求 <code>Host</code> 头推导——内网 chrome 地址不外泄）。上游失败 → 502。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/slots/{slotId}/cdp/json/list</code></td>
+<td>owner 或 ROOT</td>
+<td>跑一次瞬态 <code>Target.getTargets</code>，按本 slot 的浏览器 context 过滤并渲染出 chrome 兼容的列表；<code>url</code> 与 <code>webSocketDebuggerUrl</code> 都指向 relay 的页级代理地址。上游失败 → 502。</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/auth/login</code></td>
+<td>anonymous</td>
+<td>验密并返回 Bearer token。token TTL 缺省 12h（<code>kailash.auth.token-ttl</code>）。有限流：同一 IP + 用户名下 5 次失败锁定 5 分钟，可选 Basic 通道的失败计入同一窗口。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/auth/logout</code></td>
+<td>authenticated</td>
+<td>吊销本请求所用的 Bearer token（幂等）。请求未带 Bearer token → 400。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="mcp">MCP<a class="headerlink" href="#mcp" title="Permanent link">&para;</a></h2>
+<p>kailash 内嵌一个 MCP（Model Context Protocol）server，走 streamable-HTTP transport，以普通
+servlet 注册在 <code>/api/mcp</code>（<code>McpServerConfiguration</code>）。它把常用 REST 资源操作以 MCP tools
+暴露，不覆盖全部 REST 端点；调用无状态、逐请求认证。完整客户端指南见 <a href="../guides/mcp-server/">MCP Server</a>。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/mcp</code></td>
+<td>any user</td>
+<td>MCP JSON-RPC over streamable HTTP。用 <code>POST /api/auth/login</code> 换来的 Bearer token 认证（auth filter 覆盖该路径；AGENT 白名单账号与其余非数据面 <code>/api/*</code> 路径一样被拒），每个 tool 都以调用者身份执行——归属规则照常。要求 <code>Accept: application/json, text/event-stream</code>。无状态：不下发也不校验 <code>Mcp-Session-Id</code>。</td>
+</tr>
+<tr>
+<td><code>GET</code> / <code>DELETE</code></td>
+<td><code>/api/mcp</code></td>
+<td>any user</td>
+<td>答 <code>405</code>——server 从不主动推送消息，也没有可关闭的会话。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="data-plane-internal-endpoints">数据面内部端点（dataplane）<a class="headerlink" href="#data-plane-internal-endpoints" title="Permanent link">&para;</a></h2>
+<p>这些端点是标了 <code>@Hidden</code> 的内部服务间契约，<strong>不进入公开 OpenAPI 文档，也不进入六语言生成 client</strong>；但它们仍位于 <code>/api/*</code> 下，必须认证。共两族：CDP relay 的握手/存活对（独立 relay 与 agent 内嵌 relay 消费），以及数据面 agent 的反向 JSON-RPC WebSocket（<code>kailash-agent</code> 进程消费，见下文 agent 通道节——部署侧见 <a href="../administration/compose-stack/#byoc-agentprofile-byoc">Compose 栈参考</a>）。</p>
+<h3 id="cdp-relay">CDP relay<a class="headerlink" href="#cdp-relay" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/internal/dataplane/cdp-relay/authorize</code></td>
+<td>已认证即可</td>
+<td>放行一条 CDP 连接，并返回 slot 连接视图与认证主体。relay 透传最终用户凭证；slot 归属与状态检查照常执行。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/internal/dataplane/cdp-relay/alive</code></td>
+<td>AGENT 或 ROOT</td>
+<td>输入一组 slotId，返回其中仍存在且不处于过渡态的子集。relay 据此在 slot release 后断开桥接。</td>
+</tr>
+</tbody>
+</table>
+<h3 id="byoc-agent">agent 通道<a class="headerlink" href="#byoc-agent" title="Permanent link">&para;</a></h3>
+<p>agent 进程用自己的专属 AGENT 服务账号（一 agent 一账号——agentId 即 username；一体式内嵌 agent 无账号，走进程内注册）经单条反向 JSON-RPC
+WebSocket（<code>/api/internal/dataplane/agent-ws</code>，Bearer 握手；仅 AGENT 或 ROOT）连控制面。register
+是全量申报清单对账，以该通道的 <code>agent.register</code> notify 承载：报文未申报的实例退役，admin 凭证不出
+agent（控制面不存任何实例凭证）。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；<code>agent.heartbeat</code>
+notify 只承载逐实例健康实测值。引擎经同一通道反向派发 driver 指令，并经 <code>agent.reconcileSnapshots</code> invoke
+推送快照对账 ref 清单。agent 无 REST 端点——原 register / heartbeat / poll / result / snapshots 五端点的
+HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消费该 WebSocket）。</p>
+<h2 id="users">用户<a class="headerlink" href="#users" title="Permanent link">&para;</a></h2>
+<p>用户管理仅 ROOT；<code>/me</code> 端点面向调用者本人。密码哈希永不出 API。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/users</code></td>
+<td>ROOT</td>
+<td>建用户（<code>role</code> 取 <code>ROOT</code>、<code>USER</code> 或 <code>AGENT</code>，大小写不敏感）。AGENT 用于数据面服务账号。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/users</code></td>
+<td>ROOT</td>
+<td>列全部用户。</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/users/{id}</code></td>
+<td>ROOT</td>
+<td>删用户。名下仍有活跃 slot → 409（<code>AUTH-1007</code>）；名下仍有快照 → 409（<code>AUTH-1012</code>）。</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/{id}/password</code></td>
+<td>ROOT</td>
+<td>重置任意用户密码；不验旧密。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/users/me</code></td>
+<td>USER / ROOT</td>
+<td>调用者本人资料（id、username、nickName、role）。AGENT 返回 403。</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/me</code></td>
+<td>any user</td>
+<td>改本人 username 和/或 nickName（至少一个字段；角色不可自改）。</td>
+</tr>
+<tr>
+<td><code>PATCH</code></td>
+<td><code>/api/users/me/password</code></td>
+<td>any user</td>
+<td>改本人密码；验旧密。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="tenants">租户<a class="headerlink" href="#tenants" title="Permanent link">&para;</a></h2>
+<p>租户配置仅 ROOT。租户把用户与实例归到一起参与放置（<code>sitePriority</code>/<code>providerFallback</code>/<code>providerSlotQuota</code> 怎么驱动放置流水线见<a href="../concepts/instances-placement/">实例池与放置</a>）；调用方的租户从哪来见<a href="../concepts/auth-ownership/#租户">认证与归属</a>。策略变更落审计（<code>TENANT_POLICY_CHANGE</code>）。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/tenants</code></td>
+<td>ROOT</td>
+<td>列全部已注册租户及其策略。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/tenants</code></td>
+<td>ROOT</td>
+<td>注册租户：<code>tenantId</code>（必填，≤64 字符）加可选 <code>sitePriority</code>（有序站点清单）、<code>providerFallback</code>（<code>ENABLED</code>/<code>DISABLED</code>）、<code>providerSlotQuota</code>（PROVIDER 池活跃 slot 上限；<code>null</code> = 不限）。撞已注册 id → 409（<code>KAILASH-4005</code>）；quota 负数 / <code>sitePriority</code> 元素空白或重复 → 400。</td>
+</tr>
+<tr>
+<td><code>PUT</code></td>
+<td><code>/api/tenants/{tenantId}</code></td>
+<td>ROOT</td>
+<td>整替一个已注册租户的策略（整对象更新；未注册租户 → 404 <code>KAILASH-4002</code>）。校验同 <code>POST</code>；变更审计携带旧值快照。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="audit">审计<a class="headerlink" href="#audit" title="Permanent link">&para;</a></h2>
+<p>审计端点仅 ROOT，单 slot 轨迹例外——slot 的 owner 也可读。记录了什么、留存规则见 <a href="../administration/meta-and-snapshot-stores/">Meta 与快照存储</a>。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/events</code></td>
+<td>ROOT</td>
+<td>审计事件分页查询。过滤：<code>slotId</code>、<code>callerApp</code>、<code>callerRun</code>、<code>category</code>、<code>operator</code>、<code>eventType</code>、<code>outcome</code>（<code>SUCCESS</code>/<code>FAILURE</code>）、<code>triggerSource</code>、<code>from</code>/<code>to</code>（ISO-8601，<code>from &gt; to</code> 是 400）、<code>page</code>、<code>size</code>（缺省 50、上限 200）、<code>sort</code>（缺省 <code>occurredAt,desc</code>）。<code>category</code>、<code>eventType</code>、<code>outcome</code>、<code>triggerSource</code> 支持逗号分隔多值，组内 OR、组间 AND。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/events/export</code></td>
+<td>ROOT</td>
+<td>过滤参数同上，不分页：流式 <code>application/x-ndjson</code> 导出，一行一事件，<code>occurredAt</code> 升序。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/audit/stats</code></td>
+<td>ROOT</td>
+<td>用量统计；<code>groupBy</code> 必填（<code>category</code>、<code>callerApp</code>、<code>callerRun</code>、<code>operator</code>、<code>tenantId</code> 或 <code>agentId</code>），<code>from</code>/<code>to</code> 与 <code>granularity</code>（<code>HOUR</code>/<code>DAY</code>）可选。缺省时间窗口为近 30 天（<code>[now-30d, now]</code>），单次命中超过 50,000 行返回 400（<code>KAILASH-4001</code>，需收窄 <code>from</code>/<code>to</code>）。</td>
+</tr>
+<tr>
+<td><code>DELETE</code></td>
+<td><code>/api/audit/events?before=</code></td>
+<td>ROOT</td>
+<td>清掉必填 ISO-8601 <code>before</code> 时间点之前的全部事件；返回删除条数。purge 操作自身也落审计。</td>
+</tr>
+</tbody>
+</table>
+<p><strong><code>detail</code> 字段的截断</strong>：事件的 <code>detail</code> 对象在写入时封顶 65,536 字符。超限的 detail 不按字节硬截（那会把 JSON 截成非法半截），而是落为一个合法的摘要对象 <code>{"_truncated": true, "originalLength": &lt;原长&gt;, "preview": "&lt;原文前 16,384 字符&gt;"}</code>——始终可解析，且原始长度保留以便诊断。<code>operator</code> 封顶 255 字符。<code>detail.spec.requestedCredentials</code> 里的凭证被脱敏（<code>password</code>/<code>token</code> 落为 <code>"***"</code>）。</p>
+<h2 id="everything-else">其余端点<a class="headerlink" href="#everything-else" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/v3/api-docs</code></td>
+<td>anonymous</td>
+<td>本实例的 OpenAPI 3 文档（JSON），覆盖全部已注册 category——第一方第三方都在，disabled 的也在。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/actuator/health</code></td>
+<td>anonymous</td>
+<td>存活检查；匿名健康探针仍可访问。</td>
+</tr>
+<tr>
+<td><code>GET</code></td>
+<td><code>/actuator/metrics</code> · <code>/actuator/prometheus</code></td>
+<td>ROOT</td>
+<td>指标与 Prometheus 抓取端点。采集器须使用 ROOT Bearer token；USER/AGENT token 一律 403。</td>
+</tr>
+</tbody>
+</table>
+<p>没有交互式 Swagger UI：服务端装的是 springdoc 的 <em>api</em> starter——只提供 OpenAPI 文档，不带 UI。改从 spec 生成 client（<a href="../clients/rest-api/#generating-your-own-client">REST API</a>）。</p>
+<h2 id="error-codes">错误码<a class="headerlink" href="#error-codes" title="Permanent link">&para;</a></h2>
+<p>处理错误时先看稳定的 <code>PREFIX-NNNN</code> code，每个 code 对应固定 HTTP 状态。
+<code>409 SLOT-1017</code> 表示操作尚未完成，稍后重试；带幂等键的 acquire 返回 <code>410 SLOT-1016</code>
+时，要等过期 slot 被回收、键释放后再试。其他 4xx 先检查请求和前置条件，不要原样反复重发。</p>
+<p><strong>slot（<code>SLOT-…</code>）</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SLOT-1001</code></td>
+<td>404</td>
+<td>slot 不存在；访问已存在但属于其他用户的 slot 返回 <code>403 AUTH-1004</code>。审计仍留有 sweeper 的 RELEASE 行时，message 带回收事实——仅当回收时 slot 已过 expiresAt 才带 TTL 到期归因（锚定审计）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1002</code></td>
+<td>409</td>
+<td>slot 状态不满足操作前置。<strong>不会</strong>自愈（如对已 <code>PROVISIONED</code> 的 slot 再 provision、disable 仍有活跃 slot 的 category）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1003</code></td>
+<td>400</td>
+<td>未知 category——spec 的 <code>category</code> 在 classpath 上没有 spec 报到（拼错，或插件的 sdk jar 没挂载）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1004</code></td>
+<td>500</td>
+<td>provision 失败（driver 建资源时异常）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1005</code></td>
+<td>500</td>
+<td>deprovision 失败（driver 清资源时异常）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1006</code></td>
+<td>500</td>
+<td>snapshot 失败。</td>
+</tr>
+<tr>
+<td><code>SLOT-1007</code></td>
+<td>500</td>
+<td>restore 失败。</td>
+</tr>
+<tr>
+<td><code>SLOT-1008</code></td>
+<td>400</td>
+<td>category 被禁用——先 enable。</td>
+</tr>
+<tr>
+<td><code>SLOT-1009</code></td>
+<td>404</td>
+<td>category 不存在（enable/disable 打在未知 category 上）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1010</code></td>
+<td>503</td>
+<td>该 category（及请求的 version）没有健康的已注册实例——一个实例都没申报时也是它（一切 category 都落在已注册实例上）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1011</code></td>
+<td>400</td>
+<td>agent 注册时，实例申报的版本不被该 category 支持。acquire 侧的版本校验使用 <code>SLOT-1025</code>。</td>
+</tr>
+<tr>
+<td><code>SLOT-1012</code></td>
+<td>400</td>
+<td>快照来源实例当前不健康（acquire-with-snapshot 如实上报，不换台）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1013</code></td>
+<td>409</td>
+<td>实例仍有活跃 slot——agent 的全量替换 register 拒绝将其退役。</td>
+</tr>
+<tr>
+<td><code>SLOT-1014</code></td>
+<td>404</td>
+<td>实例不存在（acquire-with-snapshot 钉住的来源实例已不在注册表）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1015</code></td>
+<td>503</td>
+<td>有健康实例但候选全部满容。</td>
+</tr>
+<tr>
+<td><code>SLOT-1016</code></td>
+<td>410</td>
+<td>slot TTL 已过。两个出现面：Chrome CDP relay 握手路径，以及带 <code>idempotencyKey</code> 的 acquire 命中已过期的键绑定 slot（回收待执行——等 sweeper 释放键后重试，重试会新建 slot）。sweeper 很快会回收它。幂等面上的响应 <code>message</code> 是逐字诊断文案（slotId 与键），<strong>不是 i18n 摘要</strong>——按 <code>messageKey</code> + <code>message</code> 组合消费。</td>
+</tr>
+<tr>
+<td><code>SLOT-1017</code></td>
+<td>409</td>
+<td>slot 处于过渡态（<code>ALLOCATING</code>/<code>PROVISIONING</code>/<code>RELEASING</code>/<code>SNAPSHOTTING</code>/<code>RESTORING</code>）——另一操作的 IO 在途。稍后重试；自愈。带 <code>idempotencyKey</code> 的 acquire 命中处于过渡态的键绑定 slot（同键绑定 slot 上的操作正在执行）时也答它——同样是稍后重试语义：键不变、原样重发。幂等面上的响应 <code>message</code> 是逐字诊断文案（slotId、键与当前状态），<strong>不是 i18n 摘要</strong>——按 <code>messageKey</code> + <code>message</code> 组合消费。</td>
+</tr>
+<tr>
+<td><code>SLOT-1018</code></td>
+<td>404</td>
+<td>快照不存在（或不属于你）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1019</code></td>
+<td>400</td>
+<td>快照配额超限（per-owner 数量/字节或全局字节）。删旧快照；没有任何自动淘汰。</td>
+</tr>
+<tr>
+<td><code>SLOT-1020</code></td>
+<td>501</td>
+<td>该资源类别不支持快照模板分发（acquire 携带 <code>snapshotId</code>）——Chrome 与 Hatchet 在设计上声明不支持；其余类别均已支持。</td>
+</tr>
+<tr>
+<td><code>SLOT-1021</code></td>
+<td>409</td>
+<td>按快照所属 agent 过滤后无候选。带来源实例名的快照还必须使用原实例，不能切换为同 agent 的其他实例。</td>
+</tr>
+<tr>
+<td><code>SLOT-1022</code></td>
+<td>409</td>
+<td>放置冲突——放置流水线拒绝（租户站点耗尽且 PROVIDER 兜底禁用 / 凭证组绑定实例不可用 / PROVIDER 配额耗尽 / PROVIDER 快照 × 兜底禁用）。响应体 <code>message</code> 是逐字诊断文案（实例名、租户、配额数字），<strong>不是 i18n 摘要</strong>：客户端按 <code>messageKey</code> + <code>message</code> 组合消费——<code>messageKey</code> 稳定可做本地化复刻，<code>message</code> 给出具体原因。</td>
+</tr>
+<tr>
+<td><code>SLOT-1023</code></td>
+<td>501</td>
+<td>该资源类别不支持日志探测（如当前 chrome 插件；driver 返回不支持，转译方式与 SLOT-1020 相同）。</td>
+</tr>
+<tr>
+<td><code>SLOT-1025</code></td>
+<td>400</td>
+<td>spec 字段校验失败——标识符、timeout/版本范围、凭证形态或快照/模板匹配没过校验，或非法的 <code>idempotencyKey</code>（MCP/直调入口 service 层复校；REST 入口已由 bean validation 注解先行拦截）；带 <code>idempotencyKey</code> 的 acquire 命中一个以<em>不同</em> <code>spec</code> 获取、或以与键绑定<em>不同</em>的 <code>snapshotId</code> 获取的键绑定 slot 时也答它（原样重发原请求、换新键、或先 release 绑定的 slot）。响应体 <code>message</code> 是逐字诊断文案，<strong>不是 i18n 摘要</strong>——按 <code>messageKey</code> + <code>message</code> 组合消费。</td>
+</tr>
+<tr>
+<td><code>SLOT-1026</code></td>
+<td>409</td>
+<td>实例名归属冲突——<code>(category, name)</code> 已被其他 agent 注册，另一 agent 的 register 申报同名实例时拒绝接管（重注册自己的实例是正常 upsert，不答此码）。整批注册被拒并回滚；抢名 agent（发起注册一方）的 WS 连接与任何被拒 register 一样由 notify 路由断开——归属 agent 的连接不受影响。响应体 <code>message</code> 是逐字诊断文案（实例名与双方 agentId）——按 <code>messageKey</code> + <code>message</code> 组合消费。合法接管 = 先从归属 agent 的申报清单摘除该实例（其下次 register 在无活跃 slot 时退役该行）或由运维清 DB 行，再重注册。每次被拒尝试同时落一条 outcome 为 <code>FAILURE</code> 的 <code>INSTANCE_REGISTER</code> 审计行（detail：<code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>）。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>认证（<code>AUTH-…</code>）</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AUTH-1001</code></td>
+<td>401</td>
+<td>请求上没有可识别的凭证。</td>
+</tr>
+<tr>
+<td><code>AUTH-1002</code></td>
+<td>401</td>
+<td>凭证错误（用户不存在与密码错误同话术——防枚举）。</td>
+</tr>
+<tr>
+<td><code>AUTH-1003</code></td>
+<td>401</td>
+<td>token 已过期或已吊销。</td>
+</tr>
+<tr>
+<td><code>AUTH-1004</code></td>
+<td>403</td>
+<td>已认证但无权限：别人的 slot，或 ROOT 专属端点。（别人的快照回的是 404——防枚举。）</td>
+</tr>
+<tr>
+<td><code>AUTH-1005</code></td>
+<td>404</td>
+<td>用户不存在。</td>
+</tr>
+<tr>
+<td><code>AUTH-1006</code></td>
+<td>409</td>
+<td>用户名已存在。</td>
+</tr>
+<tr>
+<td><code>AUTH-1007</code></td>
+<td>409</td>
+<td>用户名下仍有活跃 slot——删除被拒。</td>
+</tr>
+<tr>
+<td><code>AUTH-1012</code></td>
+<td>409</td>
+<td>用户名下仍有快照——删除被拒（孤儿快照会绕过配额检查）。</td>
+</tr>
+<tr>
+<td><code>AUTH-1009</code></td>
+<td>400</td>
+<td>旧密码不匹配（本人改密）。</td>
+</tr>
+<tr>
+<td><code>AUTH-1010</code></td>
+<td>409</td>
+<td>nickName 已被占用（全库唯一）。</td>
+</tr>
+</tbody>
+</table>
+<p>（<code>AUTH-1008</code> 刻意留空未用。）</p>
+<p><strong>通用（<code>KAILASH-…</code>）</strong></p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KAILASH-4001</code></td>
+<td>400</td>
+<td>参数非法——枚举值、page/size 边界或时间窗校验未过。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4002</code></td>
+<td>404</td>
+<td>租户不存在（租户注册表查无——如 <code>PUT /api/tenants/{tenantId}</code> 打在未注册 id 上）。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4003</code></td>
+<td>503</td>
+<td>服务不可用。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4004</code></td>
+<td>500</td>
+<td>内部错误。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4005</code></td>
+<td>409</td>
+<td>租户 id 已注册（<code>POST /api/tenants</code> 撞已存在 id）。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4006</code></td>
+<td>422</td>
+<td>请求语法合法但语义上被拒；也用于引擎侧收口远端 422 响应。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4007</code></td>
+<td>429</td>
+<td>请求被限流；也用于引擎侧收口远端 429 响应。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4008</code></td>
+<td>502</td>
+<td>上游或上游 agent 失败；也用于引擎侧收口远端 502 响应。</td>
+</tr>
+<tr>
+<td><code>KAILASH-4009</code></td>
+<td>504</td>
+<td>上游或上游 agent 超时；也用于引擎侧收口远端 504 响应。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>系统（<code>SYS-…</code>）</strong>——framework 层码，在 HTTP API 上以畸形/不可读请求体与 500 兜底的形态出现：</p>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SYS-3001</code></td>
+<td>500</td>
+<td>内部错误兜底（服务端未预期失败；细节只进服务端日志）。</td>
+</tr>
+<tr>
+<td><code>SYS-3007</code></td>
+<td>400 / 413 / 411</td>
+<td>请求体不可读或被拒：JSON 语法坏、类型不匹配，或<strong>未知字段</strong>（拼写错的键，或放错层级的字段——比如把 <code>idempotencyKey</code> 放进 <code>spec</code> 而不是 acquire 请求的顶层）。响应 message 点名违规字段——形如 <code>unknown field "idempotencyKey" for category "mysql" (valid fields: ...)</code>，不泄漏 Jackson 内部细节（无类名、位置、输入值）。也由请求体大小过滤器在进入处理逻辑之前返回：声明的 Content-Length 超过单请求上限（69 MiB）时为 413，请求体以 chunked 发送时为 411——见上方约定。</td>
+</tr>
+</tbody>
+</table>
+<p><strong>数据面 agent（<code>AGENT-…</code>）</strong>——反向 JSON-RPC 派发给 slot 的归属 agent 失败时返回给
+slot 调用方（分离式部署）：</p>
+<table>
+<thead>
+<tr>
+<th>错误码</th>
+<th>HTTP</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AGENT-1001</code></td>
+<td>503</td>
+<td>指令未在等待时限内完成——控制面已按超时收口。</td>
+</tr>
+<tr>
+<td><code>AGENT-1002</code></td>
+<td>409</td>
+<td>保留号，当前不返回——原承载它的 HTTP 结果上报端点已随反向 JSON-RPC 改造删除（新通道的重复上报是幂等，不再是冲突）。</td>
+</tr>
+<tr>
+<td><code>AGENT-1003</code></td>
+<td>503</td>
+<td>agent 不在线（WS 未连接）——fail-fast：不缓冲、不等待。</td>
+</tr>
+<tr>
+<td><code>AGENT-1004</code></td>
+<td>422</td>
+<td>控制面发给 agent 的消息超过单条 8 MiB（UTF-8）上限。请求在写入 WebSocket 前已被拒绝，agent 连接保持在线，其他请求不受影响。<code>args</code> 为 <code>[bytes, limit, target]</code>，<code>target</code> 是操作类型名（<code>ACQUIRE</code>、<code>PROVISION</code> 等）；acquire 的 <code>bytes</code> 通常是最坏外壳估计（刻意偏高的上界），但若 seed 自身已超限，早退拒绝报的是 seed 单体序列化的精确大小（完整报文的下界）；provision 是真实编码大小。请减小种子或规格内容后重试。</td>
+</tr>
+<tr>
+<td><code>AGENT-1005</code></td>
+<td>502</td>
+<td>agent 生成的响应超过单条 8 MiB（UTF-8）上限。指令已经发出并可能已执行，只有响应被替换成紧凑错误。<code>args</code> 为 <code>[bytes, limit, target]</code>，<code>target</code> 是操作类型名；重试前请先核对 slot 或资源状态。agent 连接保持在线。</td>
+</tr>
+</tbody>
+</table>
+<h2 id="the-openapi-spec">OpenAPI spec<a class="headerlink" href="#the-openapi-spec" title="Permanent link">&para;</a></h2>
+<p>唯一来源，细节都在 <a href="../clients/rest-api/#getting-the-openapi-spec">REST API</a>：</p>
+<ul>
+<li><strong>从在跑实例拿</strong>——<code>GET /v3/api-docs</code>；不需要凭证。它如实反映你实例上注册了什么，第三方插件也在：</li>
+</ul>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>curl<span class="w"> </span>-sS<span class="w"> </span>http://&lt;your-host&gt;:48080/v3/api-docs<span class="w"> </span>-o<span class="w"> </span>kailash-api.json
+</code></pre></div>
+<p>如果本页与你的实例有出入，以实例的 <code>/v3/api-docs</code> 为准并提 issue。</p>
+
+
+
+
+
+
+
+  
+  
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "content.tabs.link", "content.code.copy", "content.code.annotate", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": {"provider": "mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

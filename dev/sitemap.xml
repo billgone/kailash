@@ -1,0 +1,756 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/api-reference/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/api-reference/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/api-reference/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/faq/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/faq/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/faq/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/license/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/license/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/license/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/tags/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/tags/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/tags/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/administration/compose-stack/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/administration/compose-stack/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/administration/compose-stack/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/administration/instances-and-enablement/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/administration/instances-and-enablement/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/administration/instances-and-enablement/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/administration/meta-and-snapshot-stores/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/administration/meta-and-snapshot-stores/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/administration/meta-and-snapshot-stores/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/administration/metrics/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/administration/metrics/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/administration/metrics/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/blog/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/blog/2026/12/18/archon-kailash-postgres/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/2026/12/18/archon-kailash-postgres/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/2026/12/18/archon-kailash-postgres/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/blog/2026/10/12/hello-kailash/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/2026/10/12/hello-kailash/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/2026/10/12/hello-kailash/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/blog/2026/12/14/why-kailash/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/2026/12/14/why-kailash/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/2026/12/14/why-kailash/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/chrome/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/chrome/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/chrome/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/demo/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/demo/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/demo/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/elasticsearch/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/elasticsearch/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/elasticsearch/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/hatchet/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/hatchet/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/hatchet/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/minio/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/minio/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/minio/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/mysql/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/mysql/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/mysql/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/postgresql/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/postgresql/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/postgresql/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/rabbitmq/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/rabbitmq/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/rabbitmq/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/redis-ns/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/redis-ns/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/redis-ns/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/redis-pinned/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/redis-pinned/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/redis-pinned/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/categories/redis/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/categories/redis/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/categories/redis/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/go/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/go/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/go/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/java/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/java/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/java/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/javascript/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/javascript/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/javascript/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/maven-repository/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/maven-repository/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/maven-repository/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/python/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/python/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/python/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/rest-api/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/rest-api/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/rest-api/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/rust/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/rust/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/rust/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/clients/typescript/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/clients/typescript/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/clients/typescript/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/auth-ownership/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/auth-ownership/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/auth-ownership/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/instances-placement/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/instances-placement/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/instances-placement/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/redis-isolation-tiers/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/redis-isolation-tiers/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/redis-isolation-tiers/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/slots-lifecycle/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/slots-lifecycle/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/slots-lifecycle/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/snapshots/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/snapshots/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/snapshots/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/concepts/specs-credentials/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/concepts/specs-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/concepts/specs-credentials/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/getting-started/deploy-your-own/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/getting-started/deploy-your-own/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/getting-started/deploy-your-own/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/getting-started/first-slot/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/getting-started/first-slot/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/getting-started/first-slot/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/getting-started/quickstart/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/getting-started/quickstart/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/getting-started/quickstart/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/chrome-tunnel/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/chrome-tunnel/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/chrome-tunnel/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/credential-groups/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/credential-groups/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/credential-groups/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/junit-it/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/junit-it/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/junit-it/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/mcp-server/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/mcp-server/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/mcp-server/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/pytest-fixtures/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/pytest-fixtures/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/pytest-fixtures/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/seeds-and-snapshots/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/seeds-and-snapshots/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/seeds-and-snapshots/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/guides/web-ui/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/guides/web-ui/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/guides/web-ui/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/plugin-development/anatomy/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/plugin-development/anatomy/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/plugin-development/anatomy/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/plugin-development/packaging-loading/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/plugin-development/packaging-loading/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/plugin-development/packaging-loading/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/plugin-development/spi-contract/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/plugin-development/spi-contract/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/plugin-development/spi-contract/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/plugin-development/testing/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/plugin-development/testing/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/plugin-development/testing/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/blog/archive/2026/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/archive/2026/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/archive/2026/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/api-reference/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/api-reference/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devapi-reference/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/faq/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/faq/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devfaq/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/license/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/license/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devlicense/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/tags/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/tags/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devtags/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/administration/compose-stack/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/administration/compose-stack/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devadministration/compose-stack/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/administration/instances-and-enablement/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/administration/instances-and-enablement/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devadministration/instances-and-enablement/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/administration/meta-and-snapshot-stores/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/administration/meta-and-snapshot-stores/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devadministration/meta-and-snapshot-stores/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/administration/metrics/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/administration/metrics/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devadministration/metrics/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/blog/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devblog/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/blog/2026/12/18/archon-kailash-postgres/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/2026/12/18/archon-kailash-postgres/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/blog/2026/10/12/hello-kailash/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/2026/10/12/hello-kailash/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/blog/2026/12/14/why-kailash/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/2026/12/14/why-kailash/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/chrome/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/chrome/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/chrome/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/demo/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/demo/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/demo/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/elasticsearch/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/elasticsearch/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/elasticsearch/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/hatchet/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/hatchet/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/hatchet/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/minio/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/minio/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/minio/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/mysql/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/mysql/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/mysql/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/postgresql/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/postgresql/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/postgresql/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/rabbitmq/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/rabbitmq/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/rabbitmq/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/redis-ns/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/redis-ns/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/redis-ns/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/redis-pinned/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/redis-pinned/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/redis-pinned/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/categories/redis/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/categories/redis/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devcategories/redis/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/go/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/go/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/go/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/java/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/java/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/java/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/javascript/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/javascript/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/javascript/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/maven-repository/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/maven-repository/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/maven-repository/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/python/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/python/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/python/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/rest-api/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/rest-api/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/rest-api/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/rust/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/rust/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/rust/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/clients/typescript/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/clients/typescript/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devclients/typescript/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/auth-ownership/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/auth-ownership/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/auth-ownership/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/instances-placement/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/instances-placement/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/instances-placement/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/redis-isolation-tiers/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/redis-isolation-tiers/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/redis-isolation-tiers/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/slots-lifecycle/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/slots-lifecycle/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/slots-lifecycle/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/snapshots/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/snapshots/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/snapshots/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/concepts/specs-credentials/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/concepts/specs-credentials/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devconcepts/specs-credentials/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/getting-started/deploy-your-own/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/getting-started/deploy-your-own/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devgetting-started/deploy-your-own/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/getting-started/first-slot/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/getting-started/first-slot/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devgetting-started/first-slot/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/getting-started/quickstart/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/getting-started/quickstart/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devgetting-started/quickstart/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/chrome-tunnel/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/chrome-tunnel/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/chrome-tunnel/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/credential-groups/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/credential-groups/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/credential-groups/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/junit-it/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/junit-it/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/junit-it/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/mcp-server/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/mcp-server/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/mcp-server/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/pytest-fixtures/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/pytest-fixtures/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/pytest-fixtures/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/seeds-and-snapshots/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/seeds-and-snapshots/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/seeds-and-snapshots/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/guides/web-ui/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/guides/web-ui/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devguides/web-ui/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/plugin-development/anatomy/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/plugin-development/anatomy/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devplugin-development/anatomy/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/plugin-development/packaging-loading/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/plugin-development/packaging-loading/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devplugin-development/packaging-loading/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/plugin-development/spi-contract/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/plugin-development/spi-contract/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devplugin-development/spi-contract/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/plugin-development/testing/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/plugin-development/testing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devplugin-development/testing/"/>
+    </url>
+    <url>
+        <loc>https://billgone.github.io/kailash/dev/zh/blog/archive/2026/</loc>
+        <lastmod>2026-12-26</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/archive/2026/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devblog/archive/2026/"/>
+    </url>
+</urlset>
