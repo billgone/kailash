@@ -624,6 +624,8 @@
 
                                 <exclude>env.py</exclude>
                                 <exclude>forks/hatchet/env.py</exclude>
+
+                                <exclude>tools-repo/**</exclude>
                                 <exclude>**/dist/**</exclude>
                                 <exclude>**/build/**</exclude>
                                 <exclude>**/__pycache__/**</exclude>

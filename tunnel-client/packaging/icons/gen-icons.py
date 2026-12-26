@@ -21,8 +21,6 @@ TUNNEL_ROOT: Path = ICONS_DIR.parents[1]
 REPO_ROOT: Path = ICONS_DIR.parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 
-import envtools  # noqa: E402
-
 LOGO_PATH: Path = REPO_ROOT / "brand" / "kailash-logo-color.svg"
 TEMPLATE_PATH: Path = ICONS_DIR / "tray-template.svg"
 
@@ -289,6 +287,8 @@ def output_paths() -> tuple[Path, ...]:
 
 def generation_inputs() -> tuple[Path, ...]:
 
+    import envtools
+
     return (LOGO_PATH, TEMPLATE_PATH, Path(envtools.__file__).resolve(), Path(__file__).resolve())
 
 def outputs_current(inputs: tuple[Path, ...], outputs: tuple[Path, ...]) -> bool:
@@ -339,6 +339,8 @@ def main() -> None:
     if not args.force and outputs_current(generation_inputs(), output_paths()):
         print("图标产物已是最新，跳过生成")
         return
+    import envtools
+
     resvg: Path = envtools.resvg_bin()
     generate(resvg, args.force)
 

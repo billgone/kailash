@@ -343,7 +343,9 @@ def test_outputs_current_rejects_truncated_artifacts(
 
     assert not cast(GenIcons, module).outputs_current((), outputs)
 
-def test_generate_rebuilds_truncated_icns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_generate_rebuilds_truncated_icns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, envtools_stub: ModuleType
+) -> None:
 
     module: ModuleType
     module, outputs = prepare_outputs(tmp_path, monkeypatch)
