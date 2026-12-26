@@ -71,13 +71,6 @@
         <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/"/>
     </url>
     <url>
-        <loc>https://billgone.github.io/kailash/dev/blog/2026/12/18/archon-kailash-postgres/</loc>
-        <lastmod>2026-12-26</lastmod>
-        <changefreq>daily</changefreq>
-        <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/dev/blog/2026/12/18/archon-kailash-postgres/"/>
-        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/devzh/blog/2026/12/18/archon-kailash-postgres/"/>
-    </url>
-    <url>
         <loc>https://billgone.github.io/kailash/dev/blog/2026/10/12/hello-kailash/</loc>
         <lastmod>2026-12-26</lastmod>
         <changefreq>daily</changefreq>
@@ -447,12 +440,6 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://billgone.github.io/kailash/devblog/"/>
-    </url>
-    <url>
-        <loc>https://billgone.github.io/kailash/dev/zh/blog/2026/12/18/archon-kailash-postgres/</loc>
-        <lastmod>2026-12-26</lastmod>
-        <changefreq>daily</changefreq>
-        <xhtml:link rel="alternate" hreflang="zh" href="https://billgone.github.io/kailash/dev/zh/blog/2026/12/18/archon-kailash-postgres/"/>
     </url>
     <url>
         <loc>https://billgone.github.io/kailash/dev/zh/blog/2026/10/12/hello-kailash/</loc>
