@@ -1,6 +1,6 @@
 [project]
 name = "kailash-client"
-version = "0.11.6"
+version = "0.11.7"
 description = "Kailash test-resource service Python client (full codegen: apis+models+runtime, plus wrapper facade)"
 readme = "README.md"
 license = "MIT"

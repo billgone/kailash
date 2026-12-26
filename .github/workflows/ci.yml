@@ -196,7 +196,7 @@ jobs:
       - name: Install pytest in a temporary virtual environment
         run: |
           python -m venv /tmp/tunnel-client-tests-venv
-          /tmp/tunnel-client-tests-venv/bin/python -m pip install pytest
+          /tmp/tunnel-client-tests-venv/bin/python -m pip install pytest requests
       - name: Run tunnel-client Python tests
         run: |
           /tmp/tunnel-client-tests-venv/bin/python3 -m pytest tunnel-client/tests/ -q

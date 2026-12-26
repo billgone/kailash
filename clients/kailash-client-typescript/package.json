@@ -1,6 +1,6 @@
 {
   "name": "kailash-client-ts",
-  "version": "0.11.6",
+  "version": "0.11.7",
   "description": "Kailash test-resource service TypeScript client (generated apis+models+runtime plus KailashClient facade)",
   "license": "MIT",
   "repository": {

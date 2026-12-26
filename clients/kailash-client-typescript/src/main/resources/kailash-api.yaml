@@ -1770,7 +1770,7 @@ info:
     name: "Business Source License 1.1"
     url: "https://spdx.org/licenses/BUSL-1.1.html"
   title: "Kailash API"
-  version: "0.11.6"
+  version: "0.11.7"
 openapi: "3.1.0"
 paths:
   "/api/agent-metrics/refresh":
