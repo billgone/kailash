@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Redirecting</title>
+  <script>
+    (function () {
+      var base = "/kailash/";
+      var rest = window.location.pathname.slice(base.length);
+      var first = rest.split("/")[0];
+      // Already versioned (/kailash/dev/..., /kailash/latest/..., /kailash/0.10/...)
+      // or the bare site root: nothing to prepend — this is a real 404, stop (no loop).
+      if (first === "" || /^(dev|latest|v?\d+\.\d+)$/.test(first)) return;
+      window.location.replace(
+        base + "dev/" + rest + window.location.search + window.location.hash
+      );
+    })();
+  </script>
+  <noscript><meta http-equiv="refresh" content="1; url=/kailash/dev/"></noscript>
+</head>
+<body>
+  <p>Page not found. <a href="/kailash/dev/">Go to the docs</a>.</p>
+</body>
+</html>
