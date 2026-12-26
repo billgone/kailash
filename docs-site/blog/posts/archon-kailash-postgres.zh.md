@@ -2,6 +2,8 @@
 date: 2026-12-18
 slug: archon-kailash-postgres
 tags: [case-study, postgresql, testing]
+draft: true
+
 ---
 
 # Archon 接入 Kailash：数据库生命周期代码少了，但套件变慢了

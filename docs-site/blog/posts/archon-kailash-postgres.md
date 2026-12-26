@@ -2,6 +2,8 @@
 date: 2026-12-18
 slug: archon-kailash-postgres
 tags: [case-study, postgresql, testing]
+draft: true
+
 ---
 
 # Archon and Kailash: less database lifecycle code, but a slower suite
