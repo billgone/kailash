@@ -1997,7 +1997,7 @@ def package_platform(
 
     if platform == "linux":
         package_all_targzs(version, output_dir=output_dir)
-        package_all_debs(version, dist_dir=output_dir, runner=runner)
+        package_all_debs(version, dist_dir=output_dir, supply=supply, runner=runner)
         assert_built_cli_version(version)
     elif platform == "windows":
         for target in TARGETS:
