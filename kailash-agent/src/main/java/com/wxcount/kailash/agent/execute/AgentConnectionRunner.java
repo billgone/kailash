@@ -33,7 +33,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
@@ -72,16 +71,13 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   private final BuildProperties buildProperties;
   private final URI wsUri;
 
-  private final AtomicBoolean connected = new AtomicBoolean();
-  private final AtomicBoolean registered = new AtomicBoolean();
-  private final AtomicBoolean stopped = new AtomicBoolean();
-  private final AtomicBoolean registerInFlight = new AtomicBoolean();
   private final AtomicInteger connectionsEstablished = new AtomicInteger();
-  private final AtomicInteger generation = new AtomicInteger();
+  private final AtomicReference<RegistrationState> registration =
+      new AtomicReference<>(new RegistrationState());
   private final AtomicReference<String> agentVersion = new AtomicReference<>();
   private final AtomicReference<String> engineVersion = new AtomicReference<>();
   private final AtomicReference<RegisterFailure> rejectFailure = new AtomicReference<>();
-  private final AtomicReference<ScheduledFuture<?>> heartbeatTask = new AtomicReference<>();
+  private final AtomicReference<HeartbeatTask> heartbeatTask = new AtomicReference<>();
   private ScheduledExecutorService scheduler;
 
   public AgentConnectionRunner(
@@ -130,14 +126,28 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   }
 
   void onConnected() {
-    connected.set(true);
-    registered.set(false);
+    Object token = client.connectionToken();
+    RegistrationState current;
+    RegistrationState next;
+    do {
+      current = registration.get();
+      if (current.stopped()) {
+        return;
+      }
+      if (current.connected()
+          && current.inFlight()
+          && sameToken(current.connectionToken(), token)) {
+        return;
+      }
+      next = current.connected(token);
+    } while (!registration.compareAndSet(current, next));
     connectionsEstablished.incrementAndGet();
-    sendRegister(generation.incrementAndGet());
+    cancelHeartbeat(current.generation(), current.connectionToken());
+    sendRegister(next.generation(), token);
   }
 
-  private void sendRegister(int gen) {
-    if (stopped.get() || !registerInFlight.compareAndSet(false, true)) {
+  private void sendRegister(int gen, Object token) {
+    if (!isCurrentConnection(gen, token)) {
       return;
     }
     log.info(
@@ -148,33 +158,24 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     long startedAtNanos = System.nanoTime();
     CompletableFuture<JsonRpcResponse> response =
         client.invoke(METHOD_REGISTER, registerRequest(), properties.getRegisterTimeout());
-    response.whenComplete((result, error) -> onRegisterResult(gen, result, error, startedAtNanos));
+    response.whenComplete(
+        (result, error) -> onRegisterResult(gen, token, result, error, startedAtNanos));
   }
 
   private void onRegisterResult(
-      int gen, JsonRpcResponse response, Throwable error, long startedAtNanos) {
-    if (stopped.get() || gen != generation.get() || !connected.get()) {
-      if (log.isDebugEnabled()) {
-        log.debug(
-            "[kailash-agent] stale register result ignored: generation={}, currentGeneration={},"
-                + " connected={}, stopped={}",
-            gen,
-            generation.get(),
-            connected.get(),
-            stopped.get());
-      }
-      return;
-    }
-    registerInFlight.set(false);
+      int gen, Object token, JsonRpcResponse response, Throwable error, long startedAtNanos) {
     RegisterOutcome outcome = classify(response, error);
     switch (outcome.kind()) {
       case ACCEPTED -> {
         AgentMessages.RegisterResponse accepted =
             (AgentMessages.RegisterResponse) outcome.response();
+        if (!acceptRegistration(gen, token)) {
+          logStaleRegisterResult(gen);
+          return;
+        }
         engineVersion.set(accepted.engineVersion());
-        scheduleHeartbeat(accepted.heartbeatIntervalSeconds());
-        registered.set(true);
-        reportUnconfirmedResults();
+        scheduleHeartbeat(gen, token, accepted.heartbeatIntervalSeconds());
+        reportUnconfirmedResults(gen, token);
         log.info(
             "[kailash-agent] register accepted: agentVersion={}, engineVersion={},"
                 + " heartbeatIntervalSeconds={}, connectionsEstablished={}, elapsedMs={}",
@@ -185,6 +186,10 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
             TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos));
       }
       case RETRYABLE -> {
+        if (!finishRegisterWithoutAcceptance(gen, token)) {
+          logStaleRegisterResult(gen);
+          return;
+        }
         log.warn(
             "[kailash-agent] register retryable failure, disconnecting for automatic reconnect:"
                 + " agentVersion={}, detail={}",
@@ -192,30 +197,112 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
             error != null ? error.getMessage() : response.error());
         client.disconnect();
       }
-      case TERMINAL -> stopChannel(outcome.failure());
+      case TERMINAL -> stopChannel(gen, token, outcome.failure());
+    }
+  }
+
+  boolean acceptRegistration(int gen, Object token) {
+    while (true) {
+      RegistrationState current = registration.get();
+      if (!current.matches(gen, token) || !current.inFlight()) {
+        return false;
+      }
+      if (registration.compareAndSet(current, current.accepted())) {
+        return true;
+      }
+    }
+  }
+
+  private boolean finishRegisterWithoutAcceptance(int gen, Object token) {
+    while (true) {
+      RegistrationState current = registration.get();
+      if (!current.matches(gen, token) || !current.inFlight()) {
+        return false;
+      }
+      if (registration.compareAndSet(current, current.registerFinished())) {
+        return true;
+      }
+    }
+  }
+
+  private void logStaleRegisterResult(int gen) {
+    if (log.isDebugEnabled()) {
+      RegistrationState current = registration.get();
+      log.debug(
+          "[kailash-agent] stale register result ignored: generation={}, currentGeneration={},"
+              + " connected={}, stopped={}",
+          gen,
+          current.generation(),
+          current.connected(),
+          current.stopped());
     }
   }
 
   void onDisconnected() {
-    connected.set(false);
-    registered.set(false);
-    registerInFlight.set(false);
-    cancelHeartbeat();
+    RegistrationState current;
+    do {
+      current = registration.get();
+    } while (!registration.compareAndSet(current, current.disconnected()));
+    cancelHeartbeat(current.generation(), current.connectionToken());
   }
 
-  private void scheduleHeartbeat(long seconds) {
-    cancelHeartbeat();
-    long periodMs = TimeUnit.SECONDS.toMillis(seconds);
-    heartbeatTask.set(
-        scheduler.scheduleAtFixedRate(
-            this::heartbeatOnce, periodMs, periodMs, TimeUnit.MILLISECONDS));
-  }
-
-  private void cancelHeartbeat() {
-    ScheduledFuture<?> task = heartbeatTask.get();
-    if (task != null) {
-      task.cancel(false);
+  private void scheduleHeartbeat(int gen, Object token, long seconds) {
+    if (!isCurrent(gen, token)) {
+      return;
     }
+    long periodMs = TimeUnit.SECONDS.toMillis(seconds);
+    ScheduledFuture<?> future =
+        scheduler.scheduleAtFixedRate(
+            () -> heartbeatOnce(gen, token), periodMs, periodMs, TimeUnit.MILLISECONDS);
+    installHeartbeatTask(new HeartbeatTask(gen, token, future));
+  }
+
+  private void installHeartbeatTask(HeartbeatTask task) {
+    while (true) {
+      HeartbeatTask current = heartbeatTask.get();
+      if (current == null) {
+        if (heartbeatTask.compareAndSet(null, task)) {
+          return;
+        }
+      } else {
+        current.future().cancel(false);
+        if (heartbeatTask.compareAndSet(current, null)) {
+          continue;
+        }
+      }
+      if (!isCurrent(task.generation(), task.connectionToken())) {
+        task.future().cancel(false);
+        return;
+      }
+    }
+  }
+
+  private void cancelHeartbeat(int gen, Object token) {
+    while (true) {
+      HeartbeatTask current = heartbeatTask.get();
+      if (current == null
+          || current.generation() != gen
+          || !sameToken(current.connectionToken(), token)) {
+        return;
+      }
+      if (heartbeatTask.compareAndSet(current, null)) {
+        current.future().cancel(false);
+        return;
+      }
+    }
+  }
+
+  private boolean isCurrentConnection(int gen, Object token) {
+    RegistrationState current = registration.get();
+    return current.matches(gen, token) && current.connected() && !current.stopped();
+  }
+
+  private boolean isCurrent(int gen, Object token) {
+    RegistrationState current = registration.get();
+    return current.matches(gen, token)
+        && current.connected()
+        && current.registered()
+        && !current.stopped();
   }
 
   static RegisterOutcome classify(JsonRpcResponse response, Throwable error) {
@@ -280,11 +367,17 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     return RegisterOutcome.terminal(new RegisterFailure(0, "invalid_register_response", detail));
   }
 
-  private void stopChannel(RegisterFailure failure) {
-    if (failure == null || !stopped.compareAndSet(false, true)) {
+  private void stopChannel(int gen, Object token, RegisterFailure failure) {
+    if (failure == null) {
       return;
     }
-    registered.set(false);
+    RegistrationState current;
+    do {
+      current = registration.get();
+      if (!current.matches(gen, token) || !current.inFlight() || current.stopped()) {
+        return;
+      }
+    } while (!registration.compareAndSet(current, current.terminal()));
     rejectFailure.set(failure);
     log.warn(
         "[kailash-agent] register channel stopped: agentVersion={}, engineVersion={},"
@@ -294,23 +387,33 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
         failure.httpStatus(),
         failure.messageKey(),
         failure.message());
-    cancelHeartbeat();
+    cancelHeartbeat(gen, token);
     if (scheduler != null) {
       scheduler.shutdownNow();
     }
     client.shutdown();
   }
 
-  private void reportUnconfirmedResults() {
-    sendResults(executor.drainCompletedReports());
+  private void reportUnconfirmedResults(int gen, Object token) {
+    if (!isCurrent(gen, token)) {
+      return;
+    }
+    sendResults(gen, token, executor.drainCompletedReports());
   }
 
   private void sendResults(List<AgentMessages.OpReport> reports) {
-    if (reports.isEmpty()) {
+    RegistrationState current = registration.get();
+    sendResults(current.generation(), current.connectionToken(), reports);
+  }
+
+  private void sendResults(int gen, Object token, List<AgentMessages.OpReport> reports) {
+    if (reports.isEmpty() || !isCurrent(gen, token)) {
       return;
     }
     if (reports.size() == 1) {
-      client.notify(NOTIFY_AGENT_RESULTS, reports);
+      if (!notifyIfCurrent(gen, token, NOTIFY_AGENT_RESULTS, reports)) {
+        return;
+      }
       log.info(
           "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={}, chunks={}",
           reports.size(),
@@ -326,7 +429,9 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       long itemBytes = client.notifySize(NOTIFY_AGENT_RESULTS, List.of(report)) - envelopeBytes - 2;
       long addedBytes = chunk.isEmpty() ? itemBytes : 1 + itemBytes;
       if (!chunk.isEmpty() && chunkBytes + addedBytes > client.maxMessageBytes()) {
-        client.notify(NOTIFY_AGENT_RESULTS, List.copyOf(chunk));
+        if (!notifyIfCurrent(gen, token, NOTIFY_AGENT_RESULTS, List.copyOf(chunk))) {
+          return;
+        }
         chunks++;
         chunk.clear();
         chunkBytes = emptyBytes;
@@ -336,7 +441,9 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       chunkBytes += addedBytes;
     }
     if (!chunk.isEmpty()) {
-      client.notify(NOTIFY_AGENT_RESULTS, List.copyOf(chunk));
+      if (!notifyIfCurrent(gen, token, NOTIFY_AGENT_RESULTS, List.copyOf(chunk))) {
+        return;
+      }
       chunks++;
     }
     log.info(
@@ -345,12 +452,21 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
         chunks);
   }
 
+  private boolean notifyIfCurrent(int gen, Object token, String method, Object params) {
+    if (!isCurrent(gen, token)) {
+      return false;
+    }
+    client.notify(token, method, params);
+    return true;
+  }
+
   public ChannelHealth channelHealth() {
     RegisterFailure failure = rejectFailure.get();
+    RegistrationState state = registration.get();
     return new ChannelHealth(
-        connected.get(),
-        registered.get(),
-        stopped.get(),
+        state.connected(),
+        state.registered(),
+        state.stopped(),
         connectionsEstablished.get(),
         failure == null ? 0 : failure.httpStatus(),
         failure == null ? null : failure.messageKey(),
@@ -367,6 +483,50 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       String rejectMessageKey,
       String agentVersion,
       String engineVersion) {}
+
+  record RegistrationState(
+      int generation,
+      boolean connected,
+      boolean registered,
+      boolean inFlight,
+      boolean stopped,
+      Object connectionToken) {
+
+    RegistrationState() {
+      this(0, false, false, false, false, null);
+    }
+
+    RegistrationState connected(Object token) {
+      return new RegistrationState(generation + 1, true, false, true, stopped, token);
+    }
+
+    RegistrationState accepted() {
+      return new RegistrationState(generation, connected, true, false, stopped, connectionToken);
+    }
+
+    RegistrationState registerFinished() {
+      return new RegistrationState(generation, connected, false, false, stopped, connectionToken);
+    }
+
+    RegistrationState disconnected() {
+      return new RegistrationState(generation, false, false, false, stopped, null);
+    }
+
+    RegistrationState terminal() {
+      return new RegistrationState(generation, false, false, false, true, null);
+    }
+
+    boolean matches(int expectedGeneration, Object expectedToken) {
+      return generation == expectedGeneration && sameToken(connectionToken, expectedToken);
+    }
+  }
+
+  @SuppressWarnings("PMD.CompareObjectsWithEquals")
+  private static boolean sameToken(Object left, Object right) {
+    return left == right;
+  }
+
+  record HeartbeatTask(int generation, Object connectionToken, ScheduledFuture<?> future) {}
 
   record RegisterFailure(int httpStatus, String messageKey, String message) {}
 
@@ -391,7 +551,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   }
 
   void ensureConnection() {
-    if (stopped.get()) {
+    if (registration.get().stopped()) {
       return;
     }
     try {
@@ -402,10 +562,19 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   }
 
   void heartbeatOnce() {
+    RegistrationState current = registration.get();
+    heartbeatOnce(current.generation(), current.connectionToken());
+  }
+
+  void heartbeatOnce(int gen, Object token) {
+    if (!isCurrent(gen, token)) {
+      cancelHeartbeat(gen, token);
+      return;
+    }
     try {
       List<AgentMessages.HeartbeatRequest.AgentInstanceHealth> reports =
           properties.getInstances().stream().map(this::probeInstance).toList();
-      client.notify(NOTIFY_HEARTBEAT, new AgentMessages.HeartbeatRequest(reports));
+      notifyIfCurrent(gen, token, NOTIFY_HEARTBEAT, new AgentMessages.HeartbeatRequest(reports));
       if (log.isDebugEnabled()) {
         log.debug("[kailash-agent] heartbeat sent, instances={}", reports.size());
       }
@@ -496,12 +665,19 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
 
   @Override
   public void destroy() {
-    cancelHeartbeat();
+    while (true) {
+      RegistrationState current = registration.get();
+      if (registration.compareAndSet(current, current.terminal())) {
+        break;
+      }
+    }
+    HeartbeatTask task = heartbeatTask.getAndSet(null);
+    if (task != null) {
+      task.future().cancel(false);
+    }
     if (scheduler != null) {
       scheduler.shutdownNow();
     }
-    connected.set(false);
-    registered.set(false);
     client.shutdown();
   }
 }
