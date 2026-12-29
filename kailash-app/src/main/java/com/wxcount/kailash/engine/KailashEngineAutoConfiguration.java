@@ -36,8 +36,12 @@ import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import jakarta.servlet.DispatcherType;
 import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -96,9 +100,31 @@ public class KailashEngineAutoConfiguration {
     return Thread::sleep;
   }
 
+  @Bean(destroyMethod = "shutdown")
+  public ExecutorService agentCallExecutor() {
+    AtomicInteger threadCounter = new AtomicInteger();
+    return new ThreadPoolExecutor(
+        4,
+        4,
+        0L,
+        TimeUnit.MILLISECONDS,
+        new ArrayBlockingQueue<>(64),
+        runnable -> {
+          Thread thread = new Thread(runnable, "agent-call-" + threadCounter.getAndIncrement());
+          thread.setDaemon(true);
+          return thread;
+        },
+        new ThreadPoolExecutor.AbortPolicy());
+  }
+
   @Bean
-  public JsonRpcServer jsonRpcServer(Jackson jackson, AgentOperationProperties agentProperties) {
-    return new JsonRpcServer(jackson, agentProperties.getPingSilence());
+  public JsonRpcServer jsonRpcServer(
+      Jackson jackson,
+      AgentOperationProperties agentProperties,
+      ExecutorService agentCallExecutor) {
+    JsonRpcServer server = new JsonRpcServer(jackson, agentProperties.getPingSilence());
+    server.setCallExecutor(agentCallExecutor);
+    return server;
   }
 
   @Bean(destroyMethod = "shutdown")

@@ -6,11 +6,15 @@ package com.wxcount.kailash.engine.agent.websocket;
 
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.BaseException;
+import com.wxcount.ijsonrpc.JsonRpcDispatcher;
+import com.wxcount.ijsonrpc.JsonRpcError;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.ijsonrpc.JsonRpcServer;
 import com.wxcount.ijsonrpc.JsonRpcServerHandler;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest;
+import com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterResponse;
 import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
@@ -18,10 +22,16 @@ import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -35,9 +45,13 @@ import tools.jackson.databind.ObjectMapper;
 
 @Slf4j
 @Component
+
+@SuppressWarnings("PMD.CouplingBetweenObjects")
 public class AgentConnectionRegistry {
 
-  static final String NOTIFY_REGISTER = "agent.register";
+  static final String METHOD_REGISTER = "agent.register";
+
+  static final Duration REJECTED_CLOSE_DELAY = Duration.ofSeconds(5);
 
   static final String NOTIFY_HEARTBEAT = "agent.heartbeat";
 
@@ -52,8 +66,12 @@ public class AgentConnectionRegistry {
   private final ObjectMapper objectMapper;
   private final Validator validator;
   private final Map<String, AgentConnection> connections = new ConcurrentHashMap<>();
+  private final Queue<RejectedClose> rejectedCloses = new ConcurrentLinkedQueue<>();
 
-  private record AgentConnection(AuthContext.CurrentUser principal, WebSocketSession session) {}
+  private record AgentConnection(
+      AuthContext.CurrentUser principal, WebSocketSession session, JsonRpcDispatcher dispatcher) {}
+
+  private record RejectedClose(String agentId, WebSocketSession session, Instant deadline) {}
 
   public AgentConnectionRegistry(
       JsonRpcServer jsonRpcServer,
@@ -68,6 +86,7 @@ public class AgentConnectionRegistry {
     this.agentMetricsFacade = agentMetricsFacade;
     this.objectMapper = objectMapper;
     this.validator = validator;
+    jsonRpcServer.onCall(this::routeCall);
     jsonRpcServer.onNotify(this::routeNotify);
     jsonRpcServer.onDisconnect(this::handleDisconnect);
     jsonRpcServer.setLateResultHandler(this::routeLateResult);
@@ -81,7 +100,8 @@ public class AgentConnectionRegistry {
     AgentConnection existing = connections.get(current.username());
     connections.put(
         current.username(),
-        new AgentConnection(current, existing == null ? null : existing.session()));
+        new AgentConnection(
+            current, existing == null ? null : existing.session(), newRegisterDispatcher(current)));
   }
 
   void principalHandshakeFailed(String agentId) {
@@ -138,6 +158,112 @@ public class AgentConnectionRegistry {
         : null;
   }
 
+  private JsonRpcDispatcher newRegisterDispatcher(AuthContext.CurrentUser principal) {
+    JsonRpcDispatcher dispatcher = new JsonRpcDispatcher();
+    dispatcher.register(
+        METHOD_REGISTER,
+        request -> {
+          long startedNanos = System.nanoTime();
+          try {
+            RegisterRequest req = decode(request.params(), AgentMessages.RegisterRequest.class);
+            log.info(
+                "[agent-ws] register received, agentId={}, agentVersion={}, instanceCount={}",
+                principal.username(),
+                req.agentVersion(),
+                req.instances().size());
+            RegisterResponse response = agentRegistryFacade.register(principal, req);
+            agentMetricsFacade.onAgentRegistered(principal.username());
+            agentReconcileFacade.reconcileOnReconnect(principal.username());
+            log.info(
+                "[agent-ws] register succeeded, agentId={}, elapsedMs={}, engineVersion={},"
+                    + " heartbeatIntervalSeconds={}",
+                principal.username(),
+                elapsedMillis(startedNanos),
+                response.engineVersion(),
+                response.heartbeatIntervalSeconds());
+            return response;
+          } catch (BaseException e) {
+            log.warn(
+                "[agent-ws] register rejected, agentId={}, elapsedMs={}, httpStatus={}, messageKey={},"
+                    + " detail={}",
+                principal.username(),
+                elapsedMillis(startedNanos),
+                e.getHttpStatus(),
+                e.getErrorCode().messageKey(),
+                e.getMessage());
+            return JsonRpcResponse.failure(
+                request.id(),
+                JsonRpcError.applicationError(
+                    e.getMessage(),
+                    Map.of(
+                        "httpStatus", e.getHttpStatus(),
+                        "messageKey", e.getErrorCode().messageKey(),
+                        "message", e.getMessage())));
+          }
+        });
+    return dispatcher;
+  }
+
+  private static long elapsedMillis(long startedNanos) {
+    return (System.nanoTime() - startedNanos) / 1_000_000;
+  }
+
+  @SuppressWarnings("PMD.CloseResource")
+  private CompletableFuture<JsonRpcResponse> routeCall(
+      String connectionKey, WebSocketSession session, JsonRpcRequest request) {
+    AgentConnection conn = connections.get(connectionKey);
+    if (conn == null
+        || conn.principal() == null
+        || conn.dispatcher() == null
+        || !session.equals(conn.session())) {
+      log.warn(
+          "[agent-ws] stale RPC call dropped, key={}, method={}, id={}",
+          connectionKey,
+          request.method(),
+          request.id());
+      return CompletableFuture.completedFuture(
+          JsonRpcResponse.failure(
+              request.id(), JsonRpcError.internalError("stale agent connection")));
+    }
+    return conn.dispatcher()
+        .dispatchAsync(request)
+        .thenApply(
+            response -> {
+              if (METHOD_REGISTER.equals(request.method()) && isBusinessRejection(response)) {
+                rejectedCloses.add(
+                    new RejectedClose(
+                        connectionKey, session, Instant.now().plus(REJECTED_CLOSE_DELAY)));
+              }
+              return response;
+            });
+  }
+
+  private static boolean isBusinessRejection(JsonRpcResponse response) {
+    if (response.error() == null || !(response.error().data() instanceof Map<?, ?> data)) {
+      return false;
+    }
+    return data.get("httpStatus") instanceof Number status
+        && status.intValue() >= 400
+        && status.intValue() <= 499;
+  }
+
+  public int closeRejectedConnections(Instant now) {
+    int closed = 0;
+    for (Iterator<RejectedClose> it = rejectedCloses.iterator(); it.hasNext(); ) {
+      RejectedClose entry = it.next();
+      if (!entry.session().equals(liveSession(entry.agentId()))) {
+        it.remove();
+        continue;
+      }
+      if (!now.isBefore(entry.deadline())) {
+        disconnect(entry.agentId(), "register rejected");
+        it.remove();
+        closed++;
+      }
+    }
+    return closed;
+  }
+
   private void routeNotify(String connectionKey, JsonRpcRequest request) {
     AgentConnection conn = connections.get(connectionKey);
     if (conn == null || conn.principal() == null) {
@@ -150,14 +276,6 @@ public class AgentConnectionRegistry {
     AuthContext.CurrentUser principal = conn.principal();
     try {
       switch (request.method() == null ? "" : request.method()) {
-        case NOTIFY_REGISTER -> {
-          agentRegistryFacade.register(
-              principal, decode(request.params(), AgentMessages.RegisterRequest.class));
-
-          agentMetricsFacade.onAgentRegistered(connectionKey);
-
-          agentReconcileFacade.reconcileOnReconnect(connectionKey);
-        }
         case NOTIFY_HEARTBEAT -> {
 
           if (agentRegistryFacade.isAgentIdentityValid(principal)) {
@@ -182,15 +300,12 @@ public class AgentConnectionRegistry {
       }
     } catch (BaseException e) {
       log.warn(
-          "[agent-ws] notify rejected, key={}, method={}, errorCode={}, detail={}",
+          "[agent-ws] notify rejected, key={}, method={}, httpStatus={}, messageKey={}, detail={}",
           connectionKey,
           request.method(),
+          e.getHttpStatus(),
           e.getErrorCode().messageKey(),
           e.getMessage());
-      if (NOTIFY_REGISTER.equals(request.method())) {
-
-        disconnect(connectionKey, "register rejected: " + e.getMessage());
-      }
     } catch (Exception e) {
       log.error(
           "[agent-ws] notify handling failed, key={}, method={}",
@@ -244,8 +359,8 @@ public class AgentConnectionRegistry {
           key,
           (agentId, conn) ->
               conn == null
-                  ? new AgentConnection(null, session)
-                  : new AgentConnection(conn.principal(), session));
+                  ? new AgentConnection(null, session, null)
+                  : new AgentConnection(conn.principal(), session, conn.dispatcher()));
       if (log.isDebugEnabled()) {
         log.debug("[agent-ws] session established, agentId={}, sessionId={}", key, session.getId());
       }

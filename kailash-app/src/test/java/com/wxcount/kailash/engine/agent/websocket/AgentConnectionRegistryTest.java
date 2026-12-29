@@ -5,6 +5,8 @@
 package com.wxcount.kailash.engine.agent.websocket;
 
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.ConflictException;
+import com.wxcount.ijsonrpc.JsonRpcCallListener;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.ijsonrpc.JsonRpcServer;
@@ -16,10 +18,13 @@ import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
 import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.auth.UserRole;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import jakarta.validation.Validation;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
@@ -52,6 +57,7 @@ class AgentConnectionRegistryTest {
   private final AgentReconcileFacade agentReconcileFacade = mock(AgentReconcileFacade.class);
   private final AgentMetricsFacade agentMetricsFacade = mock(AgentMetricsFacade.class);
 
+  private final AtomicReference<JsonRpcCallListener> callSlot = new AtomicReference<>();
   private final AtomicReference<BiConsumer<String, JsonRpcRequest>> notifySlot =
       new AtomicReference<>();
   private final AtomicReference<BiConsumer<String, CloseStatus>> disconnectSlot =
@@ -62,6 +68,13 @@ class AgentConnectionRegistryTest {
 
   AgentConnectionRegistryTest() {
 
+    doAnswer(
+            invocation -> {
+              callSlot.set(invocation.getArgument(0));
+              return null;
+            })
+        .when(jsonRpcServer)
+        .onCall(any());
     doAnswer(
             invocation -> {
               notifySlot.set(invocation.getArgument(0));
@@ -175,6 +188,11 @@ class AgentConnectionRegistryTest {
 
   private void notify(String method, Object params) {
     notifySlot.get().accept(AGENT_ID, JsonRpcRequest.notify(method, params));
+  }
+
+  private CompletableFuture<JsonRpcResponse> call(
+      String method, Object params, WebSocketSession session) {
+    return callSlot.get().onCall(AGENT_ID, session, JsonRpcRequest.call(method, params, 1L));
   }
 
   private static AuthContext.CurrentUser agentPrincipal() {
@@ -321,63 +339,136 @@ class AgentConnectionRegistryTest {
   }
 
   @Test
-  void registerRejected_disconnectsAndSkipsReconcile() throws Exception {
+  void registerAccepted_returnsResponseAndTriggersFollowUps() throws Exception {
     registry.principalConnected(agentPrincipal());
     WebSocketSession session = establishedSession(AGENT_ID);
-    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "unknown category: nosuch"))
-        .when(agentRegistryFacade)
-        .register(any(), any());
+    AgentMessages.RegisterResponse expected = new AgentMessages.RegisterResponse("1.2.3", 10);
+    when(agentRegistryFacade.register(any(), any())).thenReturn(expected);
 
-    notify("agent.register", registerParams());
+    JsonRpcResponse response = call("agent.register", registerParams(), session).join();
 
-    verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
-    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
-    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
-    verify(session).close(status.capture());
-    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
-    assertThat(status.getValue().getReason()).contains("register rejected");
-  }
-
-  @Test
-  void registerMalformed_disconnects() throws Exception {
-    registry.principalConnected(agentPrincipal());
-    WebSocketSession session = establishedSession(AGENT_ID);
-
-    notify("agent.register", Map.of());
-
-    verify(agentRegistryFacade, never()).register(any(), any());
-    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
-    verify(session).close(any(CloseStatus.class));
-  }
-
-  @Test
-  void registerUnknownKey_conversionFailure_disconnects() throws Exception {
-    registry.principalConnected(agentPrincipal());
-    WebSocketSession session = establishedSession(AGENT_ID);
-
-    Map<String, Object> params = new HashMap<>(registerParams());
-    params.put("idempotencyKey", "misplaced-stray");
-
-    notify("agent.register", params);
-
-    verify(agentRegistryFacade, never()).register(any(), any());
-    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
-    verify(session).close(status.capture());
-    assertThat(status.getValue().getCode()).isEqualTo(CloseStatus.POLICY_VIOLATION.getCode());
-    assertThat(status.getValue().getReason()).contains("register rejected");
-  }
-
-  @Test
-  void registerAccepted_triggersReconcileWithoutDisconnect() throws Exception {
-    registry.principalConnected(agentPrincipal());
-    WebSocketSession session = establishedSession(AGENT_ID);
-
-    notify("agent.register", registerParams());
-
-    verify(agentRegistryFacade).register(eq(agentPrincipal()), any());
+    assertThat(response.error()).isNull();
+    assertThat(response.result()).isEqualTo(expected);
     verify(agentMetricsFacade).onAgentRegistered(AGENT_ID);
     verify(agentReconcileFacade).reconcileOnReconnect(AGENT_ID);
     verify(session, never()).close(any(CloseStatus.class));
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(30))).isZero();
+  }
+
+  @Test
+  void registerRejected_returnsStructuredErrorAndClosesLater() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    ConflictException rejection =
+        new ConflictException(
+            SlotErrorCode.INSTANCE_AGENT_MISMATCH, "instance pg-1 belongs to agent-b");
+    when(agentRegistryFacade.register(any(), any())).thenThrow(rejection);
+    Instant now = Instant.now();
+
+    JsonRpcResponse response = call("agent.register", registerParams(), session).join();
+
+    assertThat(response.error().code()).isEqualTo(-32000);
+    assertThat(response.error().data())
+        .isInstanceOf(Map.class)
+        .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+        .containsEntry("httpStatus", 409)
+        .containsEntry("messageKey", SlotErrorCode.INSTANCE_AGENT_MISMATCH.messageKey())
+        .containsEntry("message", rejection.getMessage());
+    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
+    verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
+    verify(session, never()).close(any(CloseStatus.class));
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(4))).isZero();
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(6))).isEqualTo(1);
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(1008);
+    assertThat(status.getValue().getReason()).isEqualTo("register rejected");
+  }
+
+  @Test
+  void registerMalformed_returns400WithoutCallingFacade() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> unknownKey = new HashMap<>(registerParams());
+    unknownKey.put("idempotencyKey", "misplaced-stray");
+    Instant now = Instant.now();
+
+    for (Map<String, Object> params : List.<Map<String, Object>>of(Map.of(), unknownKey)) {
+      JsonRpcResponse response = call("agent.register", params, session).join();
+      assertThat(response.error().code()).isEqualTo(-32000);
+      assertThat(response.error().data())
+          .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+          .containsEntry("httpStatus", 400);
+      verify(session, never()).close(any(CloseStatus.class));
+    }
+    verifyNoInteractions(agentRegistryFacade);
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(4))).isZero();
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(6))).isEqualTo(2);
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(session, org.mockito.Mockito.times(2)).close(status.capture());
+    assertThat(status.getAllValues())
+        .allSatisfy(value -> assertThat(value.getCode()).isEqualTo(1008));
+  }
+
+  @Test
+  void delayedCloseSkipsWhenAgentDisconnectedOrWasSuperseded() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession oldSession = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenThrow(new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "old rejection"));
+    call("agent.register", registerParams(), oldSession).join();
+    Instant now = Instant.now();
+
+    WebSocketSession newSession = establishedSession(AGENT_ID);
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(6))).isZero();
+    verify(oldSession, never()).close(any(CloseStatus.class));
+    verify(newSession, never()).close(any(CloseStatus.class));
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(30))).isZero();
+
+    connectionClosed(newSession);
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession disconnected = establishedSession(AGENT_ID);
+    doThrow(new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "new rejection"))
+        .when(agentRegistryFacade)
+        .register(any(), any());
+    call("agent.register", registerParams(), disconnected).join();
+    connectionClosed(disconnected);
+    assertThat(registry.closeRejectedConnections(now.plusSeconds(60))).isZero();
+    verify(disconnected, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void callFromStaleSessionIsDropped() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession oldSession = establishedSession(AGENT_ID);
+    WebSocketSession newSession = establishedSession(AGENT_ID);
+
+    JsonRpcResponse response = call("agent.register", registerParams(), oldSession).join();
+
+    assertThat(response.error().code()).isEqualTo(-32603);
+    verifyNoInteractions(agentRegistryFacade);
+    verify(newSession, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void unknownMethodGetsMethodNotFound() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    JsonRpcResponse response = call("agent.ping", Map.of(), session).join();
+
+    assertThat(response.error().code()).isEqualTo(-32601);
+    verifyNoInteractions(agentRegistryFacade);
+  }
+
+  @Test
+  void registerNotifyIsNoLongerHandled() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    establishedSession(AGENT_ID);
+
+    notify("agent.register", registerParams());
+
+    verifyNoInteractions(agentRegistryFacade);
   }
 
   @Test
