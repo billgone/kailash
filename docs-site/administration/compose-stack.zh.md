@@ -142,7 +142,8 @@ lockstep，再实查目标 manifest 并改写 `.env`；不 commit、不 push、�
 `KAILASH_INIT_IMAGE`、`KAILASH_APP_IMAGE` 与 `KAILASH_AGENT_IMAGE` 必须作为一次协同升级——建号与
 就绪逻辑在 init 镜像里，agent 的注册/指令通道随控制面发布。本协议在内测阶段硬切，不保留旧
 register notify 兼容：先启动升级后的控制面，再启动升级后的 agent。新 agent 配旧控制面会一直
-等到 register 超时；新控制面会以 `409 AGENT-1006` 拒绝版本比自己新的 agent。
+等到 register 超时，随后断开重连、再次超时，如此循环，健康端点一直返回 `DOWN`；新控制面会以
+`409 AGENT-1006` 拒绝版本比自己新的 agent。
 `KAILASH_CDP_RELAY_IMAGE` 与 `KAILASH_CAMELLIA_IMAGE` 同批发布，也必须一起升。涉及 meta 数据库 schema 的升级会在启动时
 跑 Flyway；切镜像前先读 [Meta 与快照存储](meta-and-snapshot-stores.zh.md) 的 Flyway 注意。
 

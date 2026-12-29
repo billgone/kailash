@@ -171,8 +171,10 @@ coordinated upgrade — the account seeding and readiness logic ships in the ini
 image, and the agent's register/instruction channel ships with the control
 plane. The internal-test protocol has a hard cut: no old register-notify
 compatibility is retained. Start the upgraded control plane before the upgraded
-agent. A new agent talking to an old control plane waits until register timeout;
-a new control plane rejects an agent newer than itself with `409 AGENT-1006`.
+agent. A new agent talking to an old control plane waits until register timeout,
+then reconnects and repeats indefinitely with its health endpoint reporting
+`DOWN`; a new control plane rejects an agent newer than itself with
+`409 AGENT-1006`.
 `KAILASH_CDP_RELAY_IMAGE` and `KAILASH_CAMELLIA_IMAGE` share that release
 and must be upgraded with them. An upgrade that changes the meta database
 schema runs its Flyway migration at startup; read the Flyway caution in

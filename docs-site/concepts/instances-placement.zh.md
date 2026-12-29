@@ -16,7 +16,7 @@ kailash 引擎是纯控制面：自己不起容器、不持有任何基础设施
 
 - 重申报**本 agent** 已拥有的同名实例时，按名称更新其字段值（version、endpoint、capacity、tenant、site），admin 凭证列始终清空；
 - **其他 agent** 已拥有的同名实例不能靠重新申报抢过来：整次 register 被拒（`409 SLOT-1026 INSTANCE_AGENT_MISMATCH`）、整批回滚，抢名 agent 停止注册、进程继续运行，健康端点只返回 `DOWN`。失败原因在 agent 的 WARN 日志里，修正申报后重启 agent。两个 agent 意外共用同一实例名的存量部署升级后从静默共存变为 fail-fast；合法接管 = 从归属 agent 的申报清单摘除该实例或由运维清 DB 行。（两个 agent 并发首注册同一全新名会撞数据库唯一键——败者报通用错误而非 409，其重发的 register 收敛为上面的干净 409。）
-- agent 不再申报的实例会被**移除**；若实例仍有活跃 slot，引擎拒绝整次报文（`409 SLOT-1013`），保留正在使用的实例记录；
+- agent 不再申报的实例会被**移除**；若实例仍有活跃 slot，引擎拒绝整次报文（`409 SLOT-1013`），保留正在使用的实例记录。对分离式 agent 来说这是终态拒绝：它停止注册、健康端点只返回 `DOWN`，直到你把该实例加回 `agent.yml`（或释放这些 slot）并重启 agent；
 - 每次注册都会刷新 `registered_at` 时间戳，运维可以识别「长期未再注册」的实例。
 
 要增删或调整实例，改所属 agent 的 `agent.yml` 并重启 agent。它会重新注册完整清单，

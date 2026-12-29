@@ -34,8 +34,7 @@ public record ProductVersion(int major, int minor, int patch)
           SystemErrorCode.CONFIGURATION_ERROR,
           "build version '"
               + text
-              + "' (field agentVersion) must be major.minor.patch with no leading zeros,"
-              + " expected e.g. 0.11.7");
+              + "' must be major.minor.patch with no leading zeros, expected e.g. 0.11.7");
     }
     String[] segments = text.split("\\.");
     return new ProductVersion(

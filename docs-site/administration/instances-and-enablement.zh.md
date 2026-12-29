@@ -117,7 +117,8 @@ agent:
 - `capacity` 声明该实例可分配的 slot 容量，必须 `≥ 1`；插件的容量配置在 agent 侧
   设置（`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`）。
 - 从 `agent.yml` 删掉实例后，下次注册会摘除它——该实例还挂着活跃 slot 时拒绝
-  （`409 SLOT-1013`）。
+  （`409 SLOT-1013`）。对分离式 agent 来说这是终态拒绝：它停止注册，健康端点只返回
+  `DOWN`；释放这些 slot 或把实例加回 `agent.yml` 后，重启 agent。
 
 ## 看池子：web 界面的实例页 { #viewing-the-pool-the-web-uis-instances-page }
 

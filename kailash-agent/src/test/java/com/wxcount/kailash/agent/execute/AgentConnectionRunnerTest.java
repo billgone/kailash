@@ -71,6 +71,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -137,6 +138,35 @@ class AgentConnectionRunnerTest {
     disconnectedCaptor.getValue().run();
     assertThat(runner.channelHealth().connected()).isFalse();
     assertThat(runner.channelHealth().registered()).isFalse();
+  }
+
+  @Test
+  void runSchedulesHeartbeatEvenWhenFirstRegisterResponseArrivesBeforeStartScheduler()
+      throws Exception {
+    AtomicReference<Runnable> connectedDuringConnect = new AtomicReference<>();
+    doAnswer(
+            invocation -> {
+
+              connectedDuringConnect.get().run();
+              registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+              return null;
+            })
+        .when(client)
+        .connect(any(), any());
+    doAnswer(
+            invocation -> {
+              connectedDuringConnect.set(invocation.getArgument(0));
+              return null;
+            })
+        .when(client)
+        .onConnected(any());
+
+    assertThatCode(() -> runner.run(null)).doesNotThrowAnyException();
+
+    assertThat(runner.channelHealth().registered()).isTrue();
+    assertThat(runner.channelHealth().engineVersion()).isEqualTo("1.2.3");
+
+    verify(client, timeout(3000)).notify(any(), eq("agent.heartbeat"), any());
   }
 
   @Test
@@ -235,10 +265,7 @@ class AgentConnectionRunnerTest {
   @Test
   void terminalFailureLogsCompleteReasonAtWarn() {
     runner.onConnected();
-    Logger logger = (Logger) LoggerFactory.getLogger(AgentConnectionRunner.class);
-    ListAppender<ILoggingEvent> appender = new ListAppender<>();
-    appender.start();
-    logger.addAppender(appender);
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
     try {
       registerFuture.complete(registerRejected(409));
 
@@ -255,9 +282,79 @@ class AgentConnectionRunnerTest {
                       .contains("messageKey=kailash.slot.instance_agent_mismatch")
                       .contains("message=instance owned by another agent"));
     } finally {
-      logger.detachAppender(appender);
-      appender.stop();
+      detachRunnerLogAppender(appender);
     }
+  }
+
+  @Test
+  void registerInterruptedByDisconnectLogsConnectionLost() {
+    runner.onConnected();
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
+    try {
+      registerFuture.completeExceptionally(
+          new JsonRpcException(IjsonrpcErrorCode.CONNECTION_FAILED, "disconnected"));
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.WARN)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains(
+                          "connection lost while registering, automatic reconnect will follow")
+                      .contains("agentVersion=0.11.5"))
+          .noneSatisfy(
+              message -> assertThat(message).contains("disconnecting for automatic reconnect"));
+    } finally {
+      detachRunnerLogAppender(appender);
+    }
+    assertThat(runner.channelHealth().stopped()).isFalse();
+  }
+
+  @Test
+  void registerTimeoutLogsDisconnectingForReconnect() {
+    runner.onConnected();
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
+    try {
+      registerFuture.completeExceptionally(
+          new JsonRpcException(IjsonrpcErrorCode.INVOKE_TIMEOUT, "timeout"));
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.WARN)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("register retryable failure, disconnecting for automatic reconnect")
+                      .contains("agentVersion=0.11.5")
+                      .contains("detail=timeout"));
+    } finally {
+      detachRunnerLogAppender(appender);
+    }
+    verify(client).disconnect();
+  }
+
+  @Test
+  void registerErrorResponseLogsDisconnectingWithPeerErrorDetail() {
+    runner.onConnected();
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
+    try {
+      registerFuture.complete(
+          JsonRpcResponse.failure(1, new JsonRpcError(JsonRpcError.INTERNAL_ERROR, "boom", null)));
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.WARN)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("register retryable failure, disconnecting for automatic reconnect")
+                      .contains("agentVersion=0.11.5")
+                      .contains("boom"));
+    } finally {
+      detachRunnerLogAppender(appender);
+    }
+    verify(client).disconnect();
   }
 
   @Test
@@ -803,7 +900,7 @@ class AgentConnectionRunnerTest {
     acceptRegistration();
     driver.nextHealth = InstanceHealth.up("ok", java.util.Set.of("ctx-1"));
 
-    runner.heartbeatOnce();
+    runner.heartbeatOnce(1, currentToken);
 
     AgentMessages.HeartbeatRequest sent = heartbeatPayload();
     assertThat(sent.instances().get(0).healthy()).isTrue();
@@ -817,7 +914,7 @@ class AgentConnectionRunnerTest {
     acceptRegistration();
     driver.nextHealth = InstanceHealth.up("ok", java.util.Map.of("connections", 26L));
 
-    runner.heartbeatOnce();
+    runner.heartbeatOnce(1, currentToken);
 
     assertThat(heartbeatPayload().instances().get(0).gauges()).containsEntry("connections", 26L);
   }
@@ -827,7 +924,7 @@ class AgentConnectionRunnerTest {
     acceptRegistration();
     driver.nextHealth = InstanceHealth.down("SELECT 1 failed: Connection refused");
 
-    runner.heartbeatOnce();
+    runner.heartbeatOnce(1, currentToken);
 
     AgentMessages.HeartbeatRequest.AgentInstanceHealth report =
         heartbeatPayload().instances().get(0);
@@ -842,7 +939,7 @@ class AgentConnectionRunnerTest {
     acceptRegistration();
     driver.probeFailure = new IllegalStateException("probe boom");
 
-    assertThatCode(() -> runner.heartbeatOnce()).doesNotThrowAnyException();
+    assertThatCode(() -> runner.heartbeatOnce(1, currentToken)).doesNotThrowAnyException();
 
     AgentMessages.HeartbeatRequest.AgentInstanceHealth report =
         heartbeatPayload().instances().get(0);
@@ -856,7 +953,7 @@ class AgentConnectionRunnerTest {
     acceptRegistration();
     properties.setInstances(List.of(instance("inst-2", "nosuchcat")));
 
-    runner.heartbeatOnce();
+    runner.heartbeatOnce(1, currentToken);
 
     AgentMessages.HeartbeatRequest.AgentInstanceHealth report =
         heartbeatPayload().instances().get(0);
@@ -1186,6 +1283,18 @@ class AgentConnectionRunnerTest {
     ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
     verify(client).notify(any(), eq("agent.heartbeat"), params.capture());
     return (AgentMessages.HeartbeatRequest) params.getValue();
+  }
+
+  private static ListAppender<ILoggingEvent> attachRunnerLogAppender() {
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    ((Logger) LoggerFactory.getLogger(AgentConnectionRunner.class)).addAppender(appender);
+    return appender;
+  }
+
+  private static void detachRunnerLogAppender(ListAppender<ILoggingEvent> appender) {
+    ((Logger) LoggerFactory.getLogger(AgentConnectionRunner.class)).detachAppender(appender);
+    appender.stop();
   }
 
   private void awaitHeartbeatTick() throws InterruptedException {

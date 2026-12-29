@@ -114,10 +114,11 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     client.onDisconnected(this::onDisconnected);
 
     String authorization = tokenClient.authorizationHeader();
-    client.connect(wsUri, authorization);
+
     startScheduler();
+    client.connect(wsUri, authorization);
     log.info(
-        "[kailash-agent] connection runner started: wsUri={}, heartbeatInterval={},"
+        "[kailash-agent] connection runner started: wsUri={}, connectionMaintenanceInterval={},"
             + " declaredInstances={}, builtinDrivers={}",
         wsUri,
         properties.getHeartbeatInterval(),
@@ -159,7 +160,19 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     CompletableFuture<JsonRpcResponse> response =
         client.invoke(METHOD_REGISTER, registerRequest(), properties.getRegisterTimeout());
     response.whenComplete(
-        (result, error) -> onRegisterResult(gen, token, result, error, startedAtNanos));
+        (result, error) -> {
+          try {
+            onRegisterResult(gen, token, result, error, startedAtNanos);
+          } catch (RuntimeException e) {
+
+            log.error(
+                "[kailash-agent] register result handling failed unexpectedly: generation={},"
+                    + " agentVersion={}",
+                gen,
+                agentVersion.get(),
+                e);
+          }
+        });
   }
 
   private void onRegisterResult(
@@ -190,15 +203,33 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
           logStaleRegisterResult(gen);
           return;
         }
-        log.warn(
-            "[kailash-agent] register retryable failure, disconnecting for automatic reconnect:"
-                + " agentVersion={}, detail={}",
-            agentVersion.get(),
-            error != null ? error.getMessage() : response.error());
+        logRegisterRetryableFailure(error, response);
         client.disconnect();
       }
       case TERMINAL -> stopChannel(gen, token, outcome.failure());
     }
+  }
+
+  private void logRegisterRetryableFailure(Throwable error, JsonRpcResponse response) {
+    if (isRegisterInterruptedByDisconnect(error)) {
+      log.warn(
+          "[kailash-agent] connection lost while registering, automatic reconnect will follow:"
+              + " agentVersion={}",
+          agentVersion.get());
+      return;
+    }
+    log.warn(
+        "[kailash-agent] register retryable failure, disconnecting for automatic reconnect:"
+            + " agentVersion={}, detail={}",
+        agentVersion.get(),
+        error != null ? error.getMessage() : response.error());
+  }
+
+  private static boolean isRegisterInterruptedByDisconnect(Throwable error) {
+    return error instanceof JsonRpcException rpcError
+        && rpcError.getErrorCode() == IjsonrpcErrorCode.CONNECTION_FAILED
+        && rpcError.getMessage() != null
+        && rpcError.getMessage().startsWith("disconnected");
   }
 
   boolean acceptRegistration(int gen, Object token) {
@@ -595,11 +626,6 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     } catch (Exception e) {
       log.warn("[kailash-agent] connection ensure cycle failed, retry next tick", e);
     }
-  }
-
-  void heartbeatOnce() {
-    RegistrationState current = registration.get();
-    heartbeatOnce(current.generation(), current.connectionToken());
   }
 
   void heartbeatOnce(int gen, Object token) {

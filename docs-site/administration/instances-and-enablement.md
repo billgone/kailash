@@ -154,7 +154,10 @@ Facts to know:
   Plugin capacity settings are configured on the agent
   (`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`).
 - Removing an instance from `agent.yml` retires it at the next registration —
-  refused (`409 SLOT-1013`) while it still holds active slots.
+  refused (`409 SLOT-1013`) while it still holds active slots. That refusal is
+  a terminal rejection for a standalone agent: it stops registering and its
+  health endpoint reports only `DOWN` until you release those slots or put the
+  instance back in `agent.yml`, then restart the agent.
 
 ## Viewing the pool: the web UI's Instances page
 

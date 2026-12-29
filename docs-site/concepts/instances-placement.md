@@ -50,7 +50,10 @@ mark itself registered, start heartbeat/results reporting and become healthy:
   409 above.)
 - instances the agent no longer declares are **retired** — the engine refuses
   the whole report (`409 SLOT-1013`) while such an instance still holds active
-  slots, so you cannot strand live slots by editing the file;
+  slots, so you cannot strand live slots by editing the file. That refusal is a
+  terminal rejection for a standalone agent: it stops registering and stays
+  `DOWN` until you put the instance back in `agent.yml` (or release those
+  slots) and restart it;
 - a `registered_at` timestamp is refreshed per report, so "long unseen"
   instances are identifiable in operations.
 
@@ -116,9 +119,8 @@ Health has two layers:
   `kailash.agent.heartbeat-interval` through the register response; the local
   `agent.heartbeat-interval` controls only its connection keep-alive cycle. For
   an embedded agent the local `agent.heartbeat-interval` remains the instance
-  health interval. Running the category driver's own check
-  (for MySQL, a real `SELECT 1`; the default is a TCP connect), and reports
-  the per-instance results in the `agent.heartbeat` notify. The engine applies
+  health interval. Each category uses its own probe method — MySQL runs a real
+  `SELECT 1`; the default probe checks a TCP connect. The engine applies
   **asymmetric debounce** to those reports: an instance is only marked DOWN after
   `kailash.agent.heartbeat-unhealthy-strikes` (default 3) consecutive unhealthy
   reports — a single probe blip no longer evicts it from placement (until then,

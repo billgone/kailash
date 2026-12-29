@@ -59,11 +59,17 @@ class AgentChannelHealthIndicatorTest {
 
     assertThat(health.getStatus()).isEqualTo(Status.DOWN);
     assertThat(health.getDetails())
+        .containsOnlyKeys(
+            "connected",
+            "registered",
+            "connectionsEstablished",
+            "agentVersion",
+            "stopped",
+            "httpStatus",
+            "messageKey")
         .containsEntry("stopped", true)
         .containsEntry("httpStatus", 409)
-        .containsEntry("messageKey", "kailash.slot.instance_agent_mismatch")
-        .doesNotContainKey("message")
-        .doesNotContainValue("instance owned by another agent");
+        .containsEntry("messageKey", "kailash.slot.instance_agent_mismatch");
   }
 
   @Test
