@@ -198,8 +198,13 @@ servlet 注册在 `/api/mcp`（`McpServerConfiguration`）。它把常用 REST �
 
 agent 进程用自己的专属 AGENT 服务账号（一 agent 一账号——agentId 即 username；一体式内嵌 agent 无账号，走进程内注册）经单条反向 JSON-RPC
 WebSocket（`/api/internal/dataplane/agent-ws`，Bearer 握手；仅 AGENT 或 ROOT）连控制面。register
-是全量申报清单对账，以该通道的 `agent.register` notify 承载：报文未申报的实例退役，admin 凭证不出
-agent（控制面不存任何实例凭证）。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；`agent.heartbeat`
+是全量申报清单对账，以该通道的 `agent.register` JSON-RPC request 承载：报文未申报的实例退役，
+admin 凭证不出 agent（控制面不存任何实例凭证）。请求携带 `agentVersion`；成功响应携带
+`engineVersion` 与 `heartbeatIntervalSeconds`。agent 等到成功响应后才报告已注册并开始心跳与结果
+上报。注册被拒时，控制面返回带 `httpStatus`、`messageKey`、`message` 的错误响应，约 5 秒后关闭
+连接；agent 进程继续运行、健康端点只返回 `DOWN`，原因记在 WARN 日志。版本检查以
+`409 AGENT-1006`（`kailash.agent.version_incompatible`）拒绝比控制面新的 agent；版本较低或相同
+时允许，版本不同则双方各打一条 info 日志。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；`agent.heartbeat`
 notify 只承载逐实例健康实测值。引擎经同一通道反向派发 driver 指令，并经 `agent.reconcileSnapshots` invoke
 推送快照对账 ref 清单。agent 无 REST 端点——原 register / heartbeat / poll / result / snapshots 五端点的
 HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSocket）。
@@ -285,7 +290,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSoc
 | `SLOT-1022` | 409 | 放置冲突——放置流水线拒绝（租户站点耗尽且 PROVIDER 兜底禁用 / 凭证组绑定实例不可用 / PROVIDER 配额耗尽 / PROVIDER 快照 × 兜底禁用）。响应体 `message` 是逐字诊断文案（实例名、租户、配额数字），**不是 i18n 摘要**：客户端按 `messageKey` + `message` 组合消费——`messageKey` 稳定可做本地化复刻，`message` 给出具体原因。 |
 | `SLOT-1023` | 501 | 该资源类别不支持日志探测（如当前 chrome 插件；driver 返回不支持，转译方式与 SLOT-1020 相同）。 |
 | `SLOT-1025` | 400 | spec 字段校验失败——标识符、timeout/版本范围、凭证形态或快照/模板匹配没过校验，或非法的 `idempotencyKey`（MCP/直调入口 service 层复校；REST 入口已由 bean validation 注解先行拦截）；带 `idempotencyKey` 的 acquire 命中一个以*不同* `spec` 获取、或以与键绑定*不同*的 `snapshotId` 获取的键绑定 slot 时也答它（原样重发原请求、换新键、或先 release 绑定的 slot）。响应体 `message` 是逐字诊断文案，**不是 i18n 摘要**——按 `messageKey` + `message` 组合消费。 |
-| `SLOT-1026` | 409 | 实例名归属冲突——`(category, name)` 已被其他 agent 注册，另一 agent 的 register 申报同名实例时拒绝接管（重注册自己的实例是正常 upsert，不答此码）。整批注册被拒并回滚；抢名 agent（发起注册一方）的 WS 连接与任何被拒 register 一样由 notify 路由断开——归属 agent 的连接不受影响。响应体 `message` 是逐字诊断文案（实例名与双方 agentId）——按 `messageKey` + `message` 组合消费。合法接管 = 先从归属 agent 的申报清单摘除该实例（其下次 register 在无活跃 slot 时退役该行）或由运维清 DB 行，再重注册。每次被拒尝试同时落一条 outcome 为 `FAILURE` 的 `INSTANCE_REGISTER` 审计行（detail：`category`/`name`/`existingAgentId`/`requestedAgentId`）。 |
+| `SLOT-1026` | 409 | 实例名归属冲突——`(category, name)` 已被其他 agent 注册，另一 agent 的 register 申报同名实例时拒绝接管（重注册自己的实例是正常 upsert，不答此码）。整批注册被拒并回滚；控制面返回结构化错误响应，约 5 秒后关闭抢名 agent（发起注册一方）的 WS 连接——归属 agent 的连接不受影响。请求方停止注册、进程继续运行，健康端点只返回 `DOWN`，修正后重启。响应体 `message` 是逐字诊断文案（实例名与双方 agentId）——按 `messageKey` + `message` 组合消费。合法接管 = 先从归属 agent 的申报清单摘除该实例（其下次 register 在无活跃 slot 时退役该行）或由运维清 DB 行，再重注册。每次被拒尝试同时落一条 outcome 为 `FAILURE` 的 `INSTANCE_REGISTER` 审计行（detail：`category`/`name`/`existingAgentId`/`requestedAgentId`）。 |
 
 **认证（`AUTH-…`）**
 
@@ -325,8 +330,9 @@ HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSoc
 | `SYS-3001` | 500 | 内部错误兜底（服务端未预期失败；细节只进服务端日志）。 |
 | `SYS-3007` | 400 / 413 / 411 | 请求体不可读或被拒：JSON 语法坏、类型不匹配，或**未知字段**（拼写错的键，或放错层级的字段——比如把 `idempotencyKey` 放进 `spec` 而不是 acquire 请求的顶层）。响应 message 点名违规字段——形如 `unknown field "idempotencyKey" for category "mysql" (valid fields: ...)`，不泄漏 Jackson 内部细节（无类名、位置、输入值）。也由请求体大小过滤器在进入处理逻辑之前返回：声明的 Content-Length 超过单请求上限（69 MiB）时为 413，请求体以 chunked 发送时为 411——见上方约定。 |
 
-**数据面 agent（`AGENT-…`）**——反向 JSON-RPC 派发给 slot 的归属 agent 失败时返回给
-slot 调用方（分离式部署）：
+**数据面 agent（`AGENT-…`）**——`AGENT-1001` 至 `AGENT-1005` 是反向 JSON-RPC 派发给 slot 的
+归属 agent 失败时返回给 slot 调用方的错误码（分离式部署）。`AGENT-1006` 则放在控制面拒绝较新
+agent 的 `agent.register` 错误响应 data 里：
 
 | 错误码 | HTTP | 含义 |
 | --- | --- | --- |
@@ -335,6 +341,7 @@ slot 调用方（分离式部署）：
 | `AGENT-1003` | 503 | agent 不在线（WS 未连接）——fail-fast：不缓冲、不等待。 |
 | `AGENT-1004` | 422 | 控制面发给 agent 的消息超过单条 8 MiB（UTF-8）上限。请求在写入 WebSocket 前已被拒绝，agent 连接保持在线，其他请求不受影响。`args` 为 `[bytes, limit, target]`，`target` 是操作类型名（`ACQUIRE`、`PROVISION` 等）；acquire 的 `bytes` 通常是最坏外壳估计（刻意偏高的上界），但若 seed 自身已超限，早退拒绝报的是 seed 单体序列化的精确大小（完整报文的下界）；provision 是真实编码大小。请减小种子或规格内容后重试。 |
 | `AGENT-1005` | 502 | agent 生成的响应超过单条 8 MiB（UTF-8）上限。指令已经发出并可能已执行，只有响应被替换成紧凑错误。`args` 为 `[bytes, limit, target]`，`target` 是操作类型名；重试前请先核对 slot 或资源状态。agent 连接保持在线。 |
+| `AGENT-1006` | 409 | agent 版本比控制面新，`agent.register` 被拒。先升级控制面（或换回匹配版本的 agent），然后重启 agent。 |
 
 ## OpenAPI spec { #the-openapi-spec }
 

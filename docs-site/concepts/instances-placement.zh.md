@@ -12,10 +12,10 @@ kailash 引擎是纯控制面：自己不起容器、不持有任何基础设施
 
 ## 申报：agent.yml 是唯一注册通道
 
-实例在归属 agent 的 `agent.yml` 里**声明式**申报——一份静态文件，agent 启动时读取，逐实例列名 name、category、endpoint、capacity、site 和 admin 凭证。启动时（以及每次重连时）agent 把整份清单作为 `agent.register` 报文发给引擎，语义是**全量替换**：
+实例在归属 agent 的 `agent.yml` 里**声明式**申报——一份静态文件，agent 启动时读取，逐实例列名 name、category、endpoint、capacity、site 和 admin 凭证。启动时（以及每次重连时）agent 把整份清单作为 `agent.register` JSON-RPC request 发给引擎，语义是**全量替换**。请求携带 `agentVersion`；控制面校验通过、注册事务提交后，响应返回 `engineVersion` 与 `heartbeatIntervalSeconds`。agent 收到合法成功响应后才标记已注册、开始心跳与结果上报并恢复健康：
 
 - 重申报**本 agent** 已拥有的同名实例时，按名称更新其字段值（version、endpoint、capacity、tenant、site），admin 凭证列始终清空；
-- **其他 agent** 已拥有的同名实例不能靠重新申报抢过来：整次 register 被拒（`409 SLOT-1026 INSTANCE_AGENT_MISMATCH`）、整批回滚，抢名 agent 的连接被断开。两个 agent 意外共用同一实例名的存量部署升级后从静默共存变为 fail-fast；合法接管 = 从归属 agent 的申报清单摘除该实例或由运维清 DB 行。（两个 agent 并发首注册同一全新名会撞数据库唯一键——败者报通用错误而非 409，其重发的 register 收敛为上面的干净 409。）
+- **其他 agent** 已拥有的同名实例不能靠重新申报抢过来：整次 register 被拒（`409 SLOT-1026 INSTANCE_AGENT_MISMATCH`）、整批回滚，抢名 agent 停止注册、进程继续运行，健康端点只返回 `DOWN`。失败原因在 agent 的 WARN 日志里，修正申报后重启 agent。两个 agent 意外共用同一实例名的存量部署升级后从静默共存变为 fail-fast；合法接管 = 从归属 agent 的申报清单摘除该实例或由运维清 DB 行。（两个 agent 并发首注册同一全新名会撞数据库唯一键——败者报通用错误而非 409，其重发的 register 收敛为上面的干净 409。）
 - agent 不再申报的实例会被**移除**；若实例仍有活跃 slot，引擎拒绝整次报文（`409 SLOT-1013`），保留正在使用的实例记录；
 - 每次注册都会刷新 `registered_at` 时间戳，运维可以识别「长期未再注册」的实例。
 
@@ -28,7 +28,7 @@ kailash 引擎是纯控制面：自己不起容器、不持有任何基础设施
 - **分离式 agent**——独立的 `kailash-agent` 进程，持一条到引擎的反向 JSON-RPC WebSocket 外连，注册走这条连接。公共、局域网、BYOC 三类 agent 都是这个形态。
 - **一体式（内嵌 agent）**——agent 内核跑在引擎自己的 JVM 里（`kailash.agent.embedded=true`，配置指向同一份 `agent.yml`），注册是进程内受信直调，实例归属约定 agentId `agent-embedded`。内嵌 agent 是系统提供的，归属 **PROVIDER 池**（无租户、无站点）：它的 `agent.yml` 不得申报 `site`（申报了会以 `400 site must not be declared …` 被拒，引擎启动失败）；租户经下文「放置」一节里的 PROVIDER 兜底用到它的实例。
 
-注册校验是 fail-fast 的，但刻意**不探连通性**：category 必须存在（插件 spec 报到单申报）、申报版本必须匹配 agent 自己上报的 `supportedVersions` 清单、`capacity ≥ 1`、endpoint 过 SSRF 防护。MinIO 还有一条 endpoint 形态约束：必须是裸 `http(s)://host:port`，scheme 必须小写，端口必须显式且在 1-65535，不带 userinfo，path 为空或只有 `/`，不带 query 或 fragment。agent 启动时、首次 register 前先在本地校验，坏申报直接拒绝、不会进入重连循环。`agent.register` 是 WebSocket notify，没有 HTTP 回执；引擎的注册校验以 400 类 `BadRequestException` 拒绝整次申报，agent 侧看到 WebSocket 断开，close reason 带截断后的原因。其他 category 没有这条形态约束（例如 PostgreSQL 的 JDBC URL 带数据库名 path 是合法的）。引擎不探测 endpoint、也看不到凭证——只有跑在资源旁边的 agent 两样都够得着。所以连不通的实例不是注册错误：它会在 agent 的心跳上报到达后以 `healthy=false` 出现（见下）。
+注册校验是 fail-fast 的，但刻意**不探连通性**：category 必须存在（插件 spec 报到单申报）、申报版本必须匹配 agent 自己上报的 `supportedVersions` 清单、`capacity ≥ 1`、endpoint 过 SSRF 防护。MinIO 还有一条 endpoint 形态约束：必须是裸 `http(s)://host:port`，scheme 必须小写，端口必须显式且在 1-65535，不带 userinfo，path 为空或只有 `/`，不带 query 或 fragment。agent 启动时、首次 register 前先在本地校验，坏申报直接拒绝、不会进入重连循环。`agent.register` 是 WebSocket 上的 JSON-RPC request，不是 HTTP 请求；控制面校验失败时先返回带 `httpStatus`、`messageKey`、`message` 的错误响应，约 5 秒后关闭连接。agent 将失败打一条 WARN 并停止注册，健康端点只返回 `DOWN`，修正后重启 agent 才会再次注册。注册还会比较三段数字版本：agent 比控制面新时以 `409 AGENT-1006`（`kailash.agent.version_incompatible`）拒绝；版本较低或相同时允许，版本不同则双方各打一条包含双方版本的 info 日志。其他 category 没有 MinIO 这条形态约束（例如 PostgreSQL 的 JDBC URL 带数据库名 path 是合法的）。引擎不探测 endpoint、也看不到凭证——只有跑在资源旁边的 agent 两样都够得着。所以连不通的实例不是注册错误：它会在 agent 的心跳上报到达后以 `healthy=false` 出现（见下）。
 
 `GET /api/categories` 能看到每个 category 的池状态——注册了几台实例（`instanceCount`）、当前健康几台（`healthyCount`）；`GET /api/categories/{category}/instances` 列出实例本身（任何已认证用户都可读，每个条目带归属 `agentId`）。
 
@@ -36,13 +36,15 @@ kailash 引擎是纯控制面：自己不起容器、不持有任何基础设施
 
 健康分两层：
 
-- **实例健康**——agent 默认每 **10s**（`agent.heartbeat-interval`）探测本地实例，并通过
-  `agent.heartbeat` 上报结果。各 category 使用自己的探测方法，例如 MySQL 执行 `SELECT 1`，
-  默认探测检查 TCP 连接。引擎要收到连续 `kailash.agent.heartbeat-unhealthy-strikes`
+- **实例健康**——agent 探测本地实例，并通过 `agent.heartbeat` notify 上报结果，缺省节拍为
+  **10s**。standalone agent 的节拍由控制面 `kailash.agent.heartbeat-interval` 经注册响应下发，
+  本地 `agent.heartbeat-interval` 只管连接保活轮周期；内嵌 agent 仍由本地
+  `agent.heartbeat-interval` 决定实例健康节拍。各 category 使用自己的探测方法，例如 MySQL 执行
+  `SELECT 1`，默认探测检查 TCP 连接。引擎要收到连续 `kailash.agent.heartbeat-unhealthy-strikes`
   （默认 **3**）次不健康结果才标记 DOWN。在达到阈值之前，该实例仍可被选中，acquire
   可能返回 driver 的实际连接或操作错误。一次健康上报即可恢复 UP 并清空失败计数。
   DOWN 实例不再接受新的分配，但实例记录和已有 slot 不会因此被删除。
-- **agent 存活**——分离式 agent 的存活就是它的 WebSocket 连接：断连立即把该 agent 判 DOWN、名下实例全部翻不健康（落陈旧标记），重连后的 register 会恢复。一体式 agent 没有连接可断；它的健康循环只上报实测值。
+- **agent 存活**——分离式 agent 的存活就是它的 WebSocket 连接：断连立即把该 agent 判 DOWN、名下实例全部翻不健康（落陈旧标记），重连后的 register 成功才恢复。一体式 agent 没有连接可断；它的健康循环只上报实测值。
 
 心跳探测也会采集**实例级数值指标（gauges）**。agent 默认每 10s 探测一次，并采集插件声明支持的指标；当前仅 PostgreSQL 插件上报连接数与 `max_connections` 上限，其余 category 上报 `null`。各键含义见 [PostgreSQL 页](../categories/postgresql.zh.md#instance-gauges)。指标与健康结果一起上报，按实例保存，并以只读 `gauges` 字段出现在实例列表中；category 详情的 `gaugeFields` 说明可用的指标键。`gauges` 是**最近一次采集值，不是实时值**；agent 断连后停止更新，但保留已有值，离线的 BYOC 实例也是如此。某次采集失败时该次上报为 `null`，不影响健康判定。应结合 `healthy` 和 `lastProbeDetail` 查看当前状态；`lastProbedAt` 也可能记录断连时间，不能当作 gauges 的采集时间。当前没有单独的 gauges 时间戳。
 

@@ -166,10 +166,14 @@ It never commits, pushes or deploys. The manual equivalent:
    --env-file .env.local up -d`).
 4. **Verify** — `python3 check.py --smoke-slot`.
 
-Upgrade `KAILASH_INIT_IMAGE` and `KAILASH_AGENT_IMAGE` together with
-`KAILASH_APP_IMAGE` — the account seeding and readiness logic ships in the init
+Upgrade `KAILASH_INIT_IMAGE`, `KAILASH_APP_IMAGE` and `KAILASH_AGENT_IMAGE` as one
+coordinated upgrade — the account seeding and readiness logic ships in the init
 image, and the agent's register/instruction channel ships with the control
-plane. `KAILASH_CDP_RELAY_IMAGE` and `KAILASH_CAMELLIA_IMAGE` share that release
+plane. The internal-test protocol has a hard cut: no old register-notify
+compatibility is retained. Start the upgraded control plane before the upgraded
+agent. A new agent talking to an old control plane waits until register timeout;
+a new control plane rejects an agent newer than itself with `409 AGENT-1006`.
+`KAILASH_CDP_RELAY_IMAGE` and `KAILASH_CAMELLIA_IMAGE` share that release
 and must be upgraded with them. An upgrade that changes the meta database
 schema runs its Flyway migration at startup; read the Flyway caution in
 [Meta & Snapshot Stores](meta-and-snapshot-stores.md) before switching images.
@@ -185,8 +189,10 @@ every slot operation the control plane accepts is executed by this process
 - keeps a single **outbound** reverse JSON-RPC WebSocket to the control plane
   (the engine dispatches driver operations over that connection and the agent
   returns results on it — no queue, no polling);
-- declares the instance inventory on connect (full-replacement register) and
-  reports per-instance health in heartbeat notifies;
+- declares the instance inventory on connect with a full-replacement
+  `agent.register` JSON-RPC request, waits for the engine's success response
+  (`engineVersion` and `heartbeatIntervalSeconds`), and reports per-instance
+  health in `agent.heartbeat` notifies at the engine-provided interval;
 - stores snapshot payloads under its own `agent.snapshot.dir`.
 
 In this stack the agent runs beside the resources it manages — that is also

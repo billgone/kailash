@@ -286,9 +286,18 @@ account per agent — `agentId` equals the username; an embedded agent has no
 account, registering in-process instead) over a single reverse JSON-RPC
 WebSocket at `/api/internal/dataplane/agent-ws` (Bearer handshake;
 AGENT or ROOT only). Registration is a full declared-inventory reconciliation
-sent as the `agent.register` notify on that channel: instances absent from
-the payload are retired, and admin credentials never leave the agent (the
-control plane stores no instance credentials at all).
+sent as the `agent.register` JSON-RPC request on that channel: instances absent
+from the payload are retired, and admin credentials never leave the agent (the
+control plane stores no instance credentials at all). The request carries
+`agentVersion`; a successful response carries `engineVersion` and
+`heartbeatIntervalSeconds`. The agent waits for that response before it reports
+itself registered and starts heartbeat/results reporting. If registration is
+rejected, the engine returns an error response containing `httpStatus`,
+`messageKey` and `message`, then closes the connection after about 5 seconds;
+the agent keeps running, reports only `DOWN` on its health endpoint, and records
+the reason in a WARN log. A version check rejects an agent newer than the
+engine with `409 AGENT-1006` (`kailash.agent.version_incompatible`); an older or
+equal agent is allowed, with an INFO log on each side when the versions differ.
 Agent liveness is the connection itself — a disconnect marks the agent DOWN
 and its instances unhealthy;
 `agent.heartbeat` notifies carry per-instance health only. The engine
@@ -391,7 +400,7 @@ preconditions before resending it unchanged.
 | `SLOT-1022` | 409 | Placement conflict — the placement pipeline refuses (tenant sites exhausted with provider fallback disabled / credential-group pinned instance unavailable / provider-pool quota exhausted / provider snapshot with fallback disabled). The response `message` is the verbatim diagnostic sentence (instance name, tenant, quota numbers), not an i18n summary: consume it as `messageKey` + `message` together — the `messageKey` is stable for localization, the `message` names the concrete cause. |
 | `SLOT-1023` | 501 | The category does not support the logs probe (e.g. the current Chrome plugin; its unsupported-operation result is translated like SLOT-1020). |
 | `SLOT-1025` | 400 | Spec field validation failed — an identifier, timeout/version range, credential shape or snapshot/template match did not pass validation, or an invalid `idempotencyKey` (checked on MCP and direct-call entries; the REST entry pre-intercepts it via bean validation); also answered to an acquire whose `idempotencyKey` is already bound to a slot acquired with a different `spec` or a different `snapshotId` than the one the key is bound to (resend the original request unchanged, use a new key, or release the bound slot first). The `message` is the verbatim diagnostic sentence, not an i18n summary — consume it as `messageKey` + `message` together. |
-| `SLOT-1026` | 409 | Instance name ownership conflict — the `(category, name)` is already registered by another agent, and a register declaring the same name from a different agent refuses to take it over (re-registering your own instances is a normal upsert and never answers this code). The whole register batch is rejected and rolled back; the requesting agent's WS connection (the connection that sent the clashing register) is dropped by the notify router as with any rejected register — the owning agent's connection is unaffected. The `message` is the verbatim diagnostic sentence naming the instance and both agentIds — consume it as `messageKey` + `message` together. Taking over an instance legitimately = remove it from the owning agent's declaration (its next register retires the row once it has no active slots) or clear the row via an operator DB intervention, then re-register. Each rejected attempt also lands one `INSTANCE_REGISTER` audit row with outcome `FAILURE` (detail: `category`/`name`/`existingAgentId`/`requestedAgentId`). |
+| `SLOT-1026` | 409 | Instance name ownership conflict — the `(category, name)` is already registered by another agent, and a register declaring the same name from a different agent refuses to take it over (re-registering your own instances is a normal upsert and never answers this code). The whole register batch is rejected and rolled back; the engine returns the structured error response and closes the requesting agent's WS connection about 5 seconds later (the connection that sent the clashing register); the owning agent's connection is unaffected. The requesting agent stops registering and keeps running with only `DOWN` on its health endpoint until restarted after correction. The `message` is the verbatim diagnostic sentence naming the instance and both agentIds — consume it as `messageKey` + `message` together. Taking over an instance legitimately = remove it from the owning agent's declaration (its next register retires the row once it has no active slots) or clear the row via an operator DB intervention, then re-register. Each rejected attempt also lands one `INSTANCE_REGISTER` audit row with outcome `FAILURE` (detail: `category`/`name`/`existingAgentId`/`requestedAgentId`). |
 
 **Auth (`AUTH-…`)**
 
@@ -431,9 +440,11 @@ preconditions before resending it unchanged.
 | `SYS-3001` | 500 | Internal error fallback (unexpected server-side failure; details only in the server log). |
 | `SYS-3007` | 400 / 413 / 411 | Request body unreadable or rejected: broken JSON, a type mismatch, or an **unknown field** (typo'd key, or a field placed at the wrong level — e.g. `idempotencyKey` inside `spec` instead of at the top level of the acquire request). The response message names the offending field — `unknown field "idempotencyKey" for category "mysql" (valid fields: ...)` — with no Jackson internals leak (no class names, locations, or input values). Also returned by the request-size filter before the handler runs: 413 when the declared Content-Length exceeds the per-request cap (69 MiB), 411 when the body is sent chunked — see Conventions above. |
 
-**Data-plane agent (`AGENT-…`)** — returned to slot callers when the
-reverse JSON-RPC dispatch to the slot's owning agent fails (separate-agent
-deployments):
+**Data-plane agent (`AGENT-…`)** — `AGENT-1001` through `AGENT-1005` are
+returned to slot callers when the reverse JSON-RPC dispatch to the slot's owning
+agent fails (separate-agent deployments). `AGENT-1006` is instead carried in the
+`agent.register` error response data when the control plane rejects a newer
+agent:
 
 | Code | HTTP | Meaning |
 | --- | --- | --- |
@@ -442,6 +453,7 @@ deployments):
 | `AGENT-1003` | 503 | The agent is offline (WebSocket not connected) — fail-fast: no buffering, no waiting. |
 | `AGENT-1004` | 422 | A control-plane-to-agent message exceeds the 8 MiB (UTF-8) single-message limit. The request was rejected before it was written to the WebSocket, so the agent connection stays online and other requests are unaffected. `args` is `[bytes, limit, target]` where `target` names the operation type (`ACQUIRE`, `PROVISION`, ...); for acquire `bytes` is normally a worst-case shell estimate (deliberate upper bound), but if the seed alone exceeds the limit, the early rejection reports the seed's exact serialized size (a lower bound on the complete message); for provision it is the real encoded size. Reduce the seed/spec size and retry. |
 | `AGENT-1005` | 502 | The agent produced a response larger than the 8 MiB (UTF-8) single-message limit. The instruction was already delivered and may have executed; only the response was replaced by a compact error. `args` is `[bytes, limit, target]` where `target` names the operation type; check the slot/resource state before retrying. The agent connection stays online. |
+| `AGENT-1006` | 409 | The agent version is newer than the control-plane version; `agent.register` is rejected. Upgrade the control plane first (or use a matching agent version), then restart the agent. |
 
 ## The OpenAPI spec
 

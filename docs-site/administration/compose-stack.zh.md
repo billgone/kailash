@@ -139,9 +139,11 @@ lockstep，再实查目标 manifest 并改写 `.env`；不 commit、不 push、�
 3. **重建**——`python3 up.py`（或 `docker compose --env-file .env --env-file .env.local up -d`）。
 4. **验证**——`python3 check.py --smoke-slot`。
 
-`KAILASH_INIT_IMAGE` 与 `KAILASH_AGENT_IMAGE` 必须和 `KAILASH_APP_IMAGE` 一起升级——建号与
-就绪逻辑在 init 镜像里，agent 的注册/指令通道随控制面发布。`KAILASH_CDP_RELAY_IMAGE` 与
-`KAILASH_CAMELLIA_IMAGE` 同批发布，也必须一起升。涉及 meta 数据库 schema 的升级会在启动时
+`KAILASH_INIT_IMAGE`、`KAILASH_APP_IMAGE` 与 `KAILASH_AGENT_IMAGE` 必须作为一次协同升级——建号与
+就绪逻辑在 init 镜像里，agent 的注册/指令通道随控制面发布。本协议在内测阶段硬切，不保留旧
+register notify 兼容：先启动升级后的控制面，再启动升级后的 agent。新 agent 配旧控制面会一直
+等到 register 超时；新控制面会以 `409 AGENT-1006` 拒绝版本比自己新的 agent。
+`KAILASH_CDP_RELAY_IMAGE` 与 `KAILASH_CAMELLIA_IMAGE` 同批发布，也必须一起升。涉及 meta 数据库 schema 的升级会在启动时
 跑 Flyway；切镜像前先读 [Meta 与快照存储](meta-and-snapshot-stores.zh.md) 的 Flyway 注意。
 
 ## kailash-agent 服务（公共数据面 agent） { #byoc-agentprofile-byoc }
@@ -152,7 +154,9 @@ lockstep，再实查目标 manifest 并改写 `.env`；不 commit、不 push、�
 - 把基础设施管理员凭证**留在本地**（从 env 解析进渲染后的 agent 配置；绝不发给控制面）；
 - 只维持一条**出站**反向 JSON-RPC WebSocket（引擎经它派发 driver 操作、agent 经它回结果——
   无队列、无轮询）；
-- 连接时申报实例清单（全量替换 register），并经心跳 notify 上报逐实例健康；
+- 连接时以全量替换的 `agent.register` JSON-RPC request 申报实例清单，等待控制面成功响应
+  （`engineVersion` 与 `heartbeatIntervalSeconds`），再按控制面下发的节拍以
+  `agent.heartbeat` notify 上报逐实例健康；
 - 在自己的 `agent.snapshot.dir` 下落快照 payload。
 
 本栈里 agent 与它管理的资源同机——这也正是局域网或 BYOC 部署的形态，只是 agent 进程（以及

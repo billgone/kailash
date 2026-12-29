@@ -25,8 +25,12 @@ service name**: the PostgreSQL service `pg-1` is declared as the instance
 Instances are declared **declaratively** in the owning agent's `agent.yml` —
 a static file each agent reads at startup, listing every instance with its
 name, category, endpoint, capacity, site and admin credentials. On startup
-(and on every reconnect) the agent sends the whole list to the engine as an
-`agent.register` report with **full-replacement semantics**:
+(and on every reconnect) the agent sends the whole list to the engine in an
+`agent.register` JSON-RPC request with **full-replacement semantics**. The
+request carries `agentVersion`; after validation and the registration transaction
+commit, the engine responds with `engineVersion` and
+`heartbeatIntervalSeconds`. Only after accepting that response does the agent
+mark itself registered, start heartbeat/results reporting and become healthy:
 
 - re-declaring an instance the **same agent** already owns is a normal upsert
   by name — live values (version, endpoint, capacity, tenant, site) are
@@ -34,7 +38,9 @@ name, category, endpoint, capacity, site and admin credentials. On startup
 - a name already owned by a **different** agent cannot be taken over by
   re-declaring it: the whole register is rejected with
   `409 SLOT-1026 INSTANCE_AGENT_MISMATCH`, the batch is rolled back, and the
-  requesting agent's connection is dropped. Deployments that (accidentally)
+  requesting agent stops registering and keeps running with its health endpoint
+  reporting only `DOWN`. The failure reason is in the agent's WARN log; correct
+  the declaration and restart the agent. Deployments that (accidentally)
   declare the same instance name from two agents flip from silent
   coexistence to fail-fast on upgrade; taking the name over legitimately =
   remove it from the owning agent's declaration or clear the row via an
@@ -77,11 +83,16 @@ additional endpoint-shape rule: it must be a bare `http(s)://host:port` with
 a lowercase scheme, an explicit port in 1-65535, no user info, an empty path or
 only `/`, and no query or fragment. The
 agent checks this locally at startup, before the first register, and rejects
-an invalid declaration before entering the reconnect loop. Because
-`agent.register` is a WebSocket notify with no HTTP response, the engine's
-registration validation rejects the whole declaration with a 400-class
-`BadRequestException`; the agent sees the WebSocket disconnect with the
-truncated reason in the close reason. Other categories have no such
+an invalid declaration before entering the reconnect loop.
+`agent.register` is a JSON-RPC request over WebSocket, not an HTTP request. If
+engine-side validation rejects the declaration, the engine returns an error
+response carrying `httpStatus`, `messageKey` and `message`, then closes the
+connection after about 5 seconds. The agent logs the failure at WARN and stops
+registering; its health endpoint reports only `DOWN` until the agent is restarted
+after the correction. Registration also compares three-part numeric versions:
+an agent newer than the engine is rejected with `409 AGENT-1006`
+(`kailash.agent.version_incompatible`); an older or equal agent is allowed and
+both sides log the differing versions at INFO. Other categories have no such
 shape requirement (for example, PostgreSQL JDBC URLs legitimately include a
 database path). The engine never
 probes the endpoint and never sees the credentials — only the agent, which
@@ -99,8 +110,13 @@ its owning `agentId`).
 
 Health has two layers:
 
-- **Instance health** — each agent probes its own instances locally on a
-  heartbeat interval (default 10s), running the category driver's own check
+- **Instance health** — each agent probes its own instances locally and reports
+  the per-instance results in the `agent.heartbeat` notify. The default interval
+  is 10s. For a standalone agent the interval comes from the engine's
+  `kailash.agent.heartbeat-interval` through the register response; the local
+  `agent.heartbeat-interval` controls only its connection keep-alive cycle. For
+  an embedded agent the local `agent.heartbeat-interval` remains the instance
+  health interval. Running the category driver's own check
   (for MySQL, a real `SELECT 1`; the default is a TCP connect), and reports
   the per-instance results in the `agent.heartbeat` notify. The engine applies
   **asymmetric debounce** to those reports: an instance is only marked DOWN after
@@ -112,7 +128,7 @@ Health has two layers:
   candidates but never deregistered — its existing slots are untouched.
 - **Agent liveness** — a separate agent *is* its WebSocket connection: a
   disconnect immediately marks the agent DOWN and all its instances unhealthy
-  (with a stale marker), and the register that follows a reconnect restores
+  (with a stale marker), and a successful register after reconnect restores
   them. The embedded agent has no connection to lose; its health loop reports
   measured values only.
 

@@ -127,9 +127,12 @@ a histogram, not a summary); compute quantiles at query time with
 
 Upgrade the engine first, then the agents. An old agent has no snapshot
 handler, so the engine's pull fails with a "method not found" error and shows
-up as `agent_error` with `up=0` for that agent until it is upgraded. The
-reverse combination (new agent, old engine) is harmless — the old engine
-never calls the method.
+up as `agent_error` with `up=0` for that agent until it is upgraded. The reverse
+combination is not safe: `agent.register` is an agent-to-engine JSON-RPC
+request, which an old engine does not handle, so a new agent waits until
+register timeout. A new engine also rejects an agent newer than itself with
+`409 AGENT-1006`. The internal-test protocol retains no old register-notify
+compatibility; upgrade the engine before starting the new agent.
 
 ## What's next
 

@@ -105,11 +105,15 @@ agent:
   SSRF 防护。MinIO 的 endpoint 还必须是裸 `http(s)://host:port`：scheme 必须小写，端口显式且在
   1-65535，不带 userinfo，path 为空或只有 `/`，不带 query 或 fragment；agent 启动时、首次 register
   前先在本地拒绝坏申报。
-  `agent.register` 是 WebSocket notify，没有 HTTP 回执；注册校验以 400 类
-  `BadRequestException` 拒绝整次申报，agent 侧看到 WebSocket 断开，close reason 带截断后的
-  原因。其他 category 不受影响。引擎从不去拨实例——凭证不出 agent，
+  `agent.register` 是 WebSocket 上的 JSON-RPC request；控制面校验失败时返回带
+  `httpStatus`、`messageKey`、`message` 的错误响应，约 5 秒后关闭连接。agent 将失败打一条
+  WARN 并停止注册，健康端点只返回 `DOWN`，修正后重启 agent。其他 category 不受影响。
+  引擎从不去拨实例——凭证不出 agent，
   也只有 agent 够得着。连不通的实例不报注册错误，而是以 `healthy=false` 出现在 agent
   的心跳上报里。
+- 注册会比较 agent 与控制面的三段数字版本。agent 比控制面新时以 `409 AGENT-1006`
+  （`kailash.agent.version_incompatible`）拒绝；版本较低或相同时允许，版本不同则双方各打一条
+  info 日志。被拒后修正版本并重启 agent。
 - `capacity` 声明该实例可分配的 slot 容量，必须 `≥ 1`；插件的容量配置在 agent 侧
   设置（`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`）。
 - 从 `agent.yml` 删掉实例后，下次注册会摘除它——该实例还挂着活跃 slot 时拒绝

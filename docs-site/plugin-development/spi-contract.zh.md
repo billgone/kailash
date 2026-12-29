@@ -141,9 +141,10 @@ com.example.yourplugin.YourSpecModule
   `0` 到 `n-1` 编号，引擎从中选择最小的空闲编号。
 - `requiresBareHttpEndpoint()` 缺省 `false`。本 category 只接受裸
   `http(s)://host:port` endpoint 时覆写为 `true`（scheme 小写、端口显式且在
-  1-65535、无 userinfo、无 path/query/fragment，单个尾斜杠容忍）。引擎在 `agent.register` 校验形态。
-  这是 WebSocket notify，不是 HTTP 请求：整次申报以 400 类 `BadRequestException` 拒绝，
-  agent 侧看到 WebSocket 断开，close reason 截断到 120 字节。MinIO 覆写为
+  1-65535、无 userinfo、无 path/query/fragment，单个尾斜杠容忍）。引擎在
+  `agent.register` JSON-RPC request 里校验形态；校验失败时返回带 `httpStatus`、`messageKey`、
+  `message` 的错误响应，约 5 秒后关闭连接。agent 将失败打一条 WARN 并停止注册，修正后重启。
+  MinIO 覆写为
   `true`；PostgreSQL 的 JDBC URL 不需要这条约束。
 - `toSeedPayload(SlotSpec, SeedSpec)` 是独立 provision 端点的第二个翻译入口：数据取请求体
   seed、结构基座取 slot 行定型 spec。缺省 `null`；provision 同时受两者驱动时才覆写。

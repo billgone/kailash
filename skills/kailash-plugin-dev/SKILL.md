@@ -95,10 +95,12 @@ payload subclass registered on both JSON mappers), `resourceSlotCount()` (defaul
 slotted-resource domain size; positive `n` declares positions `[0, n)` and lets the engine pick the
 smallest free position), `requiresBareHttpEndpoint()` (default false: override true when the
 category accepts only bare `http(s)://host:port` — lowercase scheme, explicit port 1-65535, no
-user info, no path/query/fragment beyond a single trailing slash; `agent.register` then rejects a bad shape
-for the whole declaration with a 400-class `BadRequestException` (it is a WebSocket notify,
-not an HTTP response), and the agent sees the WS disconnect with the close reason truncated
-to 120 bytes — MinIO does this),
+user info, no path/query/fragment beyond a single trailing slash; `agent.register`
+then rejects a bad shape for the whole declaration with a structured JSON-RPC
+error response carrying `httpStatus`, `messageKey` and `message`. The engine
+closes the connection about 5 seconds later; the agent logs the reason at WARN,
+stops registering, and keeps running with only `DOWN` on its health endpoint
+until restarted after correction — MinIO does this),
 and `description()` / `usage()` — these two feed
 `GET /api/categories/{cat}` and the `describe_category` MCP tool, so write them for consumers.
 

@@ -135,15 +135,21 @@ Facts to know:
   `http(s)://host:port` values with a lowercase scheme, an explicit port in
   1-65535, no user info, an empty path or only
   `/`, and no query or fragment; the agent rejects invalid declarations locally
-  at startup, before the first register. Because `agent.register` is a
-  WebSocket notify with no HTTP response, registration validation rejects the
-  whole declaration with a 400-class `BadRequestException`; the agent sees the
-  WebSocket disconnect with the truncated reason in the close reason. Other
-  categories are unaffected. The engine never dials the instance — the
+  at startup, before the first register. `agent.register` is a JSON-RPC request
+  over WebSocket. Engine-side validation failure returns an error response with
+  `httpStatus`, `messageKey` and `message`; the engine closes the connection
+  about 5 seconds later, and the agent logs the failure at WARN and stops
+  registering with only `DOWN` on its health endpoint until restarted after the
+  correction. Other categories are unaffected. The engine never dials the instance — the
   credentials never leave
   the agent, and only the agent can reach them. An unreachable instance
   shows up as `healthy=false` in the agent's heartbeat reports instead of
   failing registration.
+- Registration compares the agent and engine versions, both three-part numeric
+  strings. A newer agent is rejected with `409 AGENT-1006`
+  (`kailash.agent.version_incompatible`); an older or equal agent is allowed,
+  with an INFO log on each side when the versions differ. Correct the version
+  and restart the agent after a rejection.
 - `capacity` declares the instance's slot capacity and must be `≥ 1`.
   Plugin capacity settings are configured on the agent
   (`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`).

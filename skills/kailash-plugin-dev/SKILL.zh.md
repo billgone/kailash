@@ -89,9 +89,7 @@ agent、slot 行 JSON converter 三处都从它注册）——`urlsOf(connection
 永远到不了 driver）、`payloadType()`（默认 null：在两个 JSON mapper 上注册的二阶段 payload
 子类）、`resourceSlotCount()`（默认 0：位化资源域大小；正数 `n` 声明资源位为 `[0, n)`，引擎据此
 挑最小空闲位）、`requiresBareHttpEndpoint()`（默认 false：本 category 只接受裸
-`http(s)://host:port` 时覆写为 true——scheme 小写、端口显式 1-65535、无 userinfo、无 path/query/fragment（单个尾斜杠容忍）；`agent.register` 会以 400 类 `BadRequestException`
-整次拒绝坏形态（它是 WebSocket notify，不是 HTTP 回执），agent 侧看到 WS 断开，close reason
-截断到 120 字节——MinIO 即如此）、`description()` / `usage()`——这两个喂给
+`http(s)://host:port` 时覆写为 true——scheme 小写、端口显式 1-65535、无 userinfo、无 path/query/fragment（单个尾斜杠容忍）；`agent.register` 会以带 `httpStatus`、`messageKey`、`message` 的 JSON-RPC 错误响应整次拒绝坏形态。控制面约 5 秒后关闭连接；agent 将原因打一条 WARN、停止注册，进程继续运行且健康端点只返回 `DOWN`，修正后重启（MinIO 即如此）、`description()` / `usage()`——这两个喂给
 `GET /api/categories/{cat}` 和 `describe_category` MCP 工具，所以是写给消费方看的。
 
 connection 子类是值对象：`equals`/`hashCode` 必须**全字段**实现（`getClass()` 判型，基类

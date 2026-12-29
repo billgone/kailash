@@ -176,10 +176,11 @@ Contract notes:
   when this category accepts only a bare `http(s)://host:port` endpoint
   (lowercase scheme, explicit port in 1-65535, no user info, and no
   path/query/fragment beyond a single trailing slash). The
-  engine validates the shape during `agent.register`. This is a WebSocket
-  notify, not an HTTP request: the whole declaration is rejected with a
-  400-class `BadRequestException`, and the agent sees the WebSocket disconnect
-  with the close reason truncated to 120 bytes.
+  engine validates the shape during `agent.register`, a JSON-RPC request over
+  WebSocket. A validation failure returns an error response carrying
+  `httpStatus`, `messageKey` and `message`; the engine closes the connection
+  about 5 seconds later. The agent logs the failure at WARN and stops
+  registering until restarted after the correction.
   MinIO overrides it to `true`; PostgreSQL JDBC URLs do not need this rule.
 - `toSeedPayload(SlotSpec, SeedSpec)` is a second translation entry for the
   standalone provision endpoint: data comes from the request body seed, the
