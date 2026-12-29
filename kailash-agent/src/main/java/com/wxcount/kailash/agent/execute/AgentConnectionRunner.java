@@ -147,6 +147,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     sendRegister(next.generation(), token);
   }
 
+  @SuppressWarnings("PMD.AvoidCatchingThrowable")
   private void sendRegister(int gen, Object token) {
     if (!isCurrentConnection(gen, token)) {
       return;
@@ -163,7 +164,8 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
         (result, error) -> {
           try {
             onRegisterResult(gen, token, result, error, startedAtNanos);
-          } catch (RuntimeException e) {
+
+          } catch (Throwable e) {
 
             log.error(
                 "[kailash-agent] register result handling failed unexpectedly: generation={},"
@@ -229,7 +231,8 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     return error instanceof JsonRpcException rpcError
         && rpcError.getErrorCode() == IjsonrpcErrorCode.CONNECTION_FAILED
         && rpcError.getMessage() != null
-        && rpcError.getMessage().startsWith("disconnected");
+        && (rpcError.getMessage().startsWith("disconnected")
+            || rpcError.getMessage().equals("superseded"));
   }
 
   boolean acceptRegistration(int gen, Object token) {

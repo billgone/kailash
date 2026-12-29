@@ -68,6 +68,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -303,6 +304,65 @@ class AgentConnectionRunnerTest {
                       .contains(
                           "connection lost while registering, automatic reconnect will follow")
                       .contains("agentVersion=0.11.5"))
+          .noneSatisfy(
+              message -> assertThat(message).contains("disconnecting for automatic reconnect"));
+    } finally {
+      detachRunnerLogAppender(appender);
+    }
+    assertThat(runner.channelHealth().stopped()).isFalse();
+  }
+
+  @Test
+  void registerResultHandlingFailureIsLoggedAtErrorAndNotEscalated() {
+    runner.onConnected();
+    doThrow(new IllegalStateException("executor shut down")).when(client).disconnect();
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
+    try {
+      assertThatCode(
+              () ->
+                  registerFuture.completeExceptionally(
+                      new JsonRpcException(IjsonrpcErrorCode.INVOKE_TIMEOUT, "invoke timeout")))
+          .doesNotThrowAnyException();
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.ERROR)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("register result handling failed unexpectedly")
+                      .contains("agentVersion=0.11.5"));
+      assertThat(appender.list)
+          .filteredOn(
+              event ->
+                  event.getLevel() == Level.ERROR
+                      && event
+                          .getFormattedMessage()
+                          .contains("register result handling failed unexpectedly"))
+          .extracting(ILoggingEvent::getThrowableProxy)
+          .isNotNull();
+    } finally {
+      detachRunnerLogAppender(appender);
+    }
+    assertThat(runner.channelHealth().stopped()).isFalse();
+  }
+
+  @Test
+  void registerSupersededByKeepAliveReconnectLogsConnectionNoLongerOurs() {
+    runner.onConnected();
+    ListAppender<ILoggingEvent> appender = attachRunnerLogAppender();
+    try {
+      registerFuture.completeExceptionally(
+          new JsonRpcException(IjsonrpcErrorCode.CONNECTION_FAILED, "superseded"));
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.WARN)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains(
+                          "connection lost while registering, automatic reconnect will follow"))
           .noneSatisfy(
               message -> assertThat(message).contains("disconnecting for automatic reconnect"));
     } finally {
