@@ -11,6 +11,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
 import com.wxcount.kailash.engine.agent.repository.AgentEntity;
@@ -25,6 +26,7 @@ import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
 import com.wxcount.kailash.sdk.auth.UserRole;
+import com.wxcount.kailash.sdk.error.AgentErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.time.Instant;
@@ -145,7 +147,8 @@ class AgentRegistryFacadeTest {
             properties,
             new com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties(),
             auditService,
-            self);
+            self,
+            ProductVersion.parse("1.2.3"));
     holder.set(facade);
 
     return facade;
@@ -1126,7 +1129,8 @@ class AgentRegistryFacadeTest {
             new AgentOperationProperties(),
             new EmbeddedAgentProperties(),
             auditService,
-            () -> transactionLeg);
+            () -> transactionLeg,
+            ProductVersion.parse("1.2.3"));
     UserEntity account = agentAccount("agent-a", "PROVIDER", null);
     when(userManagementService.requireByUsername("agent-a")).thenReturn(account);
     doThrow(
@@ -1378,6 +1382,86 @@ class AgentRegistryFacadeTest {
             isNull());
   }
 
+  @Test
+  void register_rejectsAgentNewerThanEngine() {
+    AgentRegistryFacade transactionLeg = mock(AgentRegistryFacade.class);
+    AgentRegistryFacade facade =
+        new AgentRegistryFacade(
+            agentRegistryService,
+            instanceService,
+            userManagementService,
+            new AgentOperationProperties(),
+            new EmbeddedAgentProperties(),
+            auditService,
+            () -> transactionLeg,
+            ProductVersion.parse("1.2.3"));
+
+    for (String agentVersion : List.of("1.2.4", "1.3.0", "2.0.0")) {
+      assertThatThrownBy(
+              () -> facade.register(agentPrincipal(), requestOf(agentVersion, spec("pg-1"))))
+          .isInstanceOfSatisfying(
+              ConflictException.class,
+              e -> {
+                assertThat(e.getErrorCode()).isEqualTo(AgentErrorCode.AGENT_VERSION_INCOMPATIBLE);
+                assertThat(e.getMessage()).contains("agent version " + agentVersion);
+                assertThat(e.getMessage()).contains("control plane version 1.2.3");
+              });
+    }
+
+    verifyNoInteractions(transactionLeg, instanceService);
+  }
+
+  @Test
+  void register_acceptsEqualAndOlderAgentVersions() {
+    AgentRegistryFacade facade = facadeForReplacement();
+
+    for (String agentVersion : List.of("1.2.3", "1.2.0", "0.0.1")) {
+      AgentMessages.RegisterResponse response =
+          facade.register(agentPrincipal(), requestOf(agentVersion, spec("pg-1")));
+
+      assertThat(response.engineVersion()).isEqualTo("1.2.3");
+      assertThat(response.heartbeatIntervalSeconds()).isEqualTo(10);
+    }
+
+    verify(instanceService, org.mockito.Mockito.times(3))
+        .validateAgentInstance("postgresql", "pg-1", null, "pg-pg-1:5432", null, 10, null);
+  }
+
+  @Test
+  void register_returnsEngineVersionAndHeartbeatInterval() {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.setHeartbeatInterval(java.time.Duration.ofSeconds(17));
+    AgentRegistryFacade facade = facade(properties);
+    when(userManagementService.requireByUsername("agent-a"))
+        .thenReturn(agentAccount("agent-a", "PROVIDER", null));
+
+    AgentMessages.RegisterResponse response =
+        facade.register(agentPrincipal(), requestOf(spec("pg-1")));
+
+    assertThat(response.engineVersion()).isEqualTo("1.2.3");
+    assertThat(response.heartbeatIntervalSeconds()).isEqualTo(17);
+  }
+
+  @Test
+  void registerEmbedded_doesNotCompareVersions() {
+    AgentRegistryFacade facade = facade();
+
+    facade.registerEmbedded(requestOf("9.9.9", spec("pg-1")));
+
+    verify(instanceService)
+        .persistAgentInstance(
+            eq("postgresql"),
+            eq("pg-1"),
+            isNull(),
+            eq("pg-pg-1:5432"),
+            isNull(),
+            eq(10),
+            isNull(),
+            eq("agent-embedded"),
+            isNull(),
+            isNull());
+  }
+
   private AgentRegistryFacade facadeForReplacement() {
     AgentRegistryFacade facade = facade();
     UserEntity account = agentAccount("agent-a", "PROVIDER", null);
@@ -1397,7 +1481,12 @@ class AgentRegistryFacadeTest {
 
   private static AgentMessages.RegisterRequest requestOf(
       AgentMessages.RegisterRequest.AgentInstanceSpec... specs) {
-    return new AgentMessages.RegisterRequest("0.0.1", List.of(specs));
+    return requestOf("1.2.3", specs);
+  }
+
+  private static AgentMessages.RegisterRequest requestOf(
+      String agentVersion, AgentMessages.RegisterRequest.AgentInstanceSpec... specs) {
+    return new AgentMessages.RegisterRequest(agentVersion, List.of(specs));
   }
 
   private static InstanceEntity agentRow(String name) {

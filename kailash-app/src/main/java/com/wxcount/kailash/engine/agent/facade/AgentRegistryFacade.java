@@ -7,6 +7,7 @@ package com.wxcount.kailash.engine.agent.facade;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.engine.agent.AgentOperationProperties;
 import com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties;
 import com.wxcount.kailash.engine.agent.repository.AgentEntity;
@@ -24,6 +25,7 @@ import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
 import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.auth.UserRole;
+import com.wxcount.kailash.sdk.error.AgentErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.time.Duration;
@@ -57,6 +59,7 @@ public class AgentRegistryFacade {
   private final EmbeddedAgentProperties embeddedProperties;
   private final AuditService auditService;
   private final ObjectFactory<AgentRegistryFacade> self;
+  private final ProductVersion engineVersion;
 
   public AgentRegistryFacade(
       AgentRegistryService agentRegistryService,
@@ -65,7 +68,8 @@ public class AgentRegistryFacade {
       AgentOperationProperties properties,
       EmbeddedAgentProperties embeddedProperties,
       AuditService auditService,
-      ObjectFactory<AgentRegistryFacade> self) {
+      ObjectFactory<AgentRegistryFacade> self,
+      ProductVersion engineVersion) {
     this.agentRegistryService = agentRegistryService;
     this.instanceService = instanceService;
     this.userManagementService = userManagementService;
@@ -73,10 +77,37 @@ public class AgentRegistryFacade {
     this.embeddedProperties = embeddedProperties;
     this.auditService = auditService;
     this.self = self;
+    this.engineVersion = engineVersion;
   }
 
-  public void register(AuthContext.CurrentUser principal, AgentMessages.RegisterRequest request) {
+  public AgentMessages.RegisterResponse register(
+      AuthContext.CurrentUser principal, AgentMessages.RegisterRequest request) {
     Authz.requireAgentOrRoot(principal, "agent register");
+    ProductVersion agent = ProductVersion.parse(request.agentVersion());
+    if (agent.isNewerThan(engineVersion)) {
+      log.warn(
+          "[agent-registry] register rejected: agent version {} is newer than engine version {}, agentId={}",
+          agent,
+          engineVersion,
+          principal.username());
+      throw new ConflictException(
+          AgentErrorCode.AGENT_VERSION_INCOMPATIBLE,
+          "agent version "
+              + agent
+              + " is newer than the control plane version "
+              + engineVersion
+              + " (field agentVersion); the control plane refuses agents newer than itself — upgrade the"
+              + " control plane to at least "
+              + agent
+              + ", then restart the agent");
+    }
+    if (!agent.equals(engineVersion)) {
+      log.info(
+          "[agent-registry] register accepted with an older agent version, agentId={}, agentVersion={}, engineVersion={}",
+          principal.username(),
+          agent,
+          engineVersion);
+    }
     PlacementDeclaration placement = resolvePlacementDeclaration(request.instances());
     AccountOwnership ownership = resolveOwnership(principal);
     requireSiteMatrix(ownership, placement.site());
@@ -104,6 +135,8 @@ public class AgentRegistryFacade {
       auditInstanceOwnershipConflict(principal.username(), request.instances(), e);
       throw e;
     }
+    return new AgentMessages.RegisterResponse(
+        engineVersion.toString(), properties.getHeartbeatInterval().toSeconds());
   }
 
   public void registerEmbedded(AgentMessages.RegisterRequest request) {
