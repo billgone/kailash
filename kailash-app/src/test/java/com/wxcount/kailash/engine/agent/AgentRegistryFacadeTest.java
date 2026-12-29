@@ -914,6 +914,7 @@ class AgentRegistryFacadeTest {
 
     AgentMessages.RegisterRequest request =
         new AgentMessages.RegisterRequest(
+            "0.0.1",
             List.of(
                 new AgentMessages.RegisterRequest.AgentInstanceSpec(
                     "pg-1", "postgresql", null, "pg:5432", null, 10, null, null, null)));
@@ -949,6 +950,7 @@ class AgentRegistryFacadeTest {
 
     AgentMessages.RegisterRequest request =
         new AgentMessages.RegisterRequest(
+            "0.0.1",
             List.of(
                 new AgentMessages.RegisterRequest.AgentInstanceSpec(
                     "pg-1", "postgresql", null, "pg:5432", null, 10, null, null, null)));
@@ -990,6 +992,7 @@ class AgentRegistryFacadeTest {
 
     AgentMessages.RegisterRequest request =
         new AgentMessages.RegisterRequest(
+            "0.0.1",
             List.of(
                 new AgentMessages.RegisterRequest.AgentInstanceSpec(
                     "pg-1", "postgresql", null, "pg:5432", null, 10, null, null, null)));
@@ -1172,6 +1175,7 @@ class AgentRegistryFacadeTest {
 
     AgentMessages.RegisterRequest request =
         new AgentMessages.RegisterRequest(
+            "0.0.1",
             List.of(
                 new AgentMessages.RegisterRequest.AgentInstanceSpec(
                     "pg-1", "postgresql", "16", "pg:5432", null, 10, null, null, null)));
@@ -1194,6 +1198,7 @@ class AgentRegistryFacadeTest {
 
     AgentMessages.RegisterRequest request =
         new AgentMessages.RegisterRequest(
+            "0.0.1",
             List.of(
                 new AgentMessages.RegisterRequest.AgentInstanceSpec(
                     "pg-1", "postgresql", "16", "pg:5432", null, 10, "site-main", null, null)));
@@ -1392,7 +1397,7 @@ class AgentRegistryFacadeTest {
 
   private static AgentMessages.RegisterRequest requestOf(
       AgentMessages.RegisterRequest.AgentInstanceSpec... specs) {
-    return new AgentMessages.RegisterRequest(List.of(specs));
+    return new AgentMessages.RegisterRequest("0.0.1", List.of(specs));
   }
 
   private static InstanceEntity agentRow(String name) {
@@ -1446,6 +1451,7 @@ class AgentRegistryFacadeTest {
                     new com.wxcount.kailash.sdk.auth.AuthContext.CurrentUser(
                         "u", "agent-a", com.wxcount.kailash.sdk.auth.UserRole.AGENT, null),
                     new AgentMessages.RegisterRequest(
+                        "0.0.1",
                         java.util.List.of(
                             new AgentMessages.RegisterRequest.AgentInstanceSpec(
                                 "demo-1", "demo", null, "stub://x", null, 5, null, null, null)))))

@@ -183,6 +183,8 @@ class AgentConnectionRegistryTest {
 
   private static Map<String, Object> registerParams() {
     return Map.of(
+        "agentVersion",
+        "0.0.1",
         "instances",
         List.of(
             Map.of(

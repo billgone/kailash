@@ -6,6 +6,7 @@ package com.wxcount.kailash.engine.agent.dispatch;
 
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.agentcore.kernel.AgentDriverRegistry;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
 import com.wxcount.kailash.agentcore.kernel.LocalAgentInstanceCatalog;
@@ -56,6 +57,7 @@ class EmbeddedAgentHostTest {
             facade,
             properties,
             new EmbeddedAgentHostConfiguration.EmbeddedAgentConfig(agentProperties()),
+            new ProductVersion(0, 11, 7),
             drivers,
             catalog);
   }
@@ -95,6 +97,20 @@ class EmbeddedAgentHostTest {
     verify(facade, never()).registerEmbedded(any());
 
     verify(facade, never()).heartbeatEmbedded(any());
+  }
+
+  @Test
+  @DisplayName("startup registration reports the engine product version as agentVersion")
+  void onApplicationReady_registersWithEngineVersion() {
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+
+    host.onApplicationReady(null);
+
+    ArgumentCaptor<AgentMessages.RegisterRequest> captor =
+        ArgumentCaptor.forClass(AgentMessages.RegisterRequest.class);
+    verify(facade).registerEmbedded(captor.capture());
+    assertThat(captor.getValue().agentVersion()).isEqualTo("0.11.7");
+    host.destroy();
   }
 
   @Test

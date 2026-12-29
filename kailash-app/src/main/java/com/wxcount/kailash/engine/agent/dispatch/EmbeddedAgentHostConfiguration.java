@@ -6,6 +6,7 @@ package com.wxcount.kailash.engine.agent.dispatch;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.agentcore.kernel.AgentDriverRegistry;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
 import com.wxcount.kailash.agentcore.kernel.AgentSnapshotReconciler;
@@ -72,9 +73,10 @@ public class EmbeddedAgentHostConfiguration {
       AgentRegistryFacade facade,
       EmbeddedAgentProperties properties,
       EmbeddedAgentConfig config,
+      ProductVersion engineVersion,
       AgentDriverRegistry drivers,
       LocalAgentInstanceCatalog catalog) {
-    return new EmbeddedAgentHost(facade, properties, config, drivers, catalog);
+    return new EmbeddedAgentHost(facade, properties, config, engineVersion, drivers, catalog);
   }
 
   static AgentInstanceProperties loadEmbeddedProperties(

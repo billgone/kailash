@@ -5,6 +5,7 @@
 package com.wxcount.kailash.engine.agent.dispatch;
 
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.agentcore.kernel.AgentDriverRegistry;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceDeclarationValidator;
 import com.wxcount.kailash.agentcore.kernel.AgentInstancePreparation;
@@ -29,6 +30,7 @@ public final class EmbeddedAgentHost implements DisposableBean {
   private final AgentRegistryFacade facade;
   private final EmbeddedAgentProperties properties;
   private final EmbeddedAgentHostConfiguration.EmbeddedAgentConfig config;
+  private final ProductVersion engineVersion;
   private final AgentDriverRegistry drivers;
   private final LocalAgentInstanceCatalog catalog;
 
@@ -38,11 +40,13 @@ public final class EmbeddedAgentHost implements DisposableBean {
       AgentRegistryFacade facade,
       EmbeddedAgentProperties properties,
       EmbeddedAgentHostConfiguration.EmbeddedAgentConfig config,
+      ProductVersion engineVersion,
       AgentDriverRegistry drivers,
       LocalAgentInstanceCatalog catalog) {
     this.facade = facade;
     this.properties = properties;
     this.config = config;
+    this.engineVersion = engineVersion;
     this.drivers = drivers;
     this.catalog = catalog;
   }
@@ -81,7 +85,7 @@ public final class EmbeddedAgentHost implements DisposableBean {
                         instance.getWeight(),
                         supportedVersionsOf(instance.getCategory())))
             .toList();
-    return new AgentMessages.RegisterRequest(instances);
+    return new AgentMessages.RegisterRequest(engineVersion.toString(), instances);
   }
 
   private List<String> supportedVersionsOf(String category) {

@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class AgentMessagesTest {
 
   @Test
-  void registerRequest_carriesFullInstanceInventory() {
+  void registerRequest_carriesAgentVersionAndFullInstanceInventory() {
     AgentMessages.RegisterRequest.AgentInstanceSpec spec =
         new AgentMessages.RegisterRequest.AgentInstanceSpec(
             "pg-main",
@@ -36,8 +36,18 @@ class AgentMessagesTest {
     assertThat(spec.weight()).isEqualTo(2.0);
     assertThat(spec.supportedVersions()).containsExactly("16.*", "17.*");
 
-    AgentMessages.RegisterRequest request = new AgentMessages.RegisterRequest(List.of(spec));
+    AgentMessages.RegisterRequest request =
+        new AgentMessages.RegisterRequest("0.11.7", List.of(spec));
+    assertThat(request.agentVersion()).isEqualTo("0.11.7");
     assertThat(request.instances()).containsExactly(spec);
+  }
+
+  @Test
+  void registerResponse_carriesEngineVersionAndHeartbeatInterval() {
+    AgentMessages.RegisterResponse response = new AgentMessages.RegisterResponse("0.11.7", 10L);
+
+    assertThat(response.engineVersion()).isEqualTo("0.11.7");
+    assertThat(response.heartbeatIntervalSeconds()).isEqualTo(10L);
   }
 
   @Test

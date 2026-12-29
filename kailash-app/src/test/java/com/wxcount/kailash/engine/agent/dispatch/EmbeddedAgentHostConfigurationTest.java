@@ -5,6 +5,7 @@
 package com.wxcount.kailash.engine.agent.dispatch;
 
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.kailash.agentcore.contract.ProductVersion;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
 import com.wxcount.kailash.agentcore.kernel.AgentSnapshotReconciler;
 import com.wxcount.kailash.agentcore.kernel.AgentStripeExecutor;
@@ -224,6 +225,7 @@ class EmbeddedAgentHostConfigurationTest {
 
     new ApplicationContextRunner()
         .withBean(AgentRegistryFacade.class, () -> facade)
+        .withBean(ProductVersion.class, () -> new ProductVersion(0, 11, 7))
         .withUserConfiguration(
             EmbeddedPropertiesConfiguration.class, EmbeddedAgentHostConfiguration.class)
         .withPropertyValues("kailash.agent.embedded=true", "kailash.agent.embedded-config=" + file)
@@ -246,6 +248,7 @@ class EmbeddedAgentHostConfigurationTest {
 
     new ApplicationContextRunner()
         .withBean(AgentRegistryFacade.class, () -> facade)
+        .withBean(ProductVersion.class, () -> new ProductVersion(0, 11, 7))
         .withUserConfiguration(
             EmbeddedPropertiesConfiguration.class, EmbeddedAgentHostConfiguration.class)
         .withPropertyValues(
@@ -351,6 +354,11 @@ class EmbeddedAgentHostConfigurationTest {
 
   @EnableConfigurationProperties(EmbeddedAgentProperties.class)
   static class HostStubConfiguration {
+
+    @org.springframework.context.annotation.Bean
+    ProductVersion engineVersion() {
+      return new ProductVersion(0, 11, 7);
+    }
 
     @org.springframework.context.annotation.Bean
     AgentRegistryFacade agentRegistryFacade() {
