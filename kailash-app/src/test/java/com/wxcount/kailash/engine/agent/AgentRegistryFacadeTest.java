@@ -39,6 +39,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -47,13 +48,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -1425,6 +1429,67 @@ class AgentRegistryFacadeTest {
 
     verify(instanceService, org.mockito.Mockito.times(3))
         .validateAgentInstance("postgresql", "pg-1", null, "pg-pg-1:5432", null, 10, null);
+  }
+
+  @Test
+  void register_olderAgentVersionLogsBothVersionsAtInfo() {
+    AgentRegistryFacade facade = facadeForReplacement();
+
+    facade.register(agentPrincipal(), requestOf("1.2.0", spec("pg-1")));
+
+    assertThat(
+            facadeLogEvents.list.stream()
+                .filter(event -> event.getFormattedMessage().contains("older agent version"))
+                .toList())
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.INFO);
+              assertThat(event.getFormattedMessage())
+                  .contains("agentId=agent-a")
+                  .contains("agentVersion=1.2.0")
+                  .contains("engineVersion=1.2.3");
+            });
+  }
+
+  @Test
+  void register_equalAgentVersionDoesNotLogOlderVersion() {
+    AgentRegistryFacade facade = facadeForReplacement();
+
+    facade.register(agentPrincipal(), requestOf("1.2.3", spec("pg-1")));
+
+    assertThat(facadeLogEvents.list)
+        .noneMatch(event -> event.getFormattedMessage().contains("older agent version"));
+  }
+
+  @Test
+  void register_constructsResponseAfterTransactionCompletes() {
+    AgentOperationProperties properties = spy(new AgentOperationProperties());
+    AgentRegistryFacade transactionLeg = mock(AgentRegistryFacade.class);
+    AgentRegistryFacade facade =
+        new AgentRegistryFacade(
+            agentRegistryService,
+            instanceService,
+            userManagementService,
+            properties,
+            new EmbeddedAgentProperties(),
+            auditService,
+            () -> transactionLeg,
+            ProductVersion.parse("1.2.3"));
+    when(userManagementService.requireByUsername("agent-a"))
+        .thenReturn(agentAccount("agent-a", "PROVIDER", null));
+
+    AgentMessages.RegisterResponse response =
+        facade.register(agentPrincipal(), requestOf(spec("pg-1")));
+
+    InOrder order = inOrder(transactionLeg, properties);
+    order
+        .verify(transactionLeg)
+        .registerInTransaction(
+            eq("agent-a"), eq("PROVIDER"), isNull(), isNull(), eq(1.0), anyList());
+    order.verify(properties).getHeartbeatInterval();
+    assertThat(response.engineVersion()).isEqualTo("1.2.3");
+    assertThat(response.heartbeatIntervalSeconds()).isEqualTo(10);
   }
 
   @Test
