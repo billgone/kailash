@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.stereotype.Component;
@@ -567,6 +568,21 @@ public class AgentRegistryFacade {
     if (agent == null) {
       return;
     }
+    applyAgentDownLocked(agent, agentId, reason);
+  }
+
+  @Transactional
+  public void applyAgentDownIfStillDisconnected(
+      String agentId, String reason, BooleanSupplier stillDisconnected) {
+
+    Optional<AgentEntity> locked = agentRegistryService.findAgentForUpdate(agentId);
+    if (locked.isEmpty() || !stillDisconnected.getAsBoolean()) {
+      return;
+    }
+    applyAgentDownLocked(locked.get(), agentId, reason);
+  }
+
+  private void applyAgentDownLocked(AgentEntity agent, String agentId, String reason) {
     Instant now = Instant.now();
     List<String> markedDown = new ArrayList<>();
     String staleDetail =

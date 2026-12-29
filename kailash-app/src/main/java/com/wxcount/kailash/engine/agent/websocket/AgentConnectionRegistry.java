@@ -182,8 +182,10 @@ public class AgentConnectionRegistry {
                   elapsedMillis(startedNanos));
 
               try {
-                agentRegistryFacade.applyAgentDown(
-                    principal.username(), "register committed after disconnect");
+                agentRegistryFacade.applyAgentDownIfStillDisconnected(
+                    principal.username(),
+                    "register committed after disconnect",
+                    () -> !isConnectionServing(principal.username()));
               } catch (Exception e) {
                 log.error(
                     "[agent-ws] register committed after disconnect, DOWN flip failed, agentId={}",

@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -675,6 +676,75 @@ class AgentRegistryFacadeTest {
   private static com.wxcount.kailash.sdk.auth.AuthContext.CurrentUser principalOf(
       String username, UserRole role) {
     return new com.wxcount.kailash.sdk.auth.AuthContext.CurrentUser("u", username, role, null);
+  }
+
+  @Test
+  void applyAgentDownIfStillDisconnected_decidesUnderAgentRowLockAndSkipsWhenSuccessorTookOver() {
+    AgentRegistryFacade facade = facade();
+    AgentEntity agent = new AgentEntity();
+    agent.setAgentId("agent-a");
+    agent.setLastHeartbeatAt(Instant.now().minusSeconds(2));
+    List<String> callOrder = new java.util.ArrayList<>();
+    when(agentRegistryService.findAgentForUpdate("agent-a"))
+        .thenAnswer(
+            invocation -> {
+              callOrder.add("lock");
+              return Optional.of(agent);
+            });
+
+    facade.applyAgentDownIfStillDisconnected(
+        "agent-a",
+        "register committed after disconnect",
+        () -> {
+          callOrder.add("decide");
+          return false;
+        });
+
+    assertThat(callOrder).containsExactly("lock", "decide");
+
+    verify(instanceService, never()).listAgentInstances( anyString());
+    verify(instanceService, never()).findInstanceForUpdate( anyString(), anyString());
+    verify(auditService, never()).record( any());
+
+  }
+
+  @Test
+  void applyAgentDownIfStillDisconnected_flipsWhenStillDisconnected() {
+    AgentRegistryFacade facade = facade();
+    AgentEntity agent = new AgentEntity();
+    agent.setAgentId("agent-a");
+    agent.setLastHeartbeatAt(Instant.now().minusSeconds(2));
+    when(agentRegistryService.findAgentForUpdate("agent-a")).thenReturn(Optional.of(agent));
+    InstanceEntity healthy = new InstanceEntity();
+    healthy.setCategory("postgresql");
+    healthy.setName("pg-1");
+    healthy.setAgentId("agent-a");
+    healthy.setHealthy(true);
+    healthy.setDownSince(null);
+    when(instanceService.listAgentInstances("agent-a")).thenReturn(List.of(healthy));
+    when(instanceService.findInstanceForUpdate("postgresql", "pg-1"))
+        .thenReturn(Optional.of(healthy));
+    when(instanceService.markAgentInstanceDown(
+            eq("postgresql"), eq("pg-1"), eq("agent-a"), any(Instant.class), anyString()))
+        .thenReturn(1);
+
+    facade.applyAgentDownIfStillDisconnected(
+        "agent-a", "register committed after disconnect", () -> true);
+
+    verify(instanceService)
+        .markAgentInstanceDown(
+            eq("postgresql"), eq("pg-1"), eq("agent-a"), any(Instant.class), anyString());
+    verify(auditService, atLeastOnce()).record(any());
+  }
+
+  @Test
+  void applyAgentDown_doesNotTakeAgentRowLock() {
+    AgentRegistryFacade facade = facade();
+    when(agentRegistryService.findAgent("agent-a")).thenReturn(Optional.empty());
+
+    facade.applyAgentDown("agent-a", "ws closed: 1000");
+
+    verify(agentRegistryService, never()).findAgentForUpdate(anyString());
   }
 
   @Test

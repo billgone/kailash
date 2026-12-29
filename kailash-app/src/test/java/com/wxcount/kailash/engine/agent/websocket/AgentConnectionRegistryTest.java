@@ -33,6 +33,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -425,7 +426,8 @@ class AgentConnectionRegistryTest {
     assertThat(response.result()).isEqualTo(committed);
 
     verify(agentRegistryFacade)
-        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+        .applyAgentDownIfStillDisconnected(
+            eq(AGENT_ID), contains("register committed after disconnect"), any());
     verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
     verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
   }
@@ -448,7 +450,38 @@ class AgentConnectionRegistryTest {
 
     assertThat(successor.get()).isNotNull();
     verify(agentRegistryFacade, never())
-        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+        .applyAgentDownIfStillDisconnected(
+            eq(AGENT_ID), contains("register committed after disconnect"), any());
+
+    verify(agentMetricsFacade).onAgentRegistered(AGENT_ID);
+    verify(agentReconcileFacade).reconcileOnReconnect(AGENT_ID);
+  }
+
+  @Test
+  void registerCommittedAfterDisconnectRechecksConnectionUnderFacadeLock() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    AtomicReference<Boolean> decidedUnderLock = new AtomicReference<>();
+    when(agentRegistryFacade.register(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              connectionClosed(session);
+              return new AgentMessages.RegisterResponse("1.2.3", 10);
+            });
+    doAnswer(
+            invocation -> {
+
+              establishedSession(AGENT_ID);
+              BooleanSupplier stillDisconnected = invocation.getArgument(2);
+              decidedUnderLock.set(stillDisconnected.getAsBoolean());
+              return null;
+            })
+        .when(agentRegistryFacade)
+        .applyAgentDownIfStillDisconnected(any(), any(), any());
+
+    call("agent.register", registerParams(), session).join();
+
+    assertThat(decidedUnderLock.get()).isFalse();
   }
 
   @Test
@@ -457,7 +490,8 @@ class AgentConnectionRegistryTest {
     WebSocketSession session = establishedSession(AGENT_ID);
     doThrow(new IllegalStateException("meta db unreachable"))
         .when(agentRegistryFacade)
-        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+        .applyAgentDownIfStillDisconnected(
+            eq(AGENT_ID), contains("register committed after disconnect"), any());
     when(agentRegistryFacade.register(any(), any()))
         .thenAnswer(
             invocation -> {

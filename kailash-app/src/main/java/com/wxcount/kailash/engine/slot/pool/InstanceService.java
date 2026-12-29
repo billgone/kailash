@@ -243,7 +243,7 @@ public class InstanceService {
               + " has "
               + active
               + " active slots but was not declared in this register (full replacement rejected;"
-              + " release the slots or keep the instance in agent.yml)");
+              + " release the slots or keep the instance in agent.yml, then restart the agent)");
     }
     instanceRepository.deleteByCategoryAndName(category, name);
     log.info(
