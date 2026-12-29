@@ -39,6 +39,9 @@ public class AgentOperationProperties {
   private Duration reconcileTimeout = Duration.ofSeconds(30);
 
   @DurationUnit(ChronoUnit.SECONDS)
+  private Duration heartbeatInterval = Duration.ofSeconds(10);
+
+  @DurationUnit(ChronoUnit.SECONDS)
   private Duration pingSilence = Duration.ofSeconds(30);
 
   @DurationUnit(ChronoUnit.SECONDS)
@@ -52,6 +55,14 @@ public class AgentOperationProperties {
 
   public void setReconcileTimeout(Duration reconcileTimeout) {
     this.reconcileTimeout = reconcileTimeout;
+  }
+
+  public Duration getHeartbeatInterval() {
+    return heartbeatInterval;
+  }
+
+  public void setHeartbeatInterval(Duration heartbeatInterval) {
+    this.heartbeatInterval = heartbeatInterval;
   }
 
   public Duration getPingSilence() {
@@ -176,6 +187,21 @@ public class AgentOperationProperties {
     requirePositive(
         "kailash.agent.operation-retention-scan-interval", operationRetentionScanInterval);
     requirePositive("kailash.agent.reconcile-timeout", reconcileTimeout);
+    requirePositive("kailash.agent.heartbeat-interval", heartbeatInterval);
+    if (heartbeatInterval.compareTo(Duration.ofSeconds(60)) > 0) {
+      throw new InternalErrorException(
+          SystemErrorCode.CONFIGURATION_ERROR,
+          "kailash.agent.heartbeat-interval must be <= 60s, got: "
+              + heartbeatInterval
+              + "; set it to a whole number of seconds from 1s to 60s");
+    }
+    if (heartbeatInterval.toMillis() % 1000 != 0) {
+      throw new InternalErrorException(
+          SystemErrorCode.CONFIGURATION_ERROR,
+          "kailash.agent.heartbeat-interval must be a whole number of seconds, got: "
+              + heartbeatInterval
+              + "; set it to a whole number of seconds from 1s to 60s");
+    }
     requirePositive("kailash.agent.ping-silence", pingSilence);
     requirePositive("kailash.agent.probe-timeout", probeTimeout);
     if (heartbeatUnhealthyStrikes < 1) {

@@ -54,7 +54,13 @@ public enum AgentErrorCode implements StandardErrorCode {
    * instruction was already delivered and may have executed; only the response was replaced by a
    * compact error. Check the slot/resource state before retrying.
    */
-  AGENT_RESPONSE_TOO_LARGE("AGENT", 1005, "kailash.agent.response_too_large", 502);
+  AGENT_RESPONSE_TOO_LARGE("AGENT", 1005, "kailash.agent.response_too_large", 502),
+
+  /**
+   * The agent version is newer than the control plane version; the control plane rejects it (409
+   * Conflict). Upgrade the control plane to at least the agent's version, then restart the agent.
+   */
+  AGENT_VERSION_INCOMPATIBLE("AGENT", 1006, "kailash.agent.version_incompatible", 409);
 
   private final String modulePrefix;
   private final int sequence;

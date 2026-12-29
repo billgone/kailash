@@ -8,6 +8,8 @@ import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.agent.repository.OperationEntity.OperationType;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -110,6 +112,33 @@ class AgentOperationPropertiesTest {
 
     properties.setPingSilence(Duration.ofSeconds(120));
     assertThat(properties.getPingSilence()).isEqualTo(Duration.ofSeconds(120));
+  }
+
+  @Test
+  void heartbeatIntervalDefaultsToTenSeconds() {
+    assertThat(new AgentOperationProperties().getHeartbeatInterval())
+        .isEqualTo(Duration.ofSeconds(10));
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {0L, -1_000L, 500L, 1_500L, 61_000L})
+  void heartbeatIntervalRejectsOutOfRange(long milliseconds) {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.setHeartbeatInterval(Duration.ofMillis(milliseconds));
+
+    assertThatThrownBy(properties::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("kailash.agent.heartbeat-interval")
+        .hasMessageContaining(Duration.ofMillis(milliseconds).toString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {1_000L, 10_000L, 60_000L})
+  void heartbeatIntervalAcceptsWholeSecondsInRange(long milliseconds) {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.setHeartbeatInterval(Duration.ofMillis(milliseconds));
+
+    assertThatCode(properties::validate).doesNotThrowAnyException();
   }
 
   @Test

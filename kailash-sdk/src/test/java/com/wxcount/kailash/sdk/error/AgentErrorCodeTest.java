@@ -52,6 +52,15 @@ class AgentErrorCodeTest {
   }
 
   @Test
+  void versionIncompatible_codeAndHttpStatus() {
+    assertEquals("AGENT-1006", AgentErrorCode.AGENT_VERSION_INCOMPATIBLE.code());
+    assertEquals(409, AgentErrorCode.AGENT_VERSION_INCOMPATIBLE.httpStatus());
+    assertEquals(
+        "kailash.agent.version_incompatible",
+        AgentErrorCode.AGENT_VERSION_INCOMPATIBLE.messageKey());
+  }
+
+  @Test
   void allCodesAndMessageKeys_unique() {
     Set<String> codes = new HashSet<>();
     Set<String> keys = new HashSet<>();
