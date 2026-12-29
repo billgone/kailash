@@ -231,8 +231,8 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     return error instanceof JsonRpcException rpcError
         && rpcError.getErrorCode() == IjsonrpcErrorCode.CONNECTION_FAILED
         && rpcError.getMessage() != null
-        && (rpcError.getMessage().startsWith("disconnected")
-            || rpcError.getMessage().equals("superseded"));
+        && ("superseded".equals(rpcError.getMessage())
+            || rpcError.getMessage().startsWith("disconnected"));
   }
 
   boolean acceptRegistration(int gen, Object token) {
