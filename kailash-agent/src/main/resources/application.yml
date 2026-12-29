@@ -24,6 +24,8 @@ agent:
 
   control-plane-url: ${AGENT_CONTROL_PLANE_URL:http://kailash:18080}
   control-plane-timeout: 45s
+  register-timeout: 30s
+
   heartbeat-interval: 10s
 
   reconnect-min-backoff: 1s

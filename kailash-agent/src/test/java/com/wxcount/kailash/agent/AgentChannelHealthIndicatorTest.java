@@ -21,32 +21,62 @@ class AgentChannelHealthIndicatorTest {
 
   @Test
   void downWhenNeverConnected() {
-    when(runner.channelHealth()).thenReturn(new ChannelHealth(false, false, 0));
+    when(runner.channelHealth())
+        .thenReturn(new ChannelHealth(false, false, false, 0, 0, null, "0.11.5", null));
 
     Health health = indicator.health();
 
-    assertThat(health.getStatus()).as("从未建立连接（启动失败/控制面不可达）必须 DOWN——不再假 UP").isEqualTo(Status.DOWN);
-    assertThat(health.getDetails()).containsKey("reason");
+    assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+    assertThat(health.getDetails())
+        .containsOnlyKeys("connected", "registered", "connectionsEstablished", "agentVersion")
+        .containsEntry("connected", false)
+        .containsEntry("registered", false)
+        .containsEntry("connectionsEstablished", 0)
+        .containsEntry("agentVersion", "0.11.5");
   }
 
   @Test
-  void downWhenConnectedButRegisterNotSent() {
-    when(runner.channelHealth()).thenReturn(new ChannelHealth(true, false, 1));
+  void downWhenConnectedButRegisterNotAccepted() {
+    when(runner.channelHealth())
+        .thenReturn(new ChannelHealth(true, false, false, 1, 0, null, "0.11.5", null));
 
     Health health = indicator.health();
 
-    assertThat(health.getStatus()).as("连接建立但 register 未发出（瞬态中间态）DOWN").isEqualTo(Status.DOWN);
+    assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+    assertThat(health.getDetails())
+        .containsEntry("connected", true)
+        .containsEntry("registered", false);
+  }
+
+  @Test
+  void downWhenRegisterStopped() {
+    when(runner.channelHealth())
+        .thenReturn(
+            new ChannelHealth(
+                true, false, true, 1, 409, "kailash.slot.instance_agent_mismatch", "0.11.5", null));
+
+    Health health = indicator.health();
+
+    assertThat(health.getStatus()).isEqualTo(Status.DOWN);
+    assertThat(health.getDetails())
+        .containsEntry("stopped", true)
+        .containsEntry("httpStatus", 409)
+        .containsEntry("messageKey", "kailash.slot.instance_agent_mismatch")
+        .doesNotContainKey("message")
+        .doesNotContainValue("instance owned by another agent");
   }
 
   @Test
   void upWhenConnectedAndRegistered() {
-    when(runner.channelHealth()).thenReturn(new ChannelHealth(true, true, 3));
+    when(runner.channelHealth())
+        .thenReturn(new ChannelHealth(true, true, false, 3, 0, null, "0.11.5", "0.11.7"));
 
     Health health = indicator.health();
 
     assertThat(health.getStatus()).isEqualTo(Status.UP);
     assertThat(health.getDetails())
-        .as("UP detail 带连接重建计数（持续增长 = 注册被反复拒的运维信号）")
-        .containsEntry("connectionsEstablished", 3);
+        .containsEntry("connectionsEstablished", 3)
+        .containsEntry("agentVersion", "0.11.5")
+        .containsEntry("engineVersion", "0.11.7");
   }
 }

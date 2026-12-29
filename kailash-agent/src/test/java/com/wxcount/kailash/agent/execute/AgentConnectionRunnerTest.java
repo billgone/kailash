@@ -7,7 +7,11 @@ package com.wxcount.kailash.agent.execute;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.ServiceUnavailableException;
+import com.wxcount.ijsonrpc.IjsonrpcErrorCode;
 import com.wxcount.ijsonrpc.JsonRpcClient;
+import com.wxcount.ijsonrpc.JsonRpcError;
+import com.wxcount.ijsonrpc.JsonRpcException;
+import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
 import com.wxcount.kailash.agentcore.kernel.AgentDriverRegistry;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
@@ -27,13 +31,22 @@ import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.info.BuildProperties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -41,6 +54,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -58,6 +73,7 @@ class AgentConnectionRunnerTest {
   private JsonRpcClient client;
   private AgentOperationExecutor executor;
   private AgentConnectionRunner runner;
+  private CompletableFuture<JsonRpcResponse> registerFuture;
 
   @BeforeEach
   void setUp() {
@@ -74,6 +90,7 @@ class AgentConnectionRunnerTest {
     executor = mock(AgentOperationExecutor.class);
 
     when(executor.drainCompletedReports()).thenReturn(java.util.List.of());
+    stubRegister();
     runner = newRunner();
   }
 
@@ -97,7 +114,13 @@ class AgentConnectionRunnerTest {
     ArgumentCaptor<Runnable> connectedCaptor = ArgumentCaptor.forClass(Runnable.class);
     verify(client).onConnected(connectedCaptor.capture());
     connectedCaptor.getValue().run();
-    verify(client).notify(eq("agent.register"), any());
+    verify(client).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+
+    ArgumentCaptor<Runnable> disconnectedCaptor = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onDisconnected(disconnectedCaptor.capture());
+    disconnectedCaptor.getValue().run();
+    assertThat(runner.channelHealth().connected()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
   }
 
   @Test
@@ -110,6 +133,236 @@ class AgentConnectionRunnerTest {
   }
 
   @Test
+  void runRejectsUnparseableBuildVersion() {
+    runner =
+        new AgentConnectionRunner(
+            properties,
+            new LocalAgentInstanceCatalog(properties),
+            new AgentDriverRegistry(List.of(driver)),
+            executor,
+            tokenClient,
+            client,
+            buildProperties("0.12.0-rc1"));
+
+    assertThatThrownBy(() -> runner.run(null)).isInstanceOf(InternalErrorException.class);
+    verify(client, never()).connect(any(), any());
+  }
+
+  @Test
+  void runSendsRegisterOnlyAfterConnectAndWaitsForResponse() {
+    runner.run(null);
+
+    ArgumentCaptor<Runnable> connected = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onConnected(connected.capture());
+    connected.getValue().run();
+
+    ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
+    var inOrder = inOrder(client);
+    inOrder.verify(client).connect(EXPECTED_WS_URI, "Bearer tok-1");
+    inOrder
+        .verify(client)
+        .invoke(eq("agent.register"), params.capture(), eq(Duration.ofSeconds(30)));
+    assertThat(((AgentMessages.RegisterRequest) params.getValue()).agentVersion())
+        .isEqualTo("0.11.5");
+    assertThat(runner.channelHealth().registered()).isFalse();
+    assertThat(runner.channelHealth().agentVersion()).isEqualTo("0.11.5");
+    assertThat(runner.channelHealth().engineVersion()).isNull();
+    verify(client, never()).notify(eq("agent.results"), any());
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  @Test
+  void registerAcceptedAppliesIntervalAndReportsResults() throws Exception {
+    properties.setHeartbeatInterval(Duration.ofMillis(80));
+    runner = newRunner();
+    runner.run(null);
+    runner.onConnected();
+    var unconfirmed =
+        List.of(new AgentMessages.OpReport("op-1", "completed", "SUCCEEDED", "{\"ok\":true}"));
+    when(executor.drainCompletedReports()).thenReturn(unconfirmed);
+
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+
+    assertThat(runner.channelHealth().registered()).isTrue();
+    assertThat(runner.channelHealth().engineVersion()).isEqualTo("1.2.3");
+    var inOrder = inOrder(client);
+    inOrder.verify(client).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+    inOrder.verify(client).notify("agent.results", unconfirmed);
+    awaitHeartbeatTick();
+  }
+
+  @Test
+  void registerRejectedWith4xxStopsChannelAndKeepsProcess() throws Exception {
+    properties.setHeartbeatInterval(Duration.ofMillis(80));
+    runner = newRunner();
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(registerRejected(409));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    assertThat(runner.channelHealth().rejectHttpStatus()).isEqualTo(409);
+    assertThat(runner.channelHealth().rejectMessageKey())
+        .isEqualTo("kailash.slot.instance_agent_mismatch");
+    verify(client).shutdown();
+    verify(client, never()).disconnect();
+    Thread.sleep(160);
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+    int tokenCallsBeforeStop = tokenClient.calls.get();
+    runner.ensureConnection();
+    assertThat(tokenClient.calls.get()).isEqualTo(tokenCallsBeforeStop);
+    clearInvocations(client);
+    runner.ensureConnection();
+    verify(client, never()).connect(any(), any());
+  }
+
+  @Test
+  void registerMethodNotFoundStopsChannel() {
+    runner.onConnected();
+    registerFuture.complete(
+        JsonRpcResponse.failure(
+            1, new JsonRpcError(JsonRpcError.METHOD_NOT_FOUND, "missing", null)));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectMessageKey()).isEqualTo("ijsonrpc.METHOD_NOT_FOUND");
+    verify(client).shutdown();
+  }
+
+  @Test
+  void oversizedRegisterRequestStopsChannel() {
+    runner.onConnected();
+    registerFuture.completeExceptionally(
+        new JsonRpcException(IjsonrpcErrorCode.MESSAGE_TOO_LARGE, "request too large"));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectMessageKey()).isEqualTo("ijsonrpc.message_too_large");
+    verify(client).shutdown();
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidRegisterResults")
+  void invalidSuccessResponseStopsChannel(Map<String, Object> result) throws Exception {
+    properties.setHeartbeatInterval(Duration.ofMillis(80));
+    runner = newRunner();
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(JsonRpcResponse.success(1, result));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectMessageKey()).isEqualTo("invalid_register_response");
+    verify(client).shutdown();
+    Thread.sleep(160);
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  private static Stream<Arguments> invalidRegisterResults() {
+    return Stream.of(
+        Arguments.of(registerResult("1.2.3", 0)),
+        Arguments.of(registerResult("1.2.3", 3601)),
+        Arguments.of(registerResult("1.2.3", 10.5)),
+        Arguments.of(registerResult("x", 1)));
+  }
+
+  @Test
+  void malformedRejectionMetadataDoesNotEscapeCallback() {
+    runner.run(null);
+    runner.onConnected();
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("httpStatus", 409);
+    data.put("messageKey", Map.of("unexpected", true));
+    data.put("message", List.of("unexpected"));
+
+    registerFuture.complete(
+        JsonRpcResponse.failure(
+            1, new JsonRpcError(JsonRpcError.APPLICATION_ERROR, "register rejected", data)));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectHttpStatus()).isEqualTo(409);
+    assertThat(runner.channelHealth().rejectMessageKey()).isNull();
+    verify(client).shutdown();
+  }
+
+  @Test
+  void registerTimeoutIsRetryableAndCallsDisconnect() {
+    runner.onConnected();
+    registerFuture.completeExceptionally(
+        new JsonRpcException(IjsonrpcErrorCode.INVOKE_TIMEOUT, "timeout"));
+
+    verify(client).disconnect();
+    assertThat(runner.channelHealth().stopped()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    runner.onConnected();
+    verify(client, times(2)).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+  }
+
+  @Test
+  void engineInternalErrorIsRetryable() {
+    runner.onConnected();
+    registerFuture.complete(
+        JsonRpcResponse.failure(1, new JsonRpcError(JsonRpcError.INTERNAL_ERROR, "boom", null)));
+
+    verify(client).disconnect();
+    assertThat(runner.channelHealth().stopped()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
+  }
+
+  @Test
+  void disconnectedNotificationClearsFlagsAndCancelsHeartbeat() throws Exception {
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    awaitHeartbeatTick();
+    ArgumentCaptor<Runnable> disconnected = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onDisconnected(disconnected.capture());
+
+    disconnected.getValue().run();
+
+    assertThat(runner.channelHealth().connected()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    assertThat(runner.channelHealth().engineVersion()).isEqualTo("1.2.3");
+    clearInvocations(client);
+    Thread.sleep(1_100);
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  @Test
+  void staleRegisterResultIsIgnored() {
+    runner.run(null);
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> firstRegister = registerFuture;
+    ArgumentCaptor<Runnable> disconnected = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onDisconnected(disconnected.capture());
+    disconnected.getValue().run();
+    runner.onConnected();
+    verify(client, times(2)).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+
+    firstRegister.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+
+    assertThat(runner.channelHealth().connected()).isTrue();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    assertThat(runner.channelHealth().engineVersion()).isNull();
+    verify(client, never()).notify(eq("agent.results"), any());
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  @Test
+  void connectionMaintenanceRunsAtLocalInterval() throws Exception {
+    properties.setHeartbeatInterval(Duration.ofMillis(80));
+    runner = newRunner();
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    int tokenCallsBeforeWait = tokenClient.calls.get();
+
+    long deadline = System.nanoTime() + Duration.ofSeconds(1).toNanos();
+    while (tokenClient.calls.get() <= tokenCallsBeforeWait && System.nanoTime() < deadline) {
+      Thread.sleep(20);
+    }
+    assertThat(tokenClient.calls.get()).isGreaterThan(tokenCallsBeforeWait);
+    verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  @Test
   void runFailsFastWhenDriverDeclarationValidationFails() {
     driver.declarationFailure =
         new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "invalid endpoint shape");
@@ -119,7 +372,7 @@ class AgentConnectionRunnerTest {
         .hasMessageContaining("invalid endpoint shape");
     verify(client, never()).connect(any(), any());
 
-    verify(client, never()).notify(eq("agent.register"), any());
+    verify(client, never()).invoke(eq("agent.register"), any(), any());
 
   }
 
@@ -144,7 +397,7 @@ class AgentConnectionRunnerTest {
         .hasMessageContaining("does not provide extension");
     verify(client, never()).connect(any(), any());
 
-    verify(client, never()).notify(eq("agent.register"), any());
+    verify(client, never()).invoke(eq("agent.register"), any(), any());
 
   }
 
@@ -173,7 +426,7 @@ class AgentConnectionRunnerTest {
     runner.onConnected();
 
     ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
-    verify(client).notify(eq("agent.register"), params.capture());
+    verify(client).invoke(eq("agent.register"), params.capture(), eq(Duration.ofSeconds(30)));
     AgentMessages.RegisterRequest request = (AgentMessages.RegisterRequest) params.getValue();
     assertThat(request.instances()).hasSize(1);
     assertThat(request.instances().get(0).name()).isEqualTo("inst-1");
@@ -190,7 +443,7 @@ class AgentConnectionRunnerTest {
     runner.onConnected();
 
     ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
-    verify(client).notify(eq("agent.register"), params.capture());
+    verify(client).invoke(eq("agent.register"), params.capture(), eq(Duration.ofSeconds(30)));
     AgentMessages.RegisterRequest request = (AgentMessages.RegisterRequest) params.getValue();
     assertThat(request.instances().get(0).supportedVersions()).isNull();
   }
@@ -200,19 +453,21 @@ class AgentConnectionRunnerTest {
     List<AgentMessages.OpReport> unconfirmed =
         List.of(new AgentMessages.OpReport("op-1", "completed", "SUCCEEDED", "{\"ok\":true}"));
     when(executor.drainCompletedReports()).thenReturn(unconfirmed);
-
+    runner.run(null);
     runner.onConnected();
+    verify(client, never()).notify(eq("agent.results"), any());
 
-    var inOrder = org.mockito.Mockito.inOrder(client);
-    inOrder.verify(client).notify(eq("agent.register"), any());
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+
+    var inOrder = inOrder(client);
+    inOrder.verify(client).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
     inOrder.verify(client).notify("agent.results", unconfirmed);
   }
 
   @Test
   void onConnectedSkipsResultsNotifyWhenTableEmpty() {
     runner.onConnected();
-
-    verify(client).notify(eq("agent.register"), any());
+    verify(client).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
     verify(client, never()).notify(eq("agent.results"), any());
   }
 
@@ -263,23 +518,24 @@ class AgentConnectionRunnerTest {
 
   @Test
   void channelHealthFlipsOnConnectAndDestroy() throws Exception {
-    assertThat(runner.channelHealth().connected())
-        .as("从未连接：connected=false（健康指示器 DOWN 的数据源）")
-        .isFalse();
+    assertThat(runner.channelHealth().connected()).isFalse();
     assertThat(runner.channelHealth().registered()).isFalse();
-
-    runner.onConnected();
-
-    assertThat(runner.channelHealth().connected()).isTrue();
-    assertThat(runner.channelHealth().registered()).isTrue();
-    assertThat(runner.channelHealth().connectionsEstablished()).isEqualTo(1);
-
-    runner.onConnected();
-    assertThat(runner.channelHealth().connectionsEstablished()).isEqualTo(2);
+    assertThat(runner.channelHealth().agentVersion()).isEqualTo("0.11.5");
 
     runner.run(null);
+    runner.onConnected();
+    assertThat(runner.channelHealth().connected()).isTrue();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    assertThat(runner.channelHealth().connectionsEstablished()).isEqualTo(1);
+
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    assertThat(runner.channelHealth().registered()).isTrue();
+    runner.onConnected();
+    assertThat(runner.channelHealth().connectionsEstablished()).isEqualTo(2);
+    assertThat(runner.channelHealth().registered()).isFalse();
+
     runner.destroy();
-    assertThat(runner.channelHealth().connected()).as("停机后复位 DOWN").isFalse();
+    assertThat(runner.channelHealth().connected()).isFalse();
     assertThat(runner.channelHealth().registered()).isFalse();
   }
 
@@ -348,13 +604,12 @@ class AgentConnectionRunnerTest {
 
   @Test
   void heartbeatScheduledAtConfiguredInterval() throws Exception {
-    properties.setHeartbeatInterval(Duration.ofMillis(80));
-    runner = newRunner();
     runner.run(null);
+    runner.onConnected();
+
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
 
     awaitHeartbeatTick();
-
-    runner.destroy();
   }
 
   @Test
@@ -393,6 +648,37 @@ class AgentConnectionRunnerTest {
     assertThatCode(() -> runner.destroy()).doesNotThrowAnyException();
   }
 
+  private static BuildProperties buildProperties(String version) {
+    java.util.Properties values = new java.util.Properties();
+    values.setProperty("version", version);
+    return new BuildProperties(values);
+  }
+
+  private void stubRegister() {
+    when(client.invoke(eq("agent.register"), any(), any()))
+        .thenAnswer(
+            invocation -> {
+              registerFuture = new CompletableFuture<>();
+              return registerFuture;
+            });
+  }
+
+  private static Map<String, Object> registerResult(String engineVersion, Object intervalSeconds) {
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("engineVersion", engineVersion);
+    result.put("heartbeatIntervalSeconds", intervalSeconds);
+    return result;
+  }
+
+  private static JsonRpcResponse registerRejected(int httpStatus) {
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("httpStatus", httpStatus);
+    data.put("messageKey", "kailash.slot.instance_agent_mismatch");
+    data.put("message", "instance owned by another agent");
+    return JsonRpcResponse.failure(
+        1, new JsonRpcError(JsonRpcError.APPLICATION_ERROR, "register rejected", data));
+  }
+
   private static Instance instance(String name, String category) {
     Instance instance = new Instance();
     instance.setName(name);
@@ -403,13 +689,15 @@ class AgentConnectionRunnerTest {
   }
 
   private AgentConnectionRunner newRunner() {
+    stubRegister();
     return new AgentConnectionRunner(
         properties,
         new LocalAgentInstanceCatalog(properties),
         new AgentDriverRegistry(List.of(driver)),
         executor,
         tokenClient,
-        client);
+        client,
+        buildProperties("0.11.5"));
   }
 
   private void assertWsUri(String controlPlaneUrl, String expectedWsUri) throws Exception {
@@ -423,7 +711,8 @@ class AgentConnectionRunnerTest {
             new AgentDriverRegistry(List.of(driver)),
             executor,
             tokenClient,
-            freshClient);
+            freshClient,
+            buildProperties("0.11.5"));
     derived.run(null);
     verify(freshClient).connect(URI.create(expectedWsUri), "Bearer tok-1");
     derived.destroy();
@@ -452,6 +741,7 @@ class AgentConnectionRunnerTest {
   static class FakeTokenClient extends AgentTokenClient {
 
     String currentToken;
+    final AtomicInteger calls = new AtomicInteger();
     RuntimeException failure;
 
     FakeTokenClient(String initialToken) {
@@ -461,6 +751,7 @@ class AgentConnectionRunnerTest {
 
     @Override
     public String authorizationHeader() {
+      calls.incrementAndGet();
       if (failure != null) {
         throw failure;
       }

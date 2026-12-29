@@ -22,30 +22,23 @@ public class AgentChannelHealthIndicator implements HealthIndicator {
   @Override
   public Health health() {
     ChannelHealth state = runner.channelHealth();
-    if (!state.connected()) {
-      return Health.down()
-          .withDetail("connected", false)
-          .withDetail(
-              "reason",
-              "waiting for WS connection to the control plane (control plane unreachable or"
-                  + " credentials rejected; the client keeps retrying in the background)")
-          .build();
+    Health.Builder builder = state.connected() && state.registered() ? Health.up() : Health.down();
+    builder.withDetail("connected", state.connected());
+    builder.withDetail("registered", state.registered());
+    builder.withDetail("connectionsEstablished", state.connectionsEstablished());
+    builder.withDetail("agentVersion", state.agentVersion());
+    if (state.stopped()) {
+      builder.withDetail("stopped", true);
     }
-    if (!state.registered()) {
-      return Health.down()
-          .withDetail("connected", true)
-          .withDetail(
-              "reason",
-              "WS connected but the register declaration has not been sent yet (transient)")
-          .build();
+    if (state.rejectHttpStatus() != 0) {
+      builder.withDetail("httpStatus", state.rejectHttpStatus());
     }
-    return Health.up()
-        .withDetail("connected", true)
-        .withDetail("connectionsEstablished", state.connectionsEstablished())
-        .withDetail(
-            "note",
-            "register is a fire-and-forget notify; a rejected register closes the connection and"
-                + " shows up as a growing connectionsEstablished count")
-        .build();
+    if (state.rejectMessageKey() != null) {
+      builder.withDetail("messageKey", state.rejectMessageKey());
+    }
+    if (state.engineVersion() != null) {
+      builder.withDetail("engineVersion", state.engineVersion());
+    }
+    return builder.build();
   }
 }
