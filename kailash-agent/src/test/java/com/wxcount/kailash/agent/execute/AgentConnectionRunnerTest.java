@@ -39,6 +39,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -477,7 +478,66 @@ class AgentConnectionRunnerTest {
   }
 
   @Test
-  void expiredConnectionTokenHeartbeatIsDropped() {
+  void staleHeartbeatInstallCannotCancelNewerConnectionHeartbeat() throws Exception {
+    CountDownLatch oldInstallEntered = new CountDownLatch(1);
+    CountDownLatch releaseOldInstall = new CountDownLatch(1);
+    AtomicReference<AgentConnectionRunner.HeartbeatTask> oldTask = new AtomicReference<>();
+    runner =
+        new AgentConnectionRunner(
+            properties,
+            new LocalAgentInstanceCatalog(properties),
+            new AgentDriverRegistry(List.of(driver)),
+            executor,
+            tokenClient,
+            client,
+            buildProperties("0.11.5")) {
+          @Override
+          void installHeartbeatTask(AgentConnectionRunner.HeartbeatTask task) {
+            if (task.generation() == 2) {
+              oldTask.set(task);
+              oldInstallEntered.countDown();
+              try {
+                assertThat(releaseOldInstall.await(5, TimeUnit.SECONDS)).isTrue();
+              } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(e);
+              }
+            }
+            super.installHeartbeatTask(task);
+          }
+        };
+    runner.run(null);
+    runner.onConnected();
+    ArgumentCaptor<Runnable> disconnected = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onDisconnected(disconnected.capture());
+    disconnected.getValue().run();
+    currentToken = new Object();
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> secondRegister = registerFuture;
+    Thread completion =
+        new Thread(
+            () -> secondRegister.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1))),
+            "h2-register-completion");
+    completion.start();
+    assertThat(oldInstallEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+    disconnected.getValue().run();
+    currentToken = new Object();
+    runner.onConnected();
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    releaseOldInstall.countDown();
+    completion.join(5_000);
+
+    assertThat(completion.isAlive()).isFalse();
+    assertThat(oldTask.get().future().isCancelled()).isTrue();
+    awaitHeartbeatTick();
+    ArgumentCaptor<Object> token = ArgumentCaptor.forClass(Object.class);
+    verify(client).notify(token.capture(), eq("agent.heartbeat"), any());
+    assertThat(token.getValue()).isSameAs(currentToken);
+  }
+
+  @Test
+  void staleConnectionTokenDropsHeartbeatAndResults() {
     runner.run(null);
     runner.onConnected();
     Object oldToken = currentToken;
@@ -490,8 +550,11 @@ class AgentConnectionRunnerTest {
     clearInvocations(client);
 
     runner.heartbeatOnce(1, oldToken);
+    runner.sendResults(
+        1, oldToken, List.of(new AgentMessages.OpReport("op-old", "completed", "SUCCEEDED", "{}")));
 
     verify(client, never()).notify(any(), eq("agent.heartbeat"), any());
+    verify(client, never()).notify(any(), eq("agent.results"), any());
     assertThat(runner.channelHealth().connected()).isTrue();
     assertThat(runner.channelHealth().registered()).isFalse();
   }

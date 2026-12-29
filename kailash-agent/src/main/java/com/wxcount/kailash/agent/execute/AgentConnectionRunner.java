@@ -247,32 +247,60 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   }
 
   private void scheduleHeartbeat(int gen, Object token, long seconds) {
-    if (!isCurrent(gen, token)) {
+    if (!reserveHeartbeat(gen, token)) {
       return;
     }
     long periodMs = TimeUnit.SECONDS.toMillis(seconds);
     ScheduledFuture<?> future =
         scheduler.scheduleAtFixedRate(
             () -> heartbeatOnce(gen, token), periodMs, periodMs, TimeUnit.MILLISECONDS);
+    if (!isHeartbeatReserved(gen, token)) {
+      future.cancel(false);
+      return;
+    }
     installHeartbeatTask(new HeartbeatTask(gen, token, future));
   }
 
-  private void installHeartbeatTask(HeartbeatTask task) {
+  private boolean reserveHeartbeat(int gen, Object token) {
     while (true) {
+      RegistrationState current = registration.get();
+      if (!isCurrent(gen, token) || current.heartbeatGeneration() != 0) {
+        return false;
+      }
+      if (registration.compareAndSet(current, current.heartbeatReserved())) {
+        return true;
+      }
+    }
+  }
+
+  private boolean isHeartbeatReserved(int gen, Object token) {
+    RegistrationState current = registration.get();
+    return isCurrent(gen, token) && current.heartbeatGeneration() == gen;
+  }
+
+  @SuppressWarnings("PMD.CompareObjectsWithEquals")
+  void installHeartbeatTask(HeartbeatTask task) {
+    while (true) {
+      if (!isHeartbeatReserved(task.generation(), task.connectionToken())) {
+        task.future().cancel(false);
+        return;
+      }
       HeartbeatTask current = heartbeatTask.get();
       if (current == null) {
         if (heartbeatTask.compareAndSet(null, task)) {
           return;
         }
       } else {
+        if (current.generation() >= task.generation()) {
+          if (current != task) {
+            task.future().cancel(false);
+          }
+          return;
+        }
         current.future().cancel(false);
         if (heartbeatTask.compareAndSet(current, null)) {
           continue;
         }
-      }
-      if (!isCurrent(task.generation(), task.connectionToken())) {
-        task.future().cancel(false);
-        return;
       }
     }
   }
@@ -406,7 +434,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     sendResults(current.generation(), current.connectionToken(), reports);
   }
 
-  private void sendResults(int gen, Object token, List<AgentMessages.OpReport> reports) {
+  void sendResults(int gen, Object token, List<AgentMessages.OpReport> reports) {
     if (reports.isEmpty() || !isCurrent(gen, token)) {
       return;
     }
@@ -490,30 +518,38 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       boolean registered,
       boolean inFlight,
       boolean stopped,
+      int heartbeatGeneration,
       Object connectionToken) {
 
     RegistrationState() {
-      this(0, false, false, false, false, null);
+      this(0, false, false, false, false, 0, null);
     }
 
     RegistrationState connected(Object token) {
-      return new RegistrationState(generation + 1, true, false, true, stopped, token);
+      return new RegistrationState(generation + 1, true, false, true, stopped, 0, token);
     }
 
     RegistrationState accepted() {
-      return new RegistrationState(generation, connected, true, false, stopped, connectionToken);
+      return new RegistrationState(
+          generation, connected, true, false, stopped, heartbeatGeneration, connectionToken);
     }
 
     RegistrationState registerFinished() {
-      return new RegistrationState(generation, connected, false, false, stopped, connectionToken);
+      return new RegistrationState(
+          generation, connected, false, false, stopped, heartbeatGeneration, connectionToken);
     }
 
     RegistrationState disconnected() {
-      return new RegistrationState(generation, false, false, false, stopped, null);
+      return new RegistrationState(generation, false, false, false, stopped, 0, null);
     }
 
     RegistrationState terminal() {
-      return new RegistrationState(generation, false, false, false, true, null);
+      return new RegistrationState(generation, false, false, false, true, 0, null);
+    }
+
+    RegistrationState heartbeatReserved() {
+      return new RegistrationState(
+          generation, connected, registered, inFlight, stopped, generation, connectionToken);
     }
 
     boolean matches(int expectedGeneration, Object expectedToken) {
