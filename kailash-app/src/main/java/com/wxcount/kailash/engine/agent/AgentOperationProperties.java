@@ -195,7 +195,8 @@ public class AgentOperationProperties {
               + heartbeatInterval
               + "; set it to a whole number of seconds from 1s to 60s");
     }
-    if (heartbeatInterval.toMillis() % 1000 != 0) {
+
+    if (heartbeatInterval.getNano() != 0 || heartbeatInterval.getSeconds() < 1) {
       throw new InternalErrorException(
           SystemErrorCode.CONFIGURATION_ERROR,
           "kailash.agent.heartbeat-interval must be a whole number of seconds, got: "

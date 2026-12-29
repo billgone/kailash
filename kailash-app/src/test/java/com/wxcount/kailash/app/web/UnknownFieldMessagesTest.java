@@ -53,4 +53,17 @@ class UnknownFieldMessagesTest {
         "unknown field \"idempotencyKey\" for category \"redis\" (valid fields: timeoutSeconds)",
         UnknownFieldMessages.unknownField("idempotencyKey", List.of("timeoutSeconds"), "redis"));
   }
+
+  @Test
+  @DisplayName(
+      "sanitizeValue renders null, strips control characters and truncates like property names")
+  void sanitizeValueSharesPropertySanitizing() {
+    assertEquals("null", UnknownFieldMessages.sanitizeValue(null), "null 值渲染为字面量 null");
+    assertEquals("0", UnknownFieldMessages.sanitizeValue(0), "非字符串值按 toString");
+
+    String hostile = "01.2.3\n" + "x".repeat(300);
+    String sanitized = UnknownFieldMessages.sanitizeValue(hostile);
+    assertEquals("01.2.3" + "x".repeat(194) + "...", sanitized, "去换行后截断为 200 字符 + \"...\"");
+    assertFalse(sanitized.contains("\n"), "回显值不得含换行（防多行日志伪造）：" + sanitized);
+  }
 }

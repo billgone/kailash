@@ -24,6 +24,10 @@ public final class UnknownFieldMessages {
         : clean;
   }
 
+  public static String sanitizeValue(Object value) {
+    return sanitizeProperty(String.valueOf(value));
+  }
+
   public static String categoryOf(PropertyBindingException pbe) {
     Class<?> referring = pbe.getReferringClass();
     if (referring == null) {

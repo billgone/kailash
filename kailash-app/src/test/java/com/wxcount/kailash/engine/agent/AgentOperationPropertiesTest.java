@@ -146,12 +146,26 @@ class AgentOperationPropertiesTest {
   }
 
   @ParameterizedTest
+  @ValueSource(longs = {1L, 1_000L, 500_000L, 999_000L})
+  void heartbeatIntervalRejectsSubMillisecondFractions(long nanos) {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.setHeartbeatInterval(Duration.ofNanos(nanos));
+
+    assertThatThrownBy(properties::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("kailash.agent.heartbeat-interval")
+        .hasMessageContaining(Duration.ofNanos(nanos).toString());
+  }
+
+  @ParameterizedTest
   @ValueSource(longs = {1_000L, 10_000L, 60_000L})
   void heartbeatIntervalAcceptsWholeSecondsInRange(long milliseconds) {
     AgentOperationProperties properties = new AgentOperationProperties();
     properties.setHeartbeatInterval(Duration.ofMillis(milliseconds));
 
     assertThatCode(properties::validate).doesNotThrowAnyException();
+
+    assertThat(properties.getHeartbeatInterval().toSeconds()).isBetween(1L, 60L);
   }
 
   @Test

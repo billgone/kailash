@@ -15,6 +15,7 @@ import com.wxcount.ijsonrpc.JsonRpcServerHandler;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
 import com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest;
 import com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterResponse;
+import com.wxcount.kailash.app.web.UnknownFieldMessages;
 import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
@@ -42,6 +43,7 @@ import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.exc.PropertyBindingException;
 
 @Slf4j
 @Component
@@ -172,8 +174,39 @@ public class AgentConnectionRegistry {
                 req.agentVersion(),
                 req.instances().size());
             RegisterResponse response = agentRegistryFacade.register(principal, req);
-            agentMetricsFacade.onAgentRegistered(principal.username());
-            agentReconcileFacade.reconcileOnReconnect(principal.username());
+            if (!isConnectionServing(principal.username())) {
+
+              log.warn(
+                  "[agent-ws] register committed after disconnect, agentId={}, elapsedMs={}",
+                  principal.username(),
+                  elapsedMillis(startedNanos));
+
+              try {
+                agentRegistryFacade.applyAgentDown(
+                    principal.username(), "register committed after disconnect");
+              } catch (Exception e) {
+                log.error(
+                    "[agent-ws] register committed after disconnect, DOWN flip failed, agentId={}",
+                    principal.username(),
+                    e);
+              }
+              return response;
+            }
+
+            try {
+              agentMetricsFacade.onAgentRegistered(principal.username());
+            } catch (Exception e) {
+              log.error(
+                  "[agent-ws] agent metrics register hook failed, agentId={}",
+                  principal.username(),
+                  e);
+            }
+            try {
+              agentReconcileFacade.reconcileOnReconnect(principal.username());
+            } catch (Exception e) {
+              log.error(
+                  "[agent-ws] reconnect reconcile failed, agentId={}", principal.username(), e);
+            }
             log.info(
                 "[agent-ws] register succeeded, agentId={}, elapsedMs={}, engineVersion={},"
                     + " heartbeatIntervalSeconds={}",
@@ -208,6 +241,10 @@ public class AgentConnectionRegistry {
     return (System.nanoTime() - startedNanos) / 1_000_000;
   }
 
+  private boolean isConnectionServing(String agentId) {
+    return liveSession(agentId) != null;
+  }
+
   @SuppressWarnings("PMD.CloseResource")
   private CompletableFuture<JsonRpcResponse> routeCall(
       String connectionKey, WebSocketSession session, JsonRpcRequest request) {
@@ -227,10 +264,15 @@ public class AgentConnectionRegistry {
         .dispatchAsync(request)
         .thenApply(
             response -> {
-              if (METHOD_REGISTER.equals(request.method()) && isBusinessRejection(response)) {
-                rejectedCloses.add(
-                    new RejectedClose(
-                        connectionKey, session, Instant.now().plus(REJECTED_CLOSE_DELAY)));
+              if (METHOD_REGISTER.equals(request.method())) {
+                if (isBusinessRejection(response)) {
+                  rejectedCloses.add(
+                      new RejectedClose(
+                          connectionKey, session, Instant.now().plus(REJECTED_CLOSE_DELAY)));
+                } else if (response.error() == null) {
+
+                  rejectedCloses.removeIf(entry -> session.equals(entry.session()));
+                }
               }
               return response;
             });
@@ -417,7 +459,7 @@ public class AgentConnectionRegistry {
   private <T> T decode(Object params, Class<T> type) {
     if (params == null) {
       throw new BadRequestException(
-          KailashErrorCode.INVALID_ARGUMENT, "notify params missing for " + type.getSimpleName());
+          KailashErrorCode.INVALID_ARGUMENT, "params missing for " + type.getSimpleName());
     }
     T decoded;
     try {
@@ -425,21 +467,41 @@ public class AgentConnectionRegistry {
     } catch (JacksonException e) {
 
       throw new BadRequestException(
-          KailashErrorCode.INVALID_ARGUMENT,
-          "notify params do not match " + type.getSimpleName() + ": " + e.getMessage(),
-          e);
+          KailashErrorCode.INVALID_ARGUMENT, conversionFailure(type.getSimpleName(), e), e);
     }
     Set<ConstraintViolation<T>> violations = validator.validate(decoded);
     if (!violations.isEmpty()) {
       String detail =
           violations.stream()
-              .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
+              .map(AgentConnectionRegistry::violationDetail)
               .sorted()
               .collect(Collectors.joining("; "));
       throw new BadRequestException(
           KailashErrorCode.INVALID_ARGUMENT, "invalid " + type.getSimpleName() + ": " + detail);
     }
     return decoded;
+  }
+
+  private static String violationDetail(ConstraintViolation<?> violation) {
+    Object invalidValue = violation.getInvalidValue();
+    String actual = UnknownFieldMessages.sanitizeValue(invalidValue);
+    if (invalidValue instanceof CharSequence) {
+      actual = "\"" + actual + "\"";
+    }
+    return violation.getMessage()
+        + " (field: "
+        + violation.getPropertyPath()
+        + ", got: "
+        + actual
+        + ")";
+  }
+
+  private static String conversionFailure(String subject, JacksonException e) {
+    if (e instanceof PropertyBindingException pbe && pbe.getPropertyName() != null) {
+      return UnknownFieldMessages.unknownField(
+          pbe.getPropertyName(), pbe.getKnownPropertyIds(), UnknownFieldMessages.categoryOf(pbe));
+    }
+    return "params do not match " + subject;
   }
 
   private List<AgentMessages.OpReport> decodeOpReports(Object params) {
@@ -452,9 +514,7 @@ public class AgentConnectionRegistry {
     } catch (JacksonException e) {
 
       throw new BadRequestException(
-          KailashErrorCode.INVALID_ARGUMENT,
-          "notify params do not match OpReport array: " + e.getMessage(),
-          e);
+          KailashErrorCode.INVALID_ARGUMENT, conversionFailure("OpReport array", e), e);
     }
   }
 }

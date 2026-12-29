@@ -31,10 +31,10 @@ import java.net.URI;
  * :0} or {@code :65536}. This is exactly the shape {@code MinioInstanceClients.connectionOf}
  * accepts and forwards to minio-java, so an endpoint passing here can never fail later at acquire.
  *
- * <p>WebSocket close reasons are built as {@code "register rejected: " + message} and truncated to
- * 120 bytes, so the reason word is placed before the endpoint value: a long endpoint gets cut off
- * while the reason stays visible. No explanatory sentence follows the short reason hint inside the
- * parentheses, keeping roughly 100 characters of budget for the message body.
+ * <p>When the engine rejects a registration with this message, it goes back to the agent in the
+ * register response's {@code error.data.message}. The WebSocket close reason is the fixed text
+ * {@code "register rejected"} and carries neither this message nor the endpoint value, so nothing
+ * here is truncated to the close-frame limit.
  */
 public final class EndpointShapeValidator {
 

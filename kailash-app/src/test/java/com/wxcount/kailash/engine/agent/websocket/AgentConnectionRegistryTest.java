@@ -4,6 +4,10 @@
  */
 package com.wxcount.kailash.engine.agent.websocket;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.ServiceUnavailableException;
@@ -26,11 +30,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
@@ -40,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -197,6 +204,27 @@ class AgentConnectionRegistryTest {
     return callSlot.get().onCall(AGENT_ID, session, JsonRpcRequest.call(method, params, 1L));
   }
 
+  private static String rejectionMessage(JsonRpcResponse response) {
+    return (String) ((Map<?, ?>) response.error().data()).get("message");
+  }
+
+  private static ListAppender<ILoggingEvent> attachAppender() {
+    Logger logger = (Logger) LoggerFactory.getLogger(AgentConnectionRegistry.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    return appender;
+  }
+
+  private static void detachAppender(ListAppender<ILoggingEvent> appender) {
+    ((Logger) LoggerFactory.getLogger(AgentConnectionRegistry.class)).detachAppender(appender);
+    appender.stop();
+  }
+
+  private static List<ILoggingEvent> errorEvents(ListAppender<ILoggingEvent> appender) {
+    return appender.list.stream().filter(event -> event.getLevel() == Level.ERROR).toList();
+  }
+
   private static AuthContext.CurrentUser agentPrincipal() {
     return new AuthContext.CurrentUser("uid-1", AGENT_ID, UserRole.AGENT, null);
   }
@@ -217,6 +245,15 @@ class AgentConnectionRegistryTest {
   private static Map<String, Object> heartbeatParams() {
     return Map.of(
         "instances", List.of(Map.of("name", "pg-1", "category", "postgresql", "healthy", true)));
+  }
+
+  private static Map<String, Object> instanceSpec() {
+    return new HashMap<>(
+        Map.of(
+            "name", "pg-1",
+            "category", "postgresql",
+            "endpoint", "jdbc:fake://pg-1",
+            "capacity", 5));
   }
 
   @Test
@@ -370,6 +407,148 @@ class AgentConnectionRegistryTest {
   }
 
   @Test
+  void registerCommittedAfterDisconnectReappliesAgentDownAndSkipsFollowUps() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    AgentMessages.RegisterResponse committed = new AgentMessages.RegisterResponse("1.2.3", 10);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenAnswer(
+            invocation -> {
+
+              connectionClosed(session);
+              return committed;
+            });
+
+    JsonRpcResponse response = call("agent.register", registerParams(), session).join();
+
+    assertThat(response.error()).isNull();
+    assertThat(response.result()).isEqualTo(committed);
+
+    verify(agentRegistryFacade)
+        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+    verify(agentMetricsFacade, never()).onAgentRegistered(anyString());
+    verify(agentReconcileFacade, never()).reconcileOnReconnect(anyString());
+  }
+
+  @Test
+  void registerCommittedAfterSupersedeKeepsNewConnectionHealthy() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession oldSession = establishedSession(AGENT_ID);
+    AtomicReference<WebSocketSession> successor = new AtomicReference<>();
+    when(agentRegistryFacade.register(any(), any()))
+        .thenAnswer(
+            invocation -> {
+
+              observingHandler().afterConnectionClosed(oldSession, CloseStatus.GOING_AWAY);
+              successor.set(establishedSession(AGENT_ID));
+              return new AgentMessages.RegisterResponse("1.2.3", 10);
+            });
+
+    call("agent.register", registerParams(), oldSession).join();
+
+    assertThat(successor.get()).isNotNull();
+    verify(agentRegistryFacade, never())
+        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+  }
+
+  @Test
+  void registerCommittedAfterDisconnectCompensationFailureIsLoggedNotEscalated() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    doThrow(new IllegalStateException("meta db unreachable"))
+        .when(agentRegistryFacade)
+        .applyAgentDown(eq(AGENT_ID), contains("register committed after disconnect"));
+    when(agentRegistryFacade.register(any(), any()))
+        .thenAnswer(
+            invocation -> {
+              connectionClosed(session);
+              return new AgentMessages.RegisterResponse("1.2.3", 10);
+            });
+    ListAppender<ILoggingEvent> logs = attachAppender();
+    try {
+      JsonRpcResponse response = call("agent.register", registerParams(), session).join();
+
+      assertThat(response.error()).isNull();
+      assertThat(response.result()).isEqualTo(new AgentMessages.RegisterResponse("1.2.3", 10));
+      assertThat(
+              logs.list.stream()
+                  .filter(event -> event.getLevel() == Level.ERROR)
+                  .map(ILoggingEvent::getFormattedMessage)
+                  .toList())
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("register committed after disconnect")
+                      .contains("agentId=" + AGENT_ID));
+    } finally {
+      detachAppender(logs);
+    }
+  }
+
+  @Test
+  void registerMetricsHookFailure_keepsSuccessResponseAndStillReconciles() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    AgentMessages.RegisterResponse committed = new AgentMessages.RegisterResponse("1.2.3", 10);
+    when(agentRegistryFacade.register(any(), any())).thenReturn(committed);
+    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "metrics hook blew up"))
+        .when(agentMetricsFacade)
+        .onAgentRegistered(AGENT_ID);
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    JsonRpcResponse response;
+    try {
+      response = call("agent.register", registerParams(), session).join();
+    } finally {
+      detachAppender(appender);
+    }
+
+    assertThat(response.error()).isNull();
+    assertThat(response.result()).isEqualTo(committed);
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(30))).isZero();
+    verify(session, never()).close(any(CloseStatus.class));
+    verify(agentReconcileFacade).reconcileOnReconnect(AGENT_ID);
+    assertThat(errorEvents(appender))
+        .singleElement()
+        .satisfies(
+            event ->
+                assertThat(event.getFormattedMessage())
+                    .contains("agentId=" + AGENT_ID)
+                    .contains("metrics"));
+  }
+
+  @Test
+  void registerReconcileFailure_keepsSuccessResponse() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    AgentMessages.RegisterResponse committed = new AgentMessages.RegisterResponse("1.2.3", 10);
+    when(agentRegistryFacade.register(any(), any())).thenReturn(committed);
+    doThrow(new RejectedExecutionException("reconcile executor already shut down"))
+        .when(agentReconcileFacade)
+        .reconcileOnReconnect(AGENT_ID);
+    ListAppender<ILoggingEvent> appender = attachAppender();
+
+    JsonRpcResponse response;
+    try {
+      response = call("agent.register", registerParams(), session).join();
+    } finally {
+      detachAppender(appender);
+    }
+
+    assertThat(response.error()).isNull();
+    assertThat(response.result()).isEqualTo(committed);
+    verify(agentMetricsFacade).onAgentRegistered(AGENT_ID);
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(30))).isZero();
+    assertThat(errorEvents(appender))
+        .singleElement()
+        .satisfies(
+            event ->
+                assertThat(event.getFormattedMessage())
+                    .contains("agentId=" + AGENT_ID)
+                    .contains("reconcile"));
+  }
+
+  @Test
   void registerRejected_returnsStructuredErrorAndClosesLater() throws Exception {
     registry.principalConnected(agentPrincipal());
     WebSocketSession session = establishedSession(AGENT_ID);
@@ -397,6 +576,31 @@ class AgentConnectionRegistryTest {
     verify(session).close(status.capture());
     assertThat(status.getValue().getCode()).isEqualTo(1008);
     assertThat(status.getValue().getReason()).isEqualTo("register rejected");
+  }
+
+  @Test
+  void registerSuccessOnRejectedSessionCancelsPendingClose() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenThrow(
+            new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "first try rejected"))
+        .thenReturn(new AgentMessages.RegisterResponse("1.2.3", 10))
+        .thenThrow(
+            new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "third try rejected"));
+    call("agent.register", registerParams(), session).join();
+
+    JsonRpcResponse accepted = call("agent.register", registerParams(), session).join();
+
+    assertThat(accepted.error()).isNull();
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(6))).isZero();
+    verify(session, never()).close(any(CloseStatus.class));
+
+    JsonRpcResponse rejectedAgain = call("agent.register", registerParams(), session).join();
+    assertThat(rejectedAgain.error().data())
+        .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+        .containsEntry("httpStatus", 409);
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(6))).isEqualTo(1);
   }
 
   @Test
@@ -452,6 +656,111 @@ class AgentConnectionRegistryTest {
     verify(session, org.mockito.Mockito.times(2)).close(status.capture());
     assertThat(status.getAllValues())
         .allSatisfy(value -> assertThat(value.getCode()).isEqualTo(1008));
+  }
+
+  @Test
+  void registerUnknownKey_messageNamesFieldAndValidFields() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("idempotencyKey", "misplaced-stray");
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    String expected = "unknown field \"idempotencyKey\" (valid fields: agentVersion, instances)";
+    assertThat(response.error().message()).isEqualTo(expected);
+    assertThat(rejectionMessage(response)).isEqualTo(expected);
+  }
+
+  @Test
+  void registerNestedUnknownKey_listsNestedRecordFieldsAndOmitsValue() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> spec = instanceSpec();
+    spec.put("adminPassword", "should-not-be-here");
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("instances", List.of(spec));
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    assertThat(rejectionMessage(response))
+        .isEqualTo(
+            "unknown field \"adminPassword\" (valid fields: capacity, category, endpoint,"
+                + " managementUrl, name, site, supportedVersions, version, weight)");
+  }
+
+  @Test
+  void registerTypeMismatch_messageIsNeutralWithoutJacksonRawText() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> spec = instanceSpec();
+    spec.put("capacity", "not-a-number");
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("instances", List.of(spec));
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    assertThat(response.error().message()).isEqualTo("params do not match RegisterRequest");
+    assertThat(rejectionMessage(response)).isEqualTo("params do not match RegisterRequest");
+  }
+
+  @Test
+  void registerNullParams_messageNamesRecord() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+
+    JsonRpcResponse response = call("agent.register", null, session).join();
+
+    assertThat(rejectionMessage(response)).isEqualTo("params missing for RegisterRequest");
+  }
+
+  @Test
+  void registerInvalidAgentVersion_messageCarriesFieldActualValueAndExpectedFormat()
+      throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("agentVersion", "01.2.3");
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    assertThat(rejectionMessage(response))
+        .isEqualTo(
+            "invalid RegisterRequest: agentVersion must be major.minor.patch without leading"
+                + " zeros, e.g. 0.11.7 (field: agentVersion, got: \"01.2.3\")");
+  }
+
+  @Test
+  void registerInvalidCapacity_messageCarriesPathAndNumericValue() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> spec = instanceSpec();
+    spec.put("capacity", 0);
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("instances", List.of(spec));
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    assertThat(rejectionMessage(response))
+        .isEqualTo(
+            "invalid RegisterRequest: must be greater than or equal to 1 (field:"
+                + " instances[0].capacity, got: 0)");
+  }
+
+  @Test
+  void registerInvalidValue_isSanitizedBeforeEcho() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    Map<String, Object> params = new HashMap<>(registerParams());
+    params.put("agentVersion", "01.2.3\n" + "x".repeat(300));
+
+    JsonRpcResponse response = call("agent.register", params, session).join();
+
+    String message = rejectionMessage(response);
+    assertThat(message).doesNotContain("\n");
+    assertThat(message)
+        .contains("(field: agentVersion, got: \"01.2.3" + "x".repeat(194) + "...\")");
+    assertThat(message).doesNotContain("x".repeat(195));
   }
 
   @Test

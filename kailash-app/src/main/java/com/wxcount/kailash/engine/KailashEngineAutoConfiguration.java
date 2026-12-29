@@ -43,6 +43,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -121,7 +122,7 @@ public class KailashEngineAutoConfiguration {
   public JsonRpcServer jsonRpcServer(
       Jackson jackson,
       AgentOperationProperties agentProperties,
-      ExecutorService agentCallExecutor) {
+      @Qualifier("agentCallExecutor") ExecutorService agentCallExecutor) {
     JsonRpcServer server = new JsonRpcServer(jackson, agentProperties.getPingSilence());
     server.setCallExecutor(agentCallExecutor);
     return server;

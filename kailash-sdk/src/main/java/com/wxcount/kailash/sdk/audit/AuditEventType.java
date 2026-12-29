@@ -121,15 +121,15 @@ public enum AuditEventType {
   AGENT_DOWN,
   /**
    * Agent recovery flips back UP (detail_json: agentId + list of instance names flipped back;
-   * operator=the registering agent, resourceName=agentId). Trigger: a register (REST, or the {@code
-   * agent.register} notify sent on every WS reconnect) re-declares instances currently inside a WS
-   * disconnect DOWN episode — the register upsert reads {@code down_since} inside the instance
-   * row-lock critical section, clears the episode column and restores the instances to placement
-   * candidates (per-instance measured health follows in the next heartbeat report); exactly one
-   * {@code AGENT_UP} per episode even with concurrent double registers (the second register reads
-   * the already-cleared column under the lock). A heartbeat recovery also closes the episode
-   * (clears {@code down_since}) without emitting {@code AGENT_UP} — recovery auditing stays on
-   * register only.
+   * operator=the registering agent, resourceName=agentId). Trigger: an {@code agent.register}
+   * request (sent on every WS reconnect; the REST registration endpoints are retired) re-declares
+   * instances currently inside a WS disconnect DOWN episode — the register upsert reads {@code
+   * down_since} inside the instance row-lock critical section, clears the episode column and
+   * restores the instances to placement candidates (per-instance measured health follows in the
+   * next heartbeat report); exactly one {@code AGENT_UP} per episode even with concurrent double
+   * registers (the second register reads the already-cleared column under the lock). A heartbeat
+   * recovery also closes the episode (clears {@code down_since}) without emitting {@code AGENT_UP}
+   * — recovery auditing stays on register only.
    */
   AGENT_UP,
   /**
