@@ -221,9 +221,7 @@ public class AgentConnectionRegistry {
           connectionKey,
           request.method(),
           request.id());
-      return CompletableFuture.completedFuture(
-          JsonRpcResponse.failure(
-              request.id(), JsonRpcError.internalError("stale agent connection")));
+      return null;
     }
     return conn.dispatcher()
         .dispatchAsync(request)
@@ -256,12 +254,28 @@ public class AgentConnectionRegistry {
         continue;
       }
       if (!now.isBefore(entry.deadline())) {
-        disconnect(entry.agentId(), "register rejected");
+        closeRejectedSession(entry.session());
         it.remove();
         closed++;
       }
     }
     return closed;
+  }
+
+  @SuppressWarnings("PMD.CloseResource")
+  void closeRejectedSession(WebSocketSession session) {
+    String agentId = (String) session.getAttributes().get(JsonRpcServerHandler.ATTR_CONNECTION_KEY);
+    log.info(
+        "[agent-ws] closing rejected session, agentId={}, sessionId={}", agentId, session.getId());
+    try {
+      session.close(CloseStatus.POLICY_VIOLATION.withReason("register rejected"));
+    } catch (Exception e) {
+      log.warn(
+          "[agent-ws] rejected session close failed, agentId={}, sessionId={}",
+          agentId,
+          session.getId(),
+          e);
+    }
   }
 
   private void routeNotify(String connectionKey, JsonRpcRequest request) {

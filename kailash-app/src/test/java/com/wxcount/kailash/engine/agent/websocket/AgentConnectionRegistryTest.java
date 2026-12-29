@@ -44,6 +44,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -438,14 +439,43 @@ class AgentConnectionRegistryTest {
   }
 
   @Test
+  void delayedCloseClosesOnlyCheckedSessionWhenSupersededBeforeClose() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession oldSession = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenThrow(new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "rejected"));
+    call("agent.register", registerParams(), oldSession).join();
+    AgentConnectionRegistry raced = spy(registry);
+    AtomicReference<WebSocketSession> replacement = new AtomicReference<>();
+    doAnswer(
+            invocation -> {
+              replacement.set(establishedSession(AGENT_ID));
+              invocation.callRealMethod();
+              return null;
+            })
+        .when(raced)
+        .closeRejectedSession(any(WebSocketSession.class));
+
+    assertThat(raced.closeRejectedConnections(Instant.now().plusSeconds(6))).isEqualTo(1);
+
+    ArgumentCaptor<CloseStatus> status = ArgumentCaptor.forClass(CloseStatus.class);
+    verify(oldSession).close(status.capture());
+    assertThat(status.getValue().getCode()).isEqualTo(1008);
+    assertThat(status.getValue().getReason()).isEqualTo("register rejected");
+    verify(raced, never()).disconnect(anyString(), anyString());
+    verify(replacement.get(), never()).close(any(CloseStatus.class));
+  }
+
+  @Test
   void callFromStaleSessionIsDropped() throws Exception {
     registry.principalConnected(agentPrincipal());
     WebSocketSession oldSession = establishedSession(AGENT_ID);
     WebSocketSession newSession = establishedSession(AGENT_ID);
 
-    JsonRpcResponse response = call("agent.register", registerParams(), oldSession).join();
+    CompletableFuture<JsonRpcResponse> response =
+        call("agent.register", registerParams(), oldSession);
 
-    assertThat(response.error().code()).isEqualTo(-32603);
+    assertThat(response).isNull();
     verifyNoInteractions(agentRegistryFacade);
     verify(newSession, never()).close(any(CloseStatus.class));
   }
