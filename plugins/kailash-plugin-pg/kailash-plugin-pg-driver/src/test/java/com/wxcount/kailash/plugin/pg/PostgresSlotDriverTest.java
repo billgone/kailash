@@ -33,6 +33,8 @@ import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
@@ -62,6 +64,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -619,7 +622,7 @@ class PostgresSlotDriverTest {
     assertThat(ddls.get(1)).contains("GRANT CREATE ON DATABASE \"" + DATABASE + "\" TO \"u1\"");
   }
 
-  private void stubExtensionAvailability(Object... nameAndInstalled) {
+  private static List<Map<String, Object>> extensionRows(Object... nameAndInstalled) {
     List<Map<String, Object>> rows = new java.util.ArrayList<>();
     for (int i = 0; i < nameAndInstalled.length; i += 2) {
       Map<String, Object> row = new java.util.LinkedHashMap<>();
@@ -627,8 +630,39 @@ class PostgresSlotDriverTest {
       row.put("installed", nameAndInstalled[i + 1]);
       rows.add(row);
     }
+    return rows;
+  }
+
+  private void stubExtensionAvailability(Object... nameAndInstalled) {
     when(jdbc.queryForList(contains("pg_available_extensions"), any(Object[].class)))
-        .thenReturn(rows);
+        .thenReturn(extensionRows(nameAndInstalled));
+  }
+
+  private Connection connectionReportingInstalled(Statement statement, Object... nameAndInstalled)
+      throws Exception {
+    Connection connection = mock(Connection.class);
+    when(connection.createStatement()).thenReturn(statement);
+    PreparedStatement ps = mock(PreparedStatement.class);
+    when(connection.prepareStatement(contains("pg_available_extensions"))).thenReturn(ps);
+    when(ps.executeQuery()).thenAnswer(inv -> resultSetOf(extensionRows(nameAndInstalled)));
+    return connection;
+  }
+
+  @SuppressWarnings("unchecked")
+  private void runPrepareCallbackOn(Connection connection) {
+    doAnswer(inv -> ((ConnectionCallback<Object>) inv.getArgument(0)).doInConnection(connection))
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
+  }
+
+  private static ResultSet resultSetOf(List<Map<String, Object>> rows) throws Exception {
+    ResultSet rs = mock(ResultSet.class);
+    int[] cursor = {-1};
+    when(rs.next()).thenAnswer(inv -> ++cursor[0] < rows.size());
+    when(rs.getString("name")).thenAnswer(inv -> String.valueOf(rows.get(cursor[0]).get("name")));
+    when(rs.getBoolean("installed"))
+        .thenAnswer(inv -> Boolean.TRUE.equals(rows.get(cursor[0]).get("installed")));
+    return rs;
   }
 
   private PostgresSlotDriver driverWithCountingFactory(
@@ -668,16 +702,135 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void prepareInstance_missingTwo_installsOnlyMissing() {
+  void prepareInstance_missingTwo_installsOnlyMissingUnderLockAfterRecheck() throws Exception {
     properties.setExtensions(List.of("ltree", "pg_trgm", "hstore"));
     stubExtensionAvailability("ltree", true, "pg_trgm", false, "hstore", false);
+    Statement statement = mock(Statement.class);
+
+    Connection connection =
+        connectionReportingInstalled(statement, "ltree", true, "pg_trgm", false, "hstore", false);
+    runPrepareCallbackOn(connection);
 
     driver.prepareInstance(INSTANCE_HANDLE);
 
-    InOrder ordered = inOrder(jdbc);
-    ordered.verify(jdbc).execute("CREATE EXTENSION IF NOT EXISTS \"pg_trgm\" WITH SCHEMA public");
-    ordered.verify(jdbc).execute("CREATE EXTENSION IF NOT EXISTS \"hstore\" WITH SCHEMA public");
-    verify(jdbc, never()).execute(contains("\"ltree\" WITH SCHEMA public"));
+    InOrder ordered = inOrder(connection, statement);
+    ordered.verify(connection).setAutoCommit(false);
+    ordered.verify(connection).createStatement();
+    ordered.verify(statement).execute(startsWith("SELECT pg_advisory_xact_lock("));
+    ordered.verify(connection).prepareStatement(contains("pg_available_extensions"));
+    ordered
+        .verify(statement)
+        .execute("CREATE EXTENSION IF NOT EXISTS \"pg_trgm\" WITH SCHEMA public");
+    ordered
+        .verify(statement)
+        .execute("CREATE EXTENSION IF NOT EXISTS \"hstore\" WITH SCHEMA public");
+    verify(statement, never()).execute(contains("\"ltree\" WITH SCHEMA public"));
+    ordered.verify(connection).commit();
+
+    ordered.verify(connection).setAutoCommit(true);
+  }
+
+  @Test
+  void prepareInstance_recheckUnderLockSeesPeerInstalled_noDdl() throws Exception {
+    properties.setExtensions(List.of("pg_trgm"));
+    stubExtensionAvailability("pg_trgm", false);
+    Statement statement = mock(Statement.class);
+    Connection connection = connectionReportingInstalled(statement, "pg_trgm", true);
+    runPrepareCallbackOn(connection);
+
+    driver.prepareInstance(INSTANCE_HANDLE);
+
+    InOrder ordered = inOrder(connection, statement);
+    ordered.verify(connection).setAutoCommit(false);
+    ordered.verify(statement).execute(startsWith("SELECT pg_advisory_xact_lock("));
+    ordered.verify(connection).prepareStatement(contains("pg_available_extensions"));
+    verify(statement, never()).execute(contains("CREATE EXTENSION"));
+    ordered.verify(connection).commit();
+    ordered.verify(connection).setAutoCommit(true);
+  }
+
+  @Test
+  void prepareInstance_ddlFailure_rollsBackAndWrapsInternalErrorWithInstanceName()
+      throws Exception {
+    properties.setExtensions(List.of("pgcrypto"));
+    stubExtensionAvailability("pgcrypto", false);
+    Statement statement = mock(Statement.class);
+    Connection connection = connectionReportingInstalled(statement, "pgcrypto", false);
+    doThrow(new SQLException("permission denied to create extension", "42501"))
+        .when(statement)
+        .execute(contains("CREATE EXTENSION"));
+    runPrepareCallbackOn(connection);
+
+    assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("ut-pg")
+        .hasMessageContaining("pgcrypto")
+        .hasMessageContaining("permission denied to create extension");
+    verify(connection).rollback();
+    verify(connection, never()).commit();
+    verify(connection).setAutoCommit(true);
+  }
+
+  @Test
+  void prepareInstance_recheckUnderLockFindsExtensionGone_throwsBadRequestAndRollsBack()
+      throws Exception {
+    properties.setExtensions(List.of("pg_trgm"));
+    stubExtensionAvailability("pg_trgm", false);
+    Statement statement = mock(Statement.class);
+    Connection connection = connectionReportingInstalled(statement);
+    runPrepareCallbackOn(connection);
+
+    assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("ut-pg")
+        .hasMessageContaining("pg_trgm");
+    verify(statement, never()).execute(contains("CREATE EXTENSION"));
+    verify(connection).rollback();
+    verify(connection, never()).commit();
+    verify(connection).setAutoCommit(true);
+  }
+
+  @Test
+  void prepareInstance_recheckUnderLockFindsLaterExtensionGone_throwsBadRequestBeforeAnyDdl()
+      throws Exception {
+    properties.setExtensions(List.of("ltree", "pg_trgm", "hstore"));
+    stubExtensionAvailability("ltree", false, "pg_trgm", false, "hstore", false);
+    Statement statement = mock(Statement.class);
+
+    Connection connection =
+        connectionReportingInstalled(statement, "ltree", false, "pg_trgm", false);
+    runPrepareCallbackOn(connection);
+
+    assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("ut-pg")
+        .hasMessageContaining("hstore");
+
+    InOrder ordered = inOrder(connection, statement);
+    ordered.verify(statement).execute(startsWith("SELECT pg_advisory_xact_lock("));
+    ordered.verify(connection).prepareStatement(contains("pg_available_extensions"));
+    verify(statement, never()).execute(contains("CREATE EXTENSION"));
+    verify(connection).rollback();
+    verify(connection, never()).commit();
+    verify(connection).setAutoCommit(true);
+  }
+
+  @Test
+  void prepareInstance_lockFailure_propagatesUnwrappedAfterRollback() throws Exception {
+    properties.setExtensions(List.of("pg_trgm"));
+    stubExtensionAvailability("pg_trgm", false);
+    Statement statement = mock(Statement.class);
+    Connection connection = connectionReportingInstalled(statement, "pg_trgm", false);
+    SQLException lockFailure = new SQLException("lock wait timeout", "55P03");
+    doThrow(lockFailure).when(statement).execute(startsWith("SELECT pg_advisory_xact_lock("));
+    runPrepareCallbackOn(connection);
+
+    assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE)).isSameAs(lockFailure);
+    verify(connection, never()).prepareStatement(contains("pg_available_extensions"));
+    verify(statement, never()).execute(contains("CREATE EXTENSION"));
+    verify(connection).rollback();
+    verify(connection, never()).commit();
+    verify(connection).setAutoCommit(true);
   }
 
   @Test
@@ -725,20 +878,6 @@ class PostgresSlotDriverTest {
     assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE))
         .isInstanceOf(BadRequestException.class);
     verify(jdbc, never()).execute(anyString());
-  }
-
-  @Test
-  void prepareInstance_ddlFailure_wrapsInternalErrorWithInstanceName() {
-    properties.setExtensions(List.of("pgcrypto"));
-    stubExtensionAvailability("pgcrypto", false);
-    doThrow(new DataAccessException("permission denied to create extension") {})
-        .when(jdbc)
-        .execute(anyString());
-
-    assertThatThrownBy(() -> driver.prepareInstance(INSTANCE_HANDLE))
-        .isInstanceOf(InternalErrorException.class)
-        .hasMessageContaining("ut-pg")
-        .hasMessageContaining("pgcrypto");
   }
 
   @Test

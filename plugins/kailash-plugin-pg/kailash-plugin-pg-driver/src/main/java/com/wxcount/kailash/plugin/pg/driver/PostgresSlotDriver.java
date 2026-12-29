@@ -72,6 +72,10 @@ public class PostgresSlotDriver implements SlotDriver {
   private static final int GROUP_STRIPE_COUNT = 256;
   private static final int DATABASE_STRIPE_COUNT = 64;
 
+  private static final int KAILASH_ADVISORY_NAMESPACE = 0x4B4C;
+
+  private static final int EXTENSION_PREPARE_LOCK_PURPOSE = 1;
+
   private static final ReentrantLock[] GROUP_LOCKS = new ReentrantLock[GROUP_STRIPE_COUNT];
   private static final ReentrantLock[] DATABASE_LOCKS = new ReentrantLock[DATABASE_STRIPE_COUNT];
 
@@ -313,18 +317,10 @@ public class PostgresSlotDriver implements SlotDriver {
     }
     for (String ext : extensions) {
       if (!installed.containsKey(ext)) {
-        throw new BadRequestException(
-            SlotErrorCode.SPEC_FIELD_INVALID,
-            "instance "
-                + instance.name()
-                + " does not provide extension \""
-                + ext
-                + "\" (not in pg_available_extensions) — fix kailash.plugin.pg.extensions or"
-                + " install the extension's .control file on the instance");
+        throw extensionNotAvailable(instance, ext);
       }
     }
-    List<String> missing = extensions.stream().filter(ext -> !installed.get(ext)).toList();
-    if (missing.isEmpty()) {
+    if (extensions.stream().allMatch(installed::get)) {
       log.info(
           "[pg-driver] instance prepared (all {} extension(s) already installed): instance={}",
           extensions.size(),
@@ -332,30 +328,100 @@ public class PostgresSlotDriver implements SlotDriver {
       return;
     }
     long startNanos = System.nanoTime();
-    for (String ext : missing) {
-      try {
+    List<String> newlyInstalled =
         jdbc.execute(
-            "CREATE EXTENSION IF NOT EXISTS " + extensionLiteral(ext) + " WITH SCHEMA public");
-      } catch (DataAccessException e) {
-        throw new InternalErrorException(
-            SystemErrorCode.CONFIGURATION_ERROR,
-            "instance "
-                + instance.name()
-                + " failed to install extension \""
-                + ext
-                + "\": "
-                + e.getMessage()
-                + " (admin account lacks privilege? extension not trusted? fix the instance or"
-                + " kailash.plugin.pg.extensions)",
-            e);
-      }
-    }
+            (ConnectionCallback<List<String>>)
+                conn -> {
+                  List<String> created = new ArrayList<>();
+                  String currentExt = null;
+                  try {
+                    conn.setAutoCommit(false);
+                    try (Statement st = conn.createStatement()) {
+
+                      st.execute(
+                          "SELECT pg_advisory_xact_lock("
+                              + KAILASH_ADVISORY_NAMESPACE
+                              + ", "
+                              + EXTENSION_PREPARE_LOCK_PURPOSE
+                              + ")");
+                      Map<String, Boolean> lockedView = queryInstalled(conn, extensions);
+
+                      for (String ext : extensions) {
+                        if (!lockedView.containsKey(ext)) {
+                          throw extensionNotAvailable(instance, ext);
+                        }
+                      }
+                      for (String ext : extensions) {
+                        if (lockedView.get(ext)) {
+                          continue;
+                        }
+                        currentExt = ext;
+                        st.execute(
+                            "CREATE EXTENSION IF NOT EXISTS "
+                                + extensionLiteral(ext)
+                                + " WITH SCHEMA public");
+                        created.add(ext);
+                      }
+                    }
+                    conn.commit();
+                    return created;
+                  } catch (SQLException | RuntimeException e) {
+                    rollbackQuietly(conn);
+                    if (currentExt != null) {
+
+                      throw new InternalErrorException(
+                          SystemErrorCode.CONFIGURATION_ERROR,
+                          "instance "
+                              + instance.name()
+                              + " failed to install extension \""
+                              + currentExt
+                              + "\": "
+                              + e.getMessage()
+                              + " (admin account lacks privilege? extension not trusted? fix the instance or"
+                              + " kailash.plugin.pg.extensions)",
+                          e);
+                    }
+                    throw e;
+                  } finally {
+                    restoreAutoCommit(conn);
+                  }
+                });
     log.info(
         "[pg-driver] instance prepared: instance={}, extensions={}, newlyInstalled={}, took={}ms",
         instance.name(),
         extensions,
-        missing,
+        newlyInstalled,
         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+  }
+
+  private static BadRequestException extensionNotAvailable(InstanceHandle instance, String ext) {
+    return new BadRequestException(
+        SlotErrorCode.SPEC_FIELD_INVALID,
+        "instance "
+            + instance.name()
+            + " does not provide extension \""
+            + ext
+            + "\" (not in pg_available_extensions) — fix kailash.plugin.pg.extensions or"
+            + " install the extension's .control file on the instance");
+  }
+
+  @SuppressWarnings("PMD.UseConcurrentHashMap")
+  private static Map<String, Boolean> queryInstalled(Connection conn, List<String> extensions)
+      throws SQLException {
+    Map<String, Boolean> installed = new LinkedHashMap<>();
+    try (PreparedStatement ps =
+        conn.prepareStatement(
+            "SELECT name, (installed_version IS NOT NULL) AS installed"
+                + " FROM pg_available_extensions"
+                + " WHERE name = ANY (string_to_array(?, ','))")) {
+      ps.setString(1, String.join(",", extensions));
+      try (ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) {
+          installed.put(rs.getString("name"), rs.getBoolean("installed"));
+        }
+      }
+    }
+    return installed;
   }
 
   @Override
