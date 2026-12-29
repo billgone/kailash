@@ -99,6 +99,30 @@ class AgentInstancePropertiesTest {
   }
 
   @Test
+  void registerTimeoutDefaultsToThirtySeconds() {
+    assertThat(new AgentInstanceProperties().getRegisterTimeout())
+        .isEqualTo(Duration.ofSeconds(30));
+  }
+
+  @Test
+  void registerTimeoutMustBePositive() {
+    assertThat(validateMessage(valid(p -> p.setRegisterTimeout(null))))
+        .contains("agent.register-timeout");
+    assertThat(validateMessage(valid(p -> p.setRegisterTimeout(Duration.ZERO))))
+        .contains("agent.register-timeout");
+    assertThat(validateMessage(valid(p -> p.setRegisterTimeout(Duration.ofSeconds(-1)))))
+        .contains("agent.register-timeout");
+  }
+
+  @Test
+  void validRegisterTimeoutPasses() {
+    AgentInstanceProperties properties = valid(p -> p.setRegisterTimeout(Duration.ofNanos(1)));
+
+    assertThatCode(properties::validate).doesNotThrowAnyException();
+    assertThat(properties.getRegisterTimeout()).isEqualTo(Duration.ofNanos(1));
+  }
+
+  @Test
   void instancesMustNotBeEmpty() {
     assertThat(validateMessage(valid(p -> p.setInstances(List.of()))))
         .contains("agent.instances must declare at least one instance");

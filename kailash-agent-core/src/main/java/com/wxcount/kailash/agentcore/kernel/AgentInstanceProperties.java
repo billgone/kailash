@@ -32,6 +32,8 @@ public class AgentInstanceProperties {
 
   private Duration heartbeatInterval = Duration.ofSeconds(10);
 
+  private Duration registerTimeout = Duration.ofSeconds(30);
+
   private Duration controlPlaneTimeout = Duration.ofSeconds(45);
 
   private Duration reconnectMinBackoff = Duration.ofSeconds(1);
@@ -56,6 +58,9 @@ public class AgentInstanceProperties {
         || controlPlaneTimeout.isZero()
         || controlPlaneTimeout.isNegative()) {
       throw configError("agent.control-plane-timeout must be a positive duration");
+    }
+    if (registerTimeout == null || registerTimeout.isZero() || registerTimeout.isNegative()) {
+      throw configError("agent.register-timeout must be a positive duration");
     }
     if (reconnectMinBackoff == null
         || reconnectMinBackoff.isZero()
@@ -364,6 +369,14 @@ public class AgentInstanceProperties {
 
   public void setControlPlaneTimeout(Duration controlPlaneTimeout) {
     this.controlPlaneTimeout = controlPlaneTimeout;
+  }
+
+  public Duration getRegisterTimeout() {
+    return registerTimeout;
+  }
+
+  public void setRegisterTimeout(Duration registerTimeout) {
+    this.registerTimeout = registerTimeout;
   }
 
   public Duration getReconnectMinBackoff() {
