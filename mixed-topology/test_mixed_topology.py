@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 import socket
 import stat
@@ -550,12 +551,15 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
             "capacity": 12,
         },
     ]
-    closed = topology.agent_register_notify(token, accepted_specs)
-    assert closed is None, (
-        "valid routing-category declarations must be accepted (agent-only topology), "
-        f"got close {closed!r}"
-    )
-
+    accepted = topology.agent_register(token, accepted_specs)
+    assert isinstance(accepted, dict) and "result" in accepted and "error" not in accepted, accepted
+    result = accepted["result"]
+    assert isinstance(result, dict), result
+    assert isinstance(result.get("engineVersion"), str), result
+    assert re.fullmatch(r"\d+\.\d+\.\d+", result["engineVersion"]), result
+    heartbeat_interval = result.get("heartbeatIntervalSeconds")
+    assert isinstance(heartbeat_interval, int) and not isinstance(heartbeat_interval, bool), result
+    assert heartbeat_interval > 0, result
     for category, name in (
         ("redis-pinned", "pinned-agent-accepted"),
         ("redis-ns", "ns-agent-accepted"),
@@ -570,16 +574,34 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
         "managementUrl": None,
         "capacity": 12,
     }
-    closed = topology.agent_register_notify(token, [invalid_spec])
-    assert closed is not None, "invalid declaration should still be rejected by disconnect"
-    close_code, reason = closed
-    assert close_code == 1008, f"expected POLICY_VIOLATION close, got {close_code} {reason!r}"
-    assert "register rejected" in reason, repr(reason)
+    rejected = topology.agent_register(token, [invalid_spec])
+    assert isinstance(rejected, dict) and "error" in rejected and "result" not in rejected, rejected
+    error = rejected["error"]
+    assert isinstance(error, dict) and error.get("code") == -32000, rejected
+    error_data = error.get("data")
+    assert isinstance(error_data, dict) and error_data.get("httpStatus") == 400, rejected
     listed = topology.root.get(
         f"{topology.base_url}/api/categories/redis-pinned/instances", timeout=30
     )
+    assert listed.status_code == 200, response_summary(listed)
     names = {item["name"] for item in listed.json()}
     assert "pinned-agent-badversion" not in names, "rejected declaration must not persist"
+
+    newer_spec = dict(invalid_spec, name="pinned-agent-newer", version="8")
+    incompatible = topology.agent_register(token, [newer_spec], agent_version="999999999.0.0")
+    assert isinstance(incompatible, dict) and "error" in incompatible, incompatible
+    error = incompatible["error"]
+    assert isinstance(error, dict) and error.get("code") == -32000, incompatible
+    error_data = error.get("data")
+    assert isinstance(error_data, dict), incompatible
+    assert error_data.get("httpStatus") == 409, incompatible
+    assert error_data.get("messageKey") == "kailash.agent.version_incompatible", incompatible
+    listed = topology.root.get(
+        f"{topology.base_url}/api/categories/redis-pinned/instances", timeout=30
+    )
+    assert listed.status_code == 200, response_summary(listed)
+    names = {item["name"] for item in listed.json()}
+    assert "pinned-agent-newer" not in names, "version-incompatible declaration must not persist"
 
     assert topology.instance("postgresql", "pg-provider")["healthy"] is True
     assert topology.instance("redis", "redis-provider")["healthy"] is True

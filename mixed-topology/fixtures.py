@@ -18,6 +18,7 @@ import sqlite3
 import subprocess
 import time
 import uuid
+import weakref
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -93,6 +94,8 @@ def derived_secret(seed: str, run_id: str, purpose: str) -> str:
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
+_WS_FRAME_BUFFERS: weakref.WeakKeyDictionary[socket.socket, bytes] = weakref.WeakKeyDictionary()
+
 def _ws_connect(host: str, port: int, path: str, token: str) -> socket.socket:
 
     connection = socket.create_connection((host, port), timeout=5)
@@ -114,17 +117,20 @@ def _ws_connect(host: str, port: int, path: str, token: str) -> socket.socket:
         if not chunk:
             raise AssertionError(f"agent-ws handshake closed early: {raw[:200]!r}")
         raw += chunk
-    head, _, _ = raw.partition(b"\r\n\r\n")
+    head, separator, remainder = raw.partition(b"\r\n\r\n")
+    if not separator:
+        raise AssertionError(f"agent-ws handshake header incomplete: {raw[:200]!r}")
     if b" 101 " not in head.split(b"\r\n", 1)[0]:
         raise AssertionError(f"agent-ws handshake rejected: {head[:300]!r}")
     expected = base64.b64encode(hashlib.sha1(f"{key}{_WS_GUID}".encode("ascii")).digest()).decode()
     if f"Sec-WebSocket-Accept: {expected}".encode("ascii") not in head:
         raise AssertionError(f"agent-ws handshake accept mismatch: {head[:300]!r}")
+    if remainder:
+        _WS_FRAME_BUFFERS[connection] = remainder
     return connection
 
-def _ws_send_notify(connection: socket.socket, method: str, params: dict[str, Any]) -> None:
+def _ws_send_frame(connection: socket.socket, payload: bytes) -> None:
 
-    payload = json.dumps({"jsonrpc": "2.0", "method": method, "params": params}).encode("utf-8")
     mask = secrets.token_bytes(4)
     frame = bytearray([0x81])
     length = len(payload)
@@ -140,19 +146,22 @@ def _ws_send_notify(connection: socket.socket, method: str, params: dict[str, An
     frame += bytes(byte ^ mask[index % 4] for index, byte in enumerate(payload))
     connection.sendall(bytes(frame))
 
-def _ws_expect_close(connection: socket.socket, timeout: float) -> tuple[int, str] | None:
+def _ws_send_call(
+    connection: socket.socket, method: str, params: dict[str, Any], call_id: int
+) -> None:
 
-    deadline = time.monotonic() + timeout
-    buffer = b""
-    while time.monotonic() < deadline:
-        connection.settimeout(max(0.5, deadline - time.monotonic()))
-        try:
-            chunk = connection.recv(4096)
-        except TimeoutError:
-            return None
-        if not chunk:
-            raise AssertionError("agent-ws TCP closed without a close frame")
-        buffer += chunk
+    request: dict[str, Any] = {
+        "jsonrpc": "2.0",
+        "method": method,
+        "params": params,
+        "id": call_id,
+    }
+    _ws_send_frame(connection, json.dumps(request).encode("utf-8"))
+
+def _ws_read_frame(connection: socket.socket, deadline: float) -> tuple[int, bytes] | None:
+
+    buffer = _WS_FRAME_BUFFERS.get(connection, b"")
+    while True:
         while len(buffer) >= 2:
             opcode = buffer[0] & 0x0F
             masked = bool(buffer[1] & 0x80)
@@ -180,10 +189,59 @@ def _ws_expect_close(connection: socket.socket, timeout: float) -> tuple[int, st
             buffer = buffer[offset + length :]
             if mask_key:
                 payload = bytes(byte ^ mask_key[index % 4] for index, byte in enumerate(payload))
-            if opcode == 0x8:
-                code = int.from_bytes(payload[:2], "big") if len(payload) >= 2 else 0
-                return code, payload[2:].decode("utf-8", errors="replace")
-    return None
+            if buffer:
+                _WS_FRAME_BUFFERS[connection] = buffer
+            else:
+                _WS_FRAME_BUFFERS.pop(connection, None)
+            return opcode, payload
+        _WS_FRAME_BUFFERS[connection] = buffer
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        connection.settimeout(remaining)
+        try:
+            chunk = connection.recv(4096)
+        except TimeoutError:
+            return None
+        if not chunk:
+            raise AssertionError("agent-ws TCP closed without a close frame")
+        buffer += chunk
+
+def _ws_receive_response(
+    connection: socket.socket, call_id: int, timeout: float
+) -> dict[str, Any] | None:
+
+    deadline = time.monotonic() + timeout
+    while True:
+        frame = _ws_read_frame(connection, deadline)
+        if frame is None:
+            return None
+        opcode, payload = frame
+        if opcode == 0x8:
+            return None
+        if opcode != 0x1:
+            continue
+
+        message: Any = json.loads(payload)
+        if not isinstance(message, dict):
+            raise AssertionError(f"agent-ws response is not a JSON object: {message!r}")
+        if "method" in message:
+
+            continue
+        if message.get("id") == call_id:
+            return dict(message)
+
+def _ws_expect_close(connection: socket.socket, timeout: float) -> tuple[int, str] | None:
+
+    deadline = time.monotonic() + timeout
+    while True:
+        frame = _ws_read_frame(connection, deadline)
+        if frame is None:
+            return None
+        opcode, payload = frame
+        if opcode == 0x8:
+            code = int.from_bytes(payload[:2], "big") if len(payload) >= 2 else 0
+            return code, payload[2:].decode("utf-8", errors="replace")
 
 def prepare_environment() -> tuple[dict[str, str], str]:
 
@@ -293,6 +351,7 @@ def write_agent_configs() -> None:
                 "username": "${MIXED_AGENT_" + str(account) + "_USERNAME}",
                 "password": "${MIXED_AGENT_" + str(account) + "_PASSWORD}",
                 "public-base-url": f"http://agent-{label}:18081",
+
                 "heartbeat-interval": "1s",
                 "control-plane-timeout": "45s",
                 "snapshot": {"dir": f"/tmp/mixed-{label}-snapshots"},
@@ -506,20 +565,35 @@ class Topology:
             except requests.RequestException:
                 log.warning("mixed slot cleanup request failed", exc_info=True)
 
-    def agent_register_notify(
-        self, token: str, instances: list[dict[str, Any]]
-    ) -> tuple[int, str] | None:
+    def agent_register(
+        self,
+        token: str,
+        instances: list[dict[str, Any]],
+        agent_version: str = "0.0.1",
+    ) -> dict[str, Any]:
 
-        parsed = urlparse(self.base_url)
+        parsed_url = urlparse(self.base_url)
         connection = _ws_connect(
-            parsed.hostname or "127.0.0.1",
-            parsed.port or 80,
+            parsed_url.hostname or "127.0.0.1",
+            parsed_url.port or 80,
             "/api/internal/dataplane/agent-ws",
             token,
         )
         try:
-            _ws_send_notify(connection, "agent.register", {"instances": instances})
-            return _ws_expect_close(connection, timeout=15)
+            _ws_send_call(
+                connection,
+                "agent.register",
+                {"agentVersion": agent_version, "instances": instances},
+                call_id=1,
+            )
+            response = _ws_receive_response(connection, call_id=1, timeout=15)
+            assert response is not None, "agent.register timed out or peer closed without a response"
+            if "error" in response:
+                closed = _ws_expect_close(connection, timeout=15)
+                assert closed == (1008, "register rejected"), (
+                    f"rejected agent.register must close with 1008/register rejected, got {closed!r}"
+                )
+            return response
         finally:
             connection.close()
 
