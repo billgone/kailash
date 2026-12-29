@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.info.BuildProperties;
 
@@ -229,6 +230,48 @@ class AgentConnectionRunnerTest {
   }
 
   @Test
+  void requestTooLargeErrorStopsChannel() {
+    runner.onConnected();
+    registerFuture.complete(
+        JsonRpcResponse.failure(
+            1, new JsonRpcError(JsonRpcError.REQUEST_TOO_LARGE, "request too large", null)));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectMessageKey()).isEqualTo("ijsonrpc.REQUEST_TOO_LARGE");
+    verify(client).shutdown();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {400, 499})
+  void register4xxBoundariesStopChannel(int httpStatus) {
+    runner.onConnected();
+    registerFuture.complete(registerRejected(httpStatus));
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectHttpStatus()).isEqualTo(httpStatus);
+    verify(client).shutdown();
+    verify(client, never()).disconnect();
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {500, 503})
+  void register5xxIsRetryable(int httpStatus) {
+    runner.onConnected();
+    Map<String, Object> data = new LinkedHashMap<>();
+    data.put("httpStatus", httpStatus);
+    data.put("messageKey", "engine.unavailable");
+    data.put("message", "engine unavailable");
+    registerFuture.complete(
+        JsonRpcResponse.failure(
+            1, new JsonRpcError(JsonRpcError.APPLICATION_ERROR, "register failed", data)));
+
+    assertThat(runner.channelHealth().stopped()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
+    verify(client).disconnect();
+    verify(client, never()).shutdown();
+  }
+
+  @Test
   void oversizedRegisterRequestStopsChannel() {
     runner.onConnected();
     registerFuture.completeExceptionally(
@@ -343,6 +386,25 @@ class AgentConnectionRunnerTest {
     assertThat(runner.channelHealth().engineVersion()).isNull();
     verify(client, never()).notify(eq("agent.results"), any());
     verify(client, never()).notify(eq("agent.heartbeat"), any());
+  }
+
+  @Test
+  void staleRegisterResultDoesNotClearNewConnectionInFlightFlag() {
+    runner.run(null);
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> firstRegister = registerFuture;
+    ArgumentCaptor<Runnable> disconnected = ArgumentCaptor.forClass(Runnable.class);
+    verify(client).onDisconnected(disconnected.capture());
+    disconnected.getValue().run();
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> secondRegister = registerFuture;
+
+    firstRegister.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    runner.onConnected();
+
+    verify(client, times(2)).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+    assertThat(secondRegister).isNotDone();
+    assertThat(runner.channelHealth().registered()).isFalse();
   }
 
   @Test
@@ -466,8 +528,14 @@ class AgentConnectionRunnerTest {
 
   @Test
   void onConnectedSkipsResultsNotifyWhenTableEmpty() {
+    runner.run(null);
     runner.onConnected();
     verify(client).invoke(eq("agent.register"), any(), eq(Duration.ofSeconds(30)));
+    verify(client, never()).notify(eq("agent.results"), any());
+
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+
+    assertThat(runner.channelHealth().registered()).isTrue();
     verify(client, never()).notify(eq("agent.results"), any());
   }
 

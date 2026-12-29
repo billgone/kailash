@@ -153,7 +153,6 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
 
   private void onRegisterResult(
       int gen, JsonRpcResponse response, Throwable error, long startedAtNanos) {
-    registerInFlight.set(false);
     if (stopped.get() || gen != generation.get() || !connected.get()) {
       if (log.isDebugEnabled()) {
         log.debug(
@@ -166,6 +165,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       }
       return;
     }
+    registerInFlight.set(false);
     RegisterOutcome outcome = classify(response, error);
     switch (outcome.kind()) {
       case ACCEPTED -> {
