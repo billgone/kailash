@@ -121,8 +121,21 @@ class AgentOperationPropertiesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(longs = {0L, -1_000L, 500L, 1_500L, 61_000L})
+  @ValueSource(longs = {500L, 1_500L, 61_000L})
   void heartbeatIntervalRejectsOutOfRange(long milliseconds) {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.setHeartbeatInterval(Duration.ofMillis(milliseconds));
+
+    assertThatThrownBy(properties::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("kailash.agent.heartbeat-interval")
+        .hasMessageContaining("set it to a whole number of seconds from 1s to 60s")
+        .hasMessageContaining(Duration.ofMillis(milliseconds).toString());
+  }
+
+  @ParameterizedTest
+  @ValueSource(longs = {0L, -1_000L})
+  void heartbeatIntervalRejectsNonPositive(long milliseconds) {
     AgentOperationProperties properties = new AgentOperationProperties();
     properties.setHeartbeatInterval(Duration.ofMillis(milliseconds));
 
