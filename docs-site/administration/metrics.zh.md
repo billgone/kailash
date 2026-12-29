@@ -105,11 +105,11 @@ agent、跨时间窗口聚合。
 
 ## 升级顺序 { #upgrade-order }
 
-先升 engine，再升 agent。旧 agent 没有快照 handler，engine 的拉取会得到
-「方法不存在」错误，在该 agent 升级前表现为 `agent_error` 加 `up=0`。反过来并不安全：
+升级时先停旧 agent，再启动升级后的 engine：旧 agent 发的 `agent.register` notify 无法在新
+控制面上完成注册。新 engine 启动后再启动新 agent。不能让新 agent 配旧 engine：
 `agent.register` 是 agent 发给 engine 的 JSON-RPC request，旧 engine 不处理，新 agent 会一直
 等到 register 超时；新 engine 还会以 `409 AGENT-1006` 拒绝版本比自己新的 agent。本协议在
-内测阶段不保留旧 register notify 兼容，必须先升 engine 再启动新 agent。
+内测阶段不保留旧 register notify 兼容。
 
 ## 接下来 { #whats-next }
 

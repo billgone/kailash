@@ -129,7 +129,7 @@ agent 指标转发的手动控制入口，机制见[指标与监控](administrat
 
 | Method | Path | 谁能调 | 说明 |
 | --- | --- | --- | --- |
-| `GET` | `/api/categories/{category}/instances` | any user | 列该 category 的已注册实例，带实时 `healthy` 与活跃 slot 计数。**多租户过滤**：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 `agentId`（归属 agent 账号），以及只读归属字段 `tenantId`/`site`。每条还带三个只读探测字段：`lastProbedAt`（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 `healthy` 与 `lastProbeDetail` 判断状态）、`lastProbeDetail`（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 `SELECT 1 ok`；实例探测失败 = driver 的真实失败原因，如 `SELECT 1 failed: Connection refused ...`；agent 断连 = 带断连原因的 `agent down` 标记——实例离线的真实原因直接看这里，不用翻 agent 日志）、`gauges`（最近一次采集的实例数值指标，如 PG 的 `connections`/`connections_limit`；未采集或最近一次采集失败时为 `null`。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 `agent.yml` 里声明，经 agent 的注册通道（全量替换语义）到达控制面。 |
+| `GET` | `/api/categories/{category}/instances` | any user | 列该 category 的已注册实例，带实时 `healthy` 与活跃 slot 计数。**多租户过滤**：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 `agentId`（归属 agent 账号），以及只读归属字段 `tenantId`/`site`。每条还带三个只读探测字段：`lastProbedAt`（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 `healthy` 与 `lastProbeDetail` 判断状态）、`lastProbeDetail`（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 `SELECT 1 ok`；实例探测失败 = driver 的真实失败原因，如 `SELECT 1 failed: Connection refused ...`；agent 普通断连 = 带普通断连 close reason 的 `agent down` 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 `agent.register` 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 `register rejected`）、`gauges`（最近一次采集的实例数值指标，如 PG 的 `connections`/`connections_limit`；未采集或最近一次采集失败时为 `null`。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 `agent.yml` 里声明，经 agent 的注册通道（全量替换语义）到达控制面。 |
 
 ## 认证 { #auth }
 
@@ -331,8 +331,10 @@ HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSoc
 | `SYS-3007` | 400 / 413 / 411 | 请求体不可读或被拒：JSON 语法坏、类型不匹配，或**未知字段**（拼写错的键，或放错层级的字段——比如把 `idempotencyKey` 放进 `spec` 而不是 acquire 请求的顶层）。响应 message 点名违规字段——形如 `unknown field "idempotencyKey" for category "mysql" (valid fields: ...)`，不泄漏 Jackson 内部细节（无类名、位置、输入值）。也由请求体大小过滤器在进入处理逻辑之前返回：声明的 Content-Length 超过单请求上限（69 MiB）时为 413，请求体以 chunked 发送时为 411——见上方约定。 |
 
 **数据面 agent（`AGENT-…`）**——`AGENT-1001` 至 `AGENT-1005` 是反向 JSON-RPC 派发给 slot 的
-归属 agent 失败时返回给 slot 调用方的错误码（分离式部署）。`AGENT-1006` 则放在控制面拒绝较新
-agent 的 `agent.register` 错误响应 data 里：
+归属 agent 失败时返回给 slot 调用方的错误码（分离式部署）。`AGENT-1006` 是版本不兼容的
+`agent.register` 拒绝对应的业务错误码表项：其错误响应的 `error.data` 中包含
+`httpStatus=409`、`messageKey=kailash.agent.version_incompatible`；`AGENT-1006` 本身不是
+`error.data` 里的字段：
 
 | 错误码 | HTTP | 含义 |
 | --- | --- | --- |

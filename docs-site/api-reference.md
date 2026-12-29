@@ -197,7 +197,7 @@ report ([Instances & Enablement](administration/instances-and-enablement.md))
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| `GET` | `/api/categories/{category}/instances` | any user | List the category's registered instances with live `healthy` and active-slot counts. **Multi-tenant scope**: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries `agentId` (owning agent account), plus the read-only `tenantId`/`site` ownership fields. Each entry also carries three read-only probe fields: `lastProbedAt` (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with `healthy` and `lastProbeDetail`), `lastProbeDetail` (probe detail text, three shapes: probe success = the driver's probe context, e.g. `SELECT 1 ok`; instance probe failure = the driver's real failure reason, e.g. `SELECT 1 failed: Connection refused ...`; agent disconnect = the `agent down` marker carrying the close reason — so an offline instance's real cause is visible right here, no need to dig through agent logs), and `gauges` (the most recently collected numeric metrics, e.g. PG's `connections`/`connections_limit`; `null` when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's `agent.yml` and reach the control plane through the agent's register channel (full-replacement semantics). |
+| `GET` | `/api/categories/{category}/instances` | any user | List the category's registered instances with live `healthy` and active-slot counts. **Multi-tenant scope**: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries `agentId` (owning agent account), plus the read-only `tenantId`/`site` ownership fields. Each entry also carries three read-only probe fields: `lastProbedAt` (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with `healthy` and `lastProbeDetail`), `lastProbeDetail` (probe detail text, three shapes: probe success = the driver's probe context, e.g. `SELECT 1 ok`; instance probe failure = the driver's real failure reason, e.g. `SELECT 1 failed: Connection refused ...`; agent disconnect = the `agent down` marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the `agent.register` error response and the agent's WARN log for the reason, while its close reason is only `register rejected`), and `gauges` (the most recently collected numeric metrics, e.g. PG's `connections`/`connections_limit`; `null` when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's `agent.yml` and reach the control plane through the agent's register channel (full-replacement semantics). |
 
 ## Auth
 
@@ -442,9 +442,11 @@ preconditions before resending it unchanged.
 
 **Data-plane agent (`AGENT-…`)** — `AGENT-1001` through `AGENT-1005` are
 returned to slot callers when the reverse JSON-RPC dispatch to the slot's owning
-agent fails (separate-agent deployments). `AGENT-1006` is instead carried in the
-`agent.register` error response data when the control plane rejects a newer
-agent:
+agent fails (separate-agent deployments). `AGENT-1006` is the business-code
+table entry for a version-incompatible `agent.register` rejection. Its error
+response has `httpStatus=409` and
+`messageKey=kailash.agent.version_incompatible` in `error.data`; `AGENT-1006` is
+not itself a field in `error.data`:
 
 | Code | HTTP | Meaning |
 | --- | --- | --- |
