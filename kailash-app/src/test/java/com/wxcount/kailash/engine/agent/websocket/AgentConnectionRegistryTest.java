@@ -6,6 +6,7 @@ package com.wxcount.kailash.engine.agent.websocket;
 
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ConflictException;
+import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.ijsonrpc.JsonRpcCallListener;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
@@ -234,6 +235,18 @@ class AgentConnectionRegistryTest {
   }
 
   @Test
+  void repeatedPrincipalRegistrationKeepsEstablishedSession() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    establishedSession(AGENT_ID);
+
+    registry.principalConnected(
+        new AuthContext.CurrentUser(AGENT_ID, AGENT_ID, UserRole.AGENT, null));
+
+    assertThat(registry.isConnected(AGENT_ID)).isTrue();
+    assertThat(registry.connectedAgentIds()).containsExactly(AGENT_ID);
+  }
+
+  @Test
   void isConnected_falseWhenSessionNoLongerOpen() throws Exception {
     WebSocketSession session = establishedSession(AGENT_ID);
     when(session.isOpen()).thenReturn(false);
@@ -384,6 +397,36 @@ class AgentConnectionRegistryTest {
     verify(session).close(status.capture());
     assertThat(status.getValue().getCode()).isEqualTo(1008);
     assertThat(status.getValue().getReason()).isEqualTo("register rejected");
+  }
+
+  @Test
+  void registerTechnicalRejectionDoesNotScheduleConnectionClose() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenThrow(new ServiceUnavailableException(KailashErrorCode.SERVICE_UNAVAILABLE, "down"));
+
+    JsonRpcResponse response = call("agent.register", registerParams(), session).join();
+
+    assertThat(response.error().data())
+        .isInstanceOf(Map.class)
+        .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+        .containsEntry("httpStatus", 503);
+    assertThat(registry.closeRejectedConnections(Instant.now().plusSeconds(30))).isZero();
+    verify(session, never()).close(any(CloseStatus.class));
+  }
+
+  @Test
+  void rejectedSessionCloseFailureIsContained() throws Exception {
+    registry.principalConnected(agentPrincipal());
+    WebSocketSession session = establishedSession(AGENT_ID);
+    when(agentRegistryFacade.register(any(), any()))
+        .thenThrow(new ConflictException(SlotErrorCode.INSTANCE_AGENT_MISMATCH, "owned"));
+    call("agent.register", registerParams(), session).join();
+    doThrow(new RuntimeException("close failed")).when(session).close(any(CloseStatus.class));
+
+    assertThatCode(() -> registry.closeRejectedConnections(Instant.now().plusSeconds(30)))
+        .doesNotThrowAnyException();
   }
 
   @Test

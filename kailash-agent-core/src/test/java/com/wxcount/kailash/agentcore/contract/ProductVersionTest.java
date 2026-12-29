@@ -26,6 +26,7 @@ class ProductVersionTest {
     assertThat(version).isEqualTo(new ProductVersion(0, 11, 7));
     assertThat(version.hashCode()).isEqualTo(new ProductVersion(0, 11, 7).hashCode());
     assertThat(version.toString()).isEqualTo("0.11.7");
+    assertThat(version).isNotEqualTo(new ProductVersion(0, 11, 8));
   }
 
   @ParameterizedTest

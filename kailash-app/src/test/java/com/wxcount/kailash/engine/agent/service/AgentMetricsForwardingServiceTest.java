@@ -291,6 +291,26 @@ class AgentMetricsForwardingServiceTest {
   }
 
   @Test
+  void unexpectedDecoderFailureIsContainedAndClassified() {
+    invokeReturns(successFuture());
+    when(decoder.decode(any(), eq(AGENT_A))).thenThrow(new IllegalStateException("decoder bug"));
+    AgentMetricsForwardingService service = newService();
+    store.register(AGENT_A);
+    ListAppender<ILoggingEvent> appender = attachAppender();
+    try {
+      AgentMetricsForwardingService.PullOutcome outcome =
+          service.pullIfIdle(AGENT_A, AgentMetricsPullTrigger.MANUAL);
+
+      assertThat(outcome.succeeded()).isFalse();
+      assertThat(outcome.reason()).isEqualTo("invalid_snapshot");
+      assertThat(events(appender, Level.ERROR, "[agent-metrics] pull failed unexpectedly"))
+          .hasSize(1);
+    } finally {
+      detachAppender(appender);
+    }
+  }
+
+  @Test
   void failureLogIsRateLimited() {
     invokeReturns(
         agentErrorFuture(),

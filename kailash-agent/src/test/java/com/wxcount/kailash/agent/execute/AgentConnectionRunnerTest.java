@@ -4,6 +4,10 @@
  */
 package com.wxcount.kailash.agent.execute;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.ServiceUnavailableException;
@@ -37,6 +41,8 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -50,7 +56,9 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.info.BuildProperties;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -59,6 +67,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -221,6 +230,34 @@ class AgentConnectionRunnerTest {
     clearInvocations(client);
     runner.ensureConnection();
     verify(client, never()).connect(any(), any());
+  }
+
+  @Test
+  void terminalFailureLogsCompleteReasonAtWarn() {
+    runner.onConnected();
+    Logger logger = (Logger) LoggerFactory.getLogger(AgentConnectionRunner.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      registerFuture.complete(registerRejected(409));
+
+      assertThat(appender.list)
+          .filteredOn(event -> event.getLevel() == Level.WARN)
+          .extracting(ILoggingEvent::getFormattedMessage)
+          .anySatisfy(
+              message ->
+                  assertThat(message)
+                      .contains("register channel stopped")
+                      .contains("agentVersion=0.11.5")
+                      .contains("engineVersion=null")
+                      .contains("httpStatus=409")
+                      .contains("messageKey=kailash.slot.instance_agent_mismatch")
+                      .contains("message=instance owned by another agent"));
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
   }
 
   @Test
@@ -873,6 +910,200 @@ class AgentConnectionRunnerTest {
   @Test
   void destroyWithoutRunIsSafe() {
     assertThatCode(() -> runner.destroy()).doesNotThrowAnyException();
+  }
+
+  @Test
+  void stoppedChannelIgnoresLaterConnectNotifications() {
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(registerRejected(409));
+    clearInvocations(client);
+
+    runner.onConnected();
+
+    verify(client, never()).invoke(eq("agent.register"), any(), any());
+    assertThat(runner.channelHealth().stopped()).isTrue();
+  }
+
+  @Test
+  void registerSendStopsWhenConnectionChangesAfterStateAcceptance() {
+    runner.run(null);
+    AtomicInteger connections = mock(AtomicInteger.class);
+    when(connections.incrementAndGet())
+        .thenAnswer(
+            invocation -> {
+              runner.onDisconnected();
+              return 1;
+            });
+    ReflectionTestUtils.setField(runner, "connectionsEstablished", connections);
+
+    runner.onConnected();
+
+    verify(client, never()).invoke(eq("agent.register"), any(), any());
+    assertThat(runner.channelHealth().connected()).isFalse();
+  }
+
+  @Test
+  void staleRetryableResultDoesNotDisconnectNewConnection() {
+    runner.run(null);
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> stale = registerFuture;
+    runner.onDisconnected();
+    currentToken = new Object();
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> current = registerFuture;
+    clearInvocations(client);
+
+    stale.completeExceptionally(new JsonRpcException(IjsonrpcErrorCode.INVOKE_TIMEOUT, "timeout"));
+
+    verify(client, never()).disconnect();
+    assertThat(current).isNotDone();
+    assertThat(runner.channelHealth().connected()).isTrue();
+  }
+
+  @Test
+  void staleTerminalResultDoesNotStopNewConnection() {
+    runner.run(null);
+    runner.onConnected();
+    CompletableFuture<JsonRpcResponse> stale = registerFuture;
+    runner.onDisconnected();
+    currentToken = new Object();
+    runner.onConnected();
+
+    stale.complete(registerRejected(409));
+
+    assertThat(runner.channelHealth().stopped()).isFalse();
+    assertThat(runner.channelHealth().connected()).isTrue();
+    verify(client, never()).shutdown();
+  }
+
+  @Test
+  void nullRegisterResponseStopsChannel() {
+    runner.onConnected();
+
+    registerFuture.complete(null);
+
+    assertThat(runner.channelHealth().stopped()).isTrue();
+    assertThat(runner.channelHealth().rejectMessageKey()).isEqualTo("invalid_register_response");
+    verify(client).shutdown();
+  }
+
+  @Test
+  void duplicateHeartbeatReservationDoesNotReplaceInstalledTask() {
+    acceptRegistration();
+    ScheduledFuture<?> installed = heartbeatTask().future();
+
+    ReflectionTestUtils.invokeMethod(runner, "scheduleHeartbeat", 1, currentToken, 1L);
+
+    assertThat((Object) heartbeatTask().future()).isSameAs(installed);
+    assertThat(installed.isCancelled()).isFalse();
+  }
+
+  @Test
+  void disconnectDuringHeartbeatSchedulingCancelsNewTask() {
+    runner.run(null);
+    runner.onConnected();
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+    runner.onDisconnected();
+    currentToken = new Object();
+    runner.onConnected();
+    ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+    ScheduledFuture<?> future = mock(ScheduledFuture.class);
+    when(scheduler.scheduleAtFixedRate(
+            any(Runnable.class), eq(1_000L), eq(1_000L), eq(TimeUnit.MILLISECONDS)))
+        .thenAnswer(
+            invocation -> {
+              runner.onDisconnected();
+              return future;
+            });
+    ReflectionTestUtils.setField(runner, "scheduler", scheduler);
+
+    registerFuture.complete(JsonRpcResponse.success(1, registerResult("1.2.3", 1)));
+
+    verify(future).cancel(false);
+    assertThat(runner.channelHealth().connected()).isFalse();
+    assertThat(runner.channelHealth().registered()).isFalse();
+  }
+
+  @Test
+  void olderHeartbeatInstallReplacesOnlyOlderInstalledTask() {
+    ScheduledFuture<?> firstFuture = mock(ScheduledFuture.class);
+    ScheduledFuture<?> secondFuture = mock(ScheduledFuture.class);
+    AgentConnectionRunner.HeartbeatTask first =
+        new AgentConnectionRunner.HeartbeatTask(1, currentToken, firstFuture);
+    AgentConnectionRunner.HeartbeatTask second =
+        new AgentConnectionRunner.HeartbeatTask(2, currentToken, secondFuture);
+    ReflectionTestUtils.setField(
+        runner,
+        "registration",
+        new AtomicReference<>(
+            new AgentConnectionRunner.RegistrationState(
+                2, true, true, false, false, 2, currentToken)));
+    heartbeatTaskReference().set(first);
+
+    runner.installHeartbeatTask(second);
+    runner.installHeartbeatTask(second);
+    runner.installHeartbeatTask(first);
+
+    verify(firstFuture, atLeastOnce()).cancel(false);
+    verify(secondFuture, never()).cancel(false);
+    assertThat(heartbeatTask()).isSameAs(second);
+  }
+
+  @Test
+  void disconnectBeforeChunkFlushDropsRemainingResults() {
+    acceptRegistration();
+    when(client.maxMessageBytes())
+        .thenAnswer(
+            invocation -> {
+              runner.onDisconnected();
+              return 15;
+            });
+    when(client.notifySize(eq("agent.results"), any())).thenReturn(10L, 20L, 20L);
+
+    runner.sendResults(
+        1,
+        currentToken,
+        List.of(
+            new AgentMessages.OpReport("op-1", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-2", "completed", "SUCCEEDED", "{}")));
+
+    verify(client, never()).notify(any(), eq("agent.results"), any());
+  }
+
+  @Test
+  void disconnectDuringChunkFlushDropsFinalChunk() {
+    acceptRegistration();
+    when(client.maxMessageBytes()).thenReturn(15);
+    when(client.notifySize(eq("agent.results"), any())).thenReturn(10L, 20L, 20L, 20L);
+    doAnswer(
+            invocation -> {
+              runner.onDisconnected();
+              return null;
+            })
+        .when(client)
+        .notify(any(), eq("agent.results"), any());
+
+    runner.sendResults(
+        1,
+        currentToken,
+        List.of(
+            new AgentMessages.OpReport("op-1", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-2", "completed", "SUCCEEDED", "{}"),
+            new AgentMessages.OpReport("op-3", "completed", "SUCCEEDED", "{}")));
+
+    verify(client).notify(any(), eq("agent.results"), any());
+    assertThat(runner.channelHealth().connected()).isFalse();
+  }
+
+  private AgentConnectionRunner.HeartbeatTask heartbeatTask() {
+    return heartbeatTaskReference().get();
+  }
+
+  @SuppressWarnings("unchecked")
+  private AtomicReference<AgentConnectionRunner.HeartbeatTask> heartbeatTaskReference() {
+    return (AtomicReference<AgentConnectionRunner.HeartbeatTask>)
+        ReflectionTestUtils.getField(runner, "heartbeatTask");
   }
 
   private static BuildProperties buildProperties(String version) {
