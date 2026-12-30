@@ -2437,20 +2437,29 @@ Use one agent per environment; here's an example:</p>
   <code>http(s)://host:port</code> values with a lowercase scheme, an explicit port in
   1-65535, no user info, an empty path or only
   <code>/</code>, and no query or fragment; the agent rejects invalid declarations locally
-  at startup, before the first register. Because <code>agent.register</code> is a
-  WebSocket notify with no HTTP response, registration validation rejects the
-  whole declaration with a 400-class <code>BadRequestException</code>; the agent sees the
-  WebSocket disconnect with the truncated reason in the close reason. Other
-  categories are unaffected. The engine never dials the instance — the
+  at startup, before the first register. <code>agent.register</code> is a JSON-RPC request
+  over WebSocket. Engine-side validation failure returns an error response with
+  <code>httpStatus</code>, <code>messageKey</code> and <code>message</code>; the engine closes the connection
+  about 5 seconds later, and the agent logs the failure at WARN and stops
+  registering with only <code>DOWN</code> on its health endpoint until restarted after the
+  correction. Other categories are unaffected. The engine never dials the instance — the
   credentials never leave
   the agent, and only the agent can reach them. An unreachable instance
   shows up as <code>healthy=false</code> in the agent's heartbeat reports instead of
   failing registration.</li>
+<li>Registration compares the agent and engine versions, both three-part numeric
+  strings. A newer agent is rejected with <code>409 AGENT-1006</code>
+  (<code>kailash.agent.version_incompatible</code>); an older or equal agent is allowed,
+  with an INFO log on each side when the versions differ. Correct the version
+  and restart the agent after a rejection.</li>
 <li><code>capacity</code> declares the instance's slot capacity and must be <code>≥ 1</code>.
   Plugin capacity settings are configured on the agent
   (<code>KAILASH_PLUGIN_&lt;PREFIX&gt;_MAX_CAPACITY</code>).</li>
 <li>Removing an instance from <code>agent.yml</code> retires it at the next registration —
-  refused (<code>409 SLOT-1013</code>) while it still holds active slots.</li>
+  refused (<code>409 SLOT-1013</code>) while it still holds active slots. That refusal is
+  a terminal rejection for a standalone agent: it stops registering and its
+  health endpoint reports only <code>DOWN</code> until you release those slots or put the
+  instance back in <code>agent.yml</code>, then restart the agent.</li>
 </ul>
 <h2 id="viewing-the-pool-the-web-uis-instances-page">Viewing the pool: the web UI's Instances page<a class="headerlink" href="#viewing-the-pool-the-web-uis-instances-page" title="Permanent link">&para;</a></h2>
 <p>The web UI's <strong>Instances</strong> page (<code>/instances</code>) lets USER and ROOT inspect the

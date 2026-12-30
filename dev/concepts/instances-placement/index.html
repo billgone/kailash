@@ -2320,8 +2320,12 @@ service name</strong>: the PostgreSQL service <code>pg-1</code> is declared as t
 <p>Instances are declared <strong>declaratively</strong> in the owning agent's <code>agent.yml</code> —
 a static file each agent reads at startup, listing every instance with its
 name, category, endpoint, capacity, site and admin credentials. On startup
-(and on every reconnect) the agent sends the whole list to the engine as an
-<code>agent.register</code> report with <strong>full-replacement semantics</strong>:</p>
+(and on every reconnect) the agent sends the whole list to the engine in an
+<code>agent.register</code> JSON-RPC request with <strong>full-replacement semantics</strong>. The
+request carries <code>agentVersion</code>; after validation and the registration transaction
+commit, the engine responds with <code>engineVersion</code> and
+<code>heartbeatIntervalSeconds</code>. Only after accepting that response does the agent
+mark itself registered, start heartbeat/results reporting and become healthy:</p>
 <ul>
 <li>re-declaring an instance the <strong>same agent</strong> already owns is a normal upsert
   by name — live values (version, endpoint, capacity, tenant, site) are
@@ -2329,7 +2333,9 @@ name, category, endpoint, capacity, site and admin credentials. On startup
 <li>a name already owned by a <strong>different</strong> agent cannot be taken over by
   re-declaring it: the whole register is rejected with
   <code>409 SLOT-1026 INSTANCE_AGENT_MISMATCH</code>, the batch is rolled back, and the
-  requesting agent's connection is dropped. Deployments that (accidentally)
+  requesting agent stops registering and keeps running with its health endpoint
+  reporting only <code>DOWN</code>. The failure reason is in the agent's WARN log; correct
+  the declaration and restart the agent. Deployments that (accidentally)
   declare the same instance name from two agents flip from silent
   coexistence to fail-fast on upgrade; taking the name over legitimately =
   remove it from the owning agent's declaration or clear the row via an
@@ -2339,7 +2345,10 @@ name, category, endpoint, capacity, site and admin credentials. On startup
   409 above.)</li>
 <li>instances the agent no longer declares are <strong>retired</strong> — the engine refuses
   the whole report (<code>409 SLOT-1013</code>) while such an instance still holds active
-  slots, so you cannot strand live slots by editing the file;</li>
+  slots, so you cannot strand live slots by editing the file. That refusal is a
+  terminal rejection for a standalone agent: it stops registering and stays
+  <code>DOWN</code> until you put the instance back in <code>agent.yml</code> (or release those
+  slots) and restart it;</li>
 <li>a <code>registered_at</code> timestamp is refreshed per report, so "long unseen"
   instances are identifiable in operations.</li>
 </ul>
@@ -2371,11 +2380,16 @@ additional endpoint-shape rule: it must be a bare <code>http(s)://host:port</cod
 a lowercase scheme, an explicit port in 1-65535, no user info, an empty path or
 only <code>/</code>, and no query or fragment. The
 agent checks this locally at startup, before the first register, and rejects
-an invalid declaration before entering the reconnect loop. Because
-<code>agent.register</code> is a WebSocket notify with no HTTP response, the engine's
-registration validation rejects the whole declaration with a 400-class
-<code>BadRequestException</code>; the agent sees the WebSocket disconnect with the
-truncated reason in the close reason. Other categories have no such
+an invalid declaration before entering the reconnect loop.
+<code>agent.register</code> is a JSON-RPC request over WebSocket, not an HTTP request. If
+engine-side validation rejects the declaration, the engine returns an error
+response carrying <code>httpStatus</code>, <code>messageKey</code> and <code>message</code>, then closes the
+connection after about 5 seconds. The agent logs the failure at WARN and stops
+registering; its health endpoint reports only <code>DOWN</code> until the agent is restarted
+after the correction. Registration also compares three-part numeric versions:
+an agent newer than the engine is rejected with <code>409 AGENT-1006</code>
+(<code>kailash.agent.version_incompatible</code>); an older or equal agent is allowed and
+both sides log the differing versions at INFO. Other categories have no such
 shape requirement (for example, PostgreSQL JDBC URLs legitimately include a
 database path). The engine never
 probes the endpoint and never sees the credentials — only the agent, which
@@ -2390,10 +2404,14 @@ its owning <code>agentId</code>).</p>
 <h2 id="health-probing">Health: reported by the agent, not probed by the engine<a class="headerlink" href="#health-probing" title="Permanent link">&para;</a></h2>
 <p>Health has two layers:</p>
 <ul>
-<li><strong>Instance health</strong> — each agent probes its own instances locally on a
-  heartbeat interval (default 10s), running the category driver's own check
-  (for MySQL, a real <code>SELECT 1</code>; the default is a TCP connect), and reports
-  the per-instance results in the <code>agent.heartbeat</code> notify. The engine applies
+<li><strong>Instance health</strong> — each agent probes its own instances locally and reports
+  the per-instance results in the <code>agent.heartbeat</code> notify. The default interval
+  is 10s. For a standalone agent the interval comes from the engine's
+  <code>kailash.agent.heartbeat-interval</code> through the register response; the local
+  <code>agent.heartbeat-interval</code> controls only its connection keep-alive cycle. For
+  an embedded agent the local <code>agent.heartbeat-interval</code> remains the instance
+  health interval. Each category uses its own probe method — MySQL runs a real
+  <code>SELECT 1</code>; the default probe checks a TCP connect. The engine applies
   <strong>asymmetric debounce</strong> to those reports: an instance is only marked DOWN after
   <code>kailash.agent.heartbeat-unhealthy-strikes</code> (default 3) consecutive unhealthy
   reports — a single probe blip no longer evicts it from placement (until then,
@@ -2403,7 +2421,7 @@ its owning <code>agentId</code>).</p>
   candidates but never deregistered — its existing slots are untouched.</li>
 <li><strong>Agent liveness</strong> — a separate agent <em>is</em> its WebSocket connection: a
   disconnect immediately marks the agent DOWN and all its instances unhealthy
-  (with a stale marker), and the register that follows a reconnect restores
+  (with a stale marker), and a successful register after reconnect restores
   them. The embedded agent has no connection to lose; its health loop reports
   measured values only.</li>
 </ul>

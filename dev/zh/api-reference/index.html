@@ -2954,7 +2954,7 @@
 <td><code>GET</code></td>
 <td><code>/api/categories/{category}/instances</code></td>
 <td>any user</td>
-<td>列该 category 的已注册实例，带实时 <code>healthy</code> 与活跃 slot 计数。<strong>多租户过滤</strong>：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 <code>agentId</code>（归属 agent 账号），以及只读归属字段 <code>tenantId</code>/<code>site</code>。每条还带三个只读探测字段：<code>lastProbedAt</code>（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 <code>healthy</code> 与 <code>lastProbeDetail</code> 判断状态）、<code>lastProbeDetail</code>（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 <code>SELECT 1 ok</code>；实例探测失败 = driver 的真实失败原因，如 <code>SELECT 1 failed: Connection refused ...</code>；agent 断连 = 带断连原因的 <code>agent down</code> 标记——实例离线的真实原因直接看这里，不用翻 agent 日志）、<code>gauges</code>（最近一次采集的实例数值指标，如 PG 的 <code>connections</code>/<code>connections_limit</code>；未采集或最近一次采集失败时为 <code>null</code>。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 的注册通道（全量替换语义）到达控制面。</td>
+<td>列该 category 的已注册实例，带实时 <code>healthy</code> 与活跃 slot 计数。<strong>多租户过滤</strong>：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 <code>agentId</code>（归属 agent 账号），以及只读归属字段 <code>tenantId</code>/<code>site</code>。每条还带三个只读探测字段：<code>lastProbedAt</code>（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 <code>healthy</code> 与 <code>lastProbeDetail</code> 判断状态）、<code>lastProbeDetail</code>（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 <code>SELECT 1 ok</code>；实例探测失败 = driver 的真实失败原因，如 <code>SELECT 1 failed: Connection refused ...</code>；agent 普通断连 = 带普通断连 close reason 的 <code>agent down</code> 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 <code>agent.register</code> 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 <code>register rejected</code>）、<code>gauges</code>（最近一次采集的实例数值指标，如 PG 的 <code>connections</code>/<code>connections_limit</code>；未采集或最近一次采集失败时为 <code>null</code>。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 的注册通道（全量替换语义）到达控制面。</td>
 </tr>
 </tbody>
 </table>
@@ -3105,8 +3105,13 @@ servlet 注册在 <code>/api/mcp</code>（<code>McpServerConfiguration</code>）
 <h3 id="byoc-agent">agent 通道<a class="headerlink" href="#byoc-agent" title="Permanent link">&para;</a></h3>
 <p>agent 进程用自己的专属 AGENT 服务账号（一 agent 一账号——agentId 即 username；一体式内嵌 agent 无账号，走进程内注册）经单条反向 JSON-RPC
 WebSocket（<code>/api/internal/dataplane/agent-ws</code>，Bearer 握手；仅 AGENT 或 ROOT）连控制面。register
-是全量申报清单对账，以该通道的 <code>agent.register</code> notify 承载：报文未申报的实例退役，admin 凭证不出
-agent（控制面不存任何实例凭证）。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；<code>agent.heartbeat</code>
+是全量申报清单对账，以该通道的 <code>agent.register</code> JSON-RPC request 承载：报文未申报的实例退役，
+admin 凭证不出 agent（控制面不存任何实例凭证）。请求携带 <code>agentVersion</code>；成功响应携带
+<code>engineVersion</code> 与 <code>heartbeatIntervalSeconds</code>。agent 等到成功响应后才报告已注册并开始心跳与结果
+上报。注册被拒时，控制面返回带 <code>httpStatus</code>、<code>messageKey</code>、<code>message</code> 的错误响应，约 5 秒后关闭
+连接；agent 进程继续运行、健康端点只返回 <code>DOWN</code>，原因记在 WARN 日志。版本检查以
+<code>409 AGENT-1006</code>（<code>kailash.agent.version_incompatible</code>）拒绝比控制面新的 agent；版本较低或相同
+时允许，版本不同则双方各打一条 info 日志。agent 存活 = 连接本身——断开即判 DOWN、名下实例翻不健康；<code>agent.heartbeat</code>
 notify 只承载逐实例健康实测值。引擎经同一通道反向派发 driver 指令，并经 <code>agent.reconcileSnapshots</code> invoke
 推送快照对账 ref 清单。agent 无 REST 端点——原 register / heartbeat / poll / result / snapshots 五端点的
 HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消费该 WebSocket）。</p>
@@ -3406,7 +3411,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消�
 <tr>
 <td><code>SLOT-1026</code></td>
 <td>409</td>
-<td>实例名归属冲突——<code>(category, name)</code> 已被其他 agent 注册，另一 agent 的 register 申报同名实例时拒绝接管（重注册自己的实例是正常 upsert，不答此码）。整批注册被拒并回滚；抢名 agent（发起注册一方）的 WS 连接与任何被拒 register 一样由 notify 路由断开——归属 agent 的连接不受影响。响应体 <code>message</code> 是逐字诊断文案（实例名与双方 agentId）——按 <code>messageKey</code> + <code>message</code> 组合消费。合法接管 = 先从归属 agent 的申报清单摘除该实例（其下次 register 在无活跃 slot 时退役该行）或由运维清 DB 行，再重注册。每次被拒尝试同时落一条 outcome 为 <code>FAILURE</code> 的 <code>INSTANCE_REGISTER</code> 审计行（detail：<code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>）。</td>
+<td>实例名归属冲突——<code>(category, name)</code> 已被其他 agent 注册，另一 agent 的 register 申报同名实例时拒绝接管（重注册自己的实例是正常 upsert，不答此码）。整批注册被拒并回滚；控制面返回结构化错误响应，约 5 秒后关闭抢名 agent（发起注册一方）的 WS 连接——归属 agent 的连接不受影响。请求方停止注册、进程继续运行，健康端点只返回 <code>DOWN</code>，修正后重启。响应体 <code>message</code> 是逐字诊断文案（实例名与双方 agentId）——按 <code>messageKey</code> + <code>message</code> 组合消费。合法接管 = 先从归属 agent 的申报清单摘除该实例（其下次 register 在无活跃 slot 时退役该行）或由运维清 DB 行，再重注册。每次被拒尝试同时落一条 outcome 为 <code>FAILURE</code> 的 <code>INSTANCE_REGISTER</code> 审计行（detail：<code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>）。</td>
 </tr>
 </tbody>
 </table>
@@ -3552,8 +3557,11 @@ HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消�
 </tr>
 </tbody>
 </table>
-<p><strong>数据面 agent（<code>AGENT-…</code>）</strong>——反向 JSON-RPC 派发给 slot 的归属 agent 失败时返回给
-slot 调用方（分离式部署）：</p>
+<p><strong>数据面 agent（<code>AGENT-…</code>）</strong>——<code>AGENT-1001</code> 至 <code>AGENT-1005</code> 是反向 JSON-RPC 派发给 slot 的
+归属 agent 失败时返回给 slot 调用方的错误码（分离式部署）。<code>AGENT-1006</code> 是版本不兼容的
+<code>agent.register</code> 拒绝对应的业务错误码表项：其错误响应的 <code>error.data</code> 中包含
+<code>httpStatus=409</code>、<code>messageKey=kailash.agent.version_incompatible</code>；<code>AGENT-1006</code> 本身不是
+<code>error.data</code> 里的字段：</p>
 <table>
 <thead>
 <tr>
@@ -3587,6 +3595,11 @@ slot 调用方（分离式部署）：</p>
 <td><code>AGENT-1005</code></td>
 <td>502</td>
 <td>agent 生成的响应超过单条 8 MiB（UTF-8）上限。指令已经发出并可能已执行，只有响应被替换成紧凑错误。<code>args</code> 为 <code>[bytes, limit, target]</code>，<code>target</code> 是操作类型名；重试前请先核对 slot 或资源状态。agent 连接保持在线。</td>
+</tr>
+<tr>
+<td><code>AGENT-1006</code></td>
+<td>409</td>
+<td>agent 版本比控制面新，<code>agent.register</code> 被拒。先升级控制面（或换回匹配版本的 agent），然后重启 agent。</td>
 </tr>
 </tbody>
 </table>

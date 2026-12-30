@@ -2407,15 +2407,20 @@ agent 内核的宿主是谁。</p>
   SSRF 防护。MinIO 的 endpoint 还必须是裸 <code>http(s)://host:port</code>：scheme 必须小写，端口显式且在
   1-65535，不带 userinfo，path 为空或只有 <code>/</code>，不带 query 或 fragment；agent 启动时、首次 register
   前先在本地拒绝坏申报。
-  <code>agent.register</code> 是 WebSocket notify，没有 HTTP 回执；注册校验以 400 类
-  <code>BadRequestException</code> 拒绝整次申报，agent 侧看到 WebSocket 断开，close reason 带截断后的
-  原因。其他 category 不受影响。引擎从不去拨实例——凭证不出 agent，
+  <code>agent.register</code> 是 WebSocket 上的 JSON-RPC request；控制面校验失败时返回带
+  <code>httpStatus</code>、<code>messageKey</code>、<code>message</code> 的错误响应，约 5 秒后关闭连接。agent 将失败打一条
+  WARN 并停止注册，健康端点只返回 <code>DOWN</code>，修正后重启 agent。其他 category 不受影响。
+  引擎从不去拨实例——凭证不出 agent，
   也只有 agent 够得着。连不通的实例不报注册错误，而是以 <code>healthy=false</code> 出现在 agent
   的心跳上报里。</li>
+<li>注册会比较 agent 与控制面的三段数字版本。agent 比控制面新时以 <code>409 AGENT-1006</code>
+  （<code>kailash.agent.version_incompatible</code>）拒绝；版本较低或相同时允许，版本不同则双方各打一条
+  info 日志。被拒后修正版本并重启 agent。</li>
 <li><code>capacity</code> 声明该实例可分配的 slot 容量，必须 <code>≥ 1</code>；插件的容量配置在 agent 侧
   设置（<code>KAILASH_PLUGIN_&lt;PREFIX&gt;_MAX_CAPACITY</code>）。</li>
 <li>从 <code>agent.yml</code> 删掉实例后，下次注册会摘除它——该实例还挂着活跃 slot 时拒绝
-  （<code>409 SLOT-1013</code>）。</li>
+  （<code>409 SLOT-1013</code>）。对分离式 agent 来说这是终态拒绝：它停止注册，健康端点只返回
+  <code>DOWN</code>；释放这些 slot 或把实例加回 <code>agent.yml</code> 后，重启 agent。</li>
 </ul>
 <h2 id="viewing-the-pool-the-web-uis-instances-page">看池子：web 界面的实例页<a class="headerlink" href="#viewing-the-pool-the-web-uis-instances-page" title="Permanent link">&para;</a></h2>
 <p>Web 界面的 <strong>Instances</strong> 页（<code>/instances</code>）供 USER 和 ROOT 查看实例注册表，显示

@@ -2662,9 +2662,10 @@ SpecModule 等于不存在。</p>
   <code>0</code> 到 <code>n-1</code> 编号，引擎从中选择最小的空闲编号。</li>
 <li><code>requiresBareHttpEndpoint()</code> 缺省 <code>false</code>。本 category 只接受裸
   <code>http(s)://host:port</code> endpoint 时覆写为 <code>true</code>（scheme 小写、端口显式且在
-  1-65535、无 userinfo、无 path/query/fragment，单个尾斜杠容忍）。引擎在 <code>agent.register</code> 校验形态。
-  这是 WebSocket notify，不是 HTTP 请求：整次申报以 400 类 <code>BadRequestException</code> 拒绝，
-  agent 侧看到 WebSocket 断开，close reason 截断到 120 字节。MinIO 覆写为
+  1-65535、无 userinfo、无 path/query/fragment，单个尾斜杠容忍）。引擎在
+  <code>agent.register</code> JSON-RPC request 里校验形态；校验失败时返回带 <code>httpStatus</code>、<code>messageKey</code>、
+  <code>message</code> 的错误响应，约 5 秒后关闭连接。agent 将失败打一条 WARN 并停止注册，修正后重启。
+  MinIO 覆写为
   <code>true</code>；PostgreSQL 的 JDBC URL 不需要这条约束。</li>
 <li><code>toSeedPayload(SlotSpec, SeedSpec)</code> 是独立 provision 端点的第二个翻译入口：数据取请求体
   seed、结构基座取 slot 行定型 spec。缺省 <code>null</code>；provision 同时受两者驱动时才覆写。</li>

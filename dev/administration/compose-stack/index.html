@@ -2650,10 +2650,16 @@ It never commits, pushes or deploys. The manual equivalent:</p>
    --env-file .env.local up -d</code>).</li>
 <li><strong>Verify</strong> — <code>python3 check.py --smoke-slot</code>.</li>
 </ol>
-<p>Upgrade <code>KAILASH_INIT_IMAGE</code> and <code>KAILASH_AGENT_IMAGE</code> together with
-<code>KAILASH_APP_IMAGE</code> — the account seeding and readiness logic ships in the init
+<p>Upgrade <code>KAILASH_INIT_IMAGE</code>, <code>KAILASH_APP_IMAGE</code> and <code>KAILASH_AGENT_IMAGE</code> as one
+coordinated upgrade — the account seeding and readiness logic ships in the init
 image, and the agent's register/instruction channel ships with the control
-plane. <code>KAILASH_CDP_RELAY_IMAGE</code> and <code>KAILASH_CAMELLIA_IMAGE</code> share that release
+plane. The internal-test protocol has a hard cut: no old register-notify
+compatibility is retained. Start the upgraded control plane before the upgraded
+agent. A new agent talking to an old control plane waits until register timeout,
+then reconnects and repeats indefinitely with its health endpoint reporting
+<code>DOWN</code>; a new control plane rejects an agent newer than itself with
+<code>409 AGENT-1006</code>.
+<code>KAILASH_CDP_RELAY_IMAGE</code> and <code>KAILASH_CAMELLIA_IMAGE</code> share that release
 and must be upgraded with them. An upgrade that changes the meta database
 schema runs its Flyway migration at startup; read the Flyway caution in
 <a href="../meta-and-snapshot-stores/">Meta &amp; Snapshot Stores</a> before switching images.</p>
@@ -2667,8 +2673,10 @@ every slot operation the control plane accepts is executed by this process
 <li>keeps a single <strong>outbound</strong> reverse JSON-RPC WebSocket to the control plane
   (the engine dispatches driver operations over that connection and the agent
   returns results on it — no queue, no polling);</li>
-<li>declares the instance inventory on connect (full-replacement register) and
-  reports per-instance health in heartbeat notifies;</li>
+<li>declares the instance inventory on connect with a full-replacement
+  <code>agent.register</code> JSON-RPC request, waits for the engine's success response
+  (<code>engineVersion</code> and <code>heartbeatIntervalSeconds</code>), and reports per-instance
+  health in <code>agent.heartbeat</code> notifies at the engine-provided interval;</li>
 <li>stores snapshot payloads under its own <code>agent.snapshot.dir</code>.</li>
 </ul>
 <p>In this stack the agent runs beside the resources it manages — that is also

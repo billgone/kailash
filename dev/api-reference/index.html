@@ -3022,7 +3022,7 @@ report (<a href="../administration/instances-and-enablement/">Instances &amp; En
 <td><code>GET</code></td>
 <td><code>/api/categories/{category}/instances</code></td>
 <td>any user</td>
-<td>List the category's registered instances with live <code>healthy</code> and active-slot counts. <strong>Multi-tenant scope</strong>: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries <code>agentId</code> (owning agent account), plus the read-only <code>tenantId</code>/<code>site</code> ownership fields. Each entry also carries three read-only probe fields: <code>lastProbedAt</code> (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with <code>healthy</code> and <code>lastProbeDetail</code>), <code>lastProbeDetail</code> (probe detail text, three shapes: probe success = the driver's probe context, e.g. <code>SELECT 1 ok</code>; instance probe failure = the driver's real failure reason, e.g. <code>SELECT 1 failed: Connection refused ...</code>; agent disconnect = the <code>agent down</code> marker carrying the close reason — so an offline instance's real cause is visible right here, no need to dig through agent logs), and <code>gauges</code> (the most recently collected numeric metrics, e.g. PG's <code>connections</code>/<code>connections_limit</code>; <code>null</code> when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's <code>agent.yml</code> and reach the control plane through the agent's register channel (full-replacement semantics).</td>
+<td>List the category's registered instances with live <code>healthy</code> and active-slot counts. <strong>Multi-tenant scope</strong>: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries <code>agentId</code> (owning agent account), plus the read-only <code>tenantId</code>/<code>site</code> ownership fields. Each entry also carries three read-only probe fields: <code>lastProbedAt</code> (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with <code>healthy</code> and <code>lastProbeDetail</code>), <code>lastProbeDetail</code> (probe detail text, three shapes: probe success = the driver's probe context, e.g. <code>SELECT 1 ok</code>; instance probe failure = the driver's real failure reason, e.g. <code>SELECT 1 failed: Connection refused ...</code>; agent disconnect = the <code>agent down</code> marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the <code>agent.register</code> error response and the agent's WARN log for the reason, while its close reason is only <code>register rejected</code>), and <code>gauges</code> (the most recently collected numeric metrics, e.g. PG's <code>connections</code>/<code>connections_limit</code>; <code>null</code> when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's <code>agent.yml</code> and reach the control plane through the agent's register channel (full-replacement semantics).</td>
 </tr>
 </tbody>
 </table>
@@ -3193,9 +3193,18 @@ account per agent — <code>agentId</code> equals the username; an embedded agen
 account, registering in-process instead) over a single reverse JSON-RPC
 WebSocket at <code>/api/internal/dataplane/agent-ws</code> (Bearer handshake;
 AGENT or ROOT only). Registration is a full declared-inventory reconciliation
-sent as the <code>agent.register</code> notify on that channel: instances absent from
-the payload are retired, and admin credentials never leave the agent (the
-control plane stores no instance credentials at all).
+sent as the <code>agent.register</code> JSON-RPC request on that channel: instances absent
+from the payload are retired, and admin credentials never leave the agent (the
+control plane stores no instance credentials at all). The request carries
+<code>agentVersion</code>; a successful response carries <code>engineVersion</code> and
+<code>heartbeatIntervalSeconds</code>. The agent waits for that response before it reports
+itself registered and starts heartbeat/results reporting. If registration is
+rejected, the engine returns an error response containing <code>httpStatus</code>,
+<code>messageKey</code> and <code>message</code>, then closes the connection after about 5 seconds;
+the agent keeps running, reports only <code>DOWN</code> on its health endpoint, and records
+the reason in a WARN log. A version check rejects an agent newer than the
+engine with <code>409 AGENT-1006</code> (<code>kailash.agent.version_incompatible</code>); an older or
+equal agent is allowed, with an INFO log on each side when the versions differ.
 Agent liveness is the connection itself — a disconnect marks the agent DOWN
 and its instances unhealthy;
 <code>agent.heartbeat</code> notifies carry per-instance health only. The engine
@@ -3512,7 +3521,7 @@ preconditions before resending it unchanged.</p>
 <tr>
 <td><code>SLOT-1026</code></td>
 <td>409</td>
-<td>Instance name ownership conflict — the <code>(category, name)</code> is already registered by another agent, and a register declaring the same name from a different agent refuses to take it over (re-registering your own instances is a normal upsert and never answers this code). The whole register batch is rejected and rolled back; the requesting agent's WS connection (the connection that sent the clashing register) is dropped by the notify router as with any rejected register — the owning agent's connection is unaffected. The <code>message</code> is the verbatim diagnostic sentence naming the instance and both agentIds — consume it as <code>messageKey</code> + <code>message</code> together. Taking over an instance legitimately = remove it from the owning agent's declaration (its next register retires the row once it has no active slots) or clear the row via an operator DB intervention, then re-register. Each rejected attempt also lands one <code>INSTANCE_REGISTER</code> audit row with outcome <code>FAILURE</code> (detail: <code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>).</td>
+<td>Instance name ownership conflict — the <code>(category, name)</code> is already registered by another agent, and a register declaring the same name from a different agent refuses to take it over (re-registering your own instances is a normal upsert and never answers this code). The whole register batch is rejected and rolled back; the engine returns the structured error response and closes the requesting agent's WS connection about 5 seconds later (the connection that sent the clashing register); the owning agent's connection is unaffected. The requesting agent stops registering and keeps running with only <code>DOWN</code> on its health endpoint until restarted after correction. The <code>message</code> is the verbatim diagnostic sentence naming the instance and both agentIds — consume it as <code>messageKey</code> + <code>message</code> together. Taking over an instance legitimately = remove it from the owning agent's declaration (its next register retires the row once it has no active slots) or clear the row via an operator DB intervention, then re-register. Each rejected attempt also lands one <code>INSTANCE_REGISTER</code> audit row with outcome <code>FAILURE</code> (detail: <code>category</code>/<code>name</code>/<code>existingAgentId</code>/<code>requestedAgentId</code>).</td>
 </tr>
 </tbody>
 </table>
@@ -3658,9 +3667,13 @@ preconditions before resending it unchanged.</p>
 </tr>
 </tbody>
 </table>
-<p><strong>Data-plane agent (<code>AGENT-…</code>)</strong> — returned to slot callers when the
-reverse JSON-RPC dispatch to the slot's owning agent fails (separate-agent
-deployments):</p>
+<p><strong>Data-plane agent (<code>AGENT-…</code>)</strong> — <code>AGENT-1001</code> through <code>AGENT-1005</code> are
+returned to slot callers when the reverse JSON-RPC dispatch to the slot's owning
+agent fails (separate-agent deployments). <code>AGENT-1006</code> is the business-code
+table entry for a version-incompatible <code>agent.register</code> rejection. Its error
+response has <code>httpStatus=409</code> and
+<code>messageKey=kailash.agent.version_incompatible</code> in <code>error.data</code>; <code>AGENT-1006</code> is
+not itself a field in <code>error.data</code>:</p>
 <table>
 <thead>
 <tr>
@@ -3694,6 +3707,11 @@ deployments):</p>
 <td><code>AGENT-1005</code></td>
 <td>502</td>
 <td>The agent produced a response larger than the 8 MiB (UTF-8) single-message limit. The instruction was already delivered and may have executed; only the response was replaced by a compact error. <code>args</code> is <code>[bytes, limit, target]</code> where <code>target</code> names the operation type; check the slot/resource state before retrying. The agent connection stays online.</td>
+</tr>
+<tr>
+<td><code>AGENT-1006</code></td>
+<td>409</td>
+<td>The agent version is newer than the control-plane version; <code>agent.register</code> is rejected. Upgrade the control plane first (or use a matching agent version), then restart the agent.</td>
 </tr>
 </tbody>
 </table>

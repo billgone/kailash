@@ -2495,11 +2495,14 @@ buckets are configured, no client-side quantiles (a timer with buckets emits
 a histogram, not a summary); compute quantiles at query time with
 <code>histogram_quantile()</code> so they aggregate across agents and time windows.</p>
 <h2 id="upgrade-order">Upgrade order<a class="headerlink" href="#upgrade-order" title="Permanent link">&para;</a></h2>
-<p>Upgrade the engine first, then the agents. An old agent has no snapshot
-handler, so the engine's pull fails with a "method not found" error and shows
-up as <code>agent_error</code> with <code>up=0</code> for that agent until it is upgraded. The
-reverse combination (new agent, old engine) is harmless — the old engine
-never calls the method.</p>
+<p>During an upgrade, stop the old agents before starting the upgraded engine:
+their old <code>agent.register</code> notifies cannot complete registration on the new
+control plane. Start the upgraded engine before starting the upgraded agents.
+A new agent must not be started against an old engine: <code>agent.register</code> is an
+agent-to-engine JSON-RPC request, which an old engine does not handle, so the
+new agent waits until register timeout. A new engine also rejects an agent
+newer than itself with <code>409 AGENT-1006</code>. The internal-test protocol retains no
+old register-notify compatibility.</p>
 <h2 id="whats-next">What's next<a class="headerlink" href="#whats-next" title="Permanent link">&para;</a></h2>
 <p>The endpoint inventory, including the refresh endpoint, is in
 <a href="../../api-reference/">API Reference</a>.</p>
