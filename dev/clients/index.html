@@ -2426,10 +2426,9 @@ full retry rules.</p>
 <a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
 <a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">urls</span><span class="p">);</span>
 <a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a>
-<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">.</span><span class="n">clone</span><span class="p">().</span><span class="n">unwrap_or_default</span><span class="p">();</span>
-<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
-<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
-<a id="__codelineno-5-29" name="__codelineno-5-29" href="#__codelineno-5-29"></a><span class="p">}</span>
+<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
+<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a><span class="p">}</span>
 </code></pre></div>
 </div>
 </div>
@@ -2454,31 +2453,31 @@ full retry rules.</p>
 <tr>
 <td>Python</td>
 <td><code>kailash-client</code> (pip)</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="python/">Python</a></td>
 </tr>
 <tr>
 <td>TypeScript</td>
 <td><code>kailash-client-ts</code> (npm)</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="typescript/">TypeScript</a></td>
 </tr>
 <tr>
 <td>JavaScript</td>
 <td><code>kailash-client-js</code> (npm)</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="javascript/">JavaScript</a></td>
 </tr>
 <tr>
 <td>Go</td>
 <td><code>github.com/billgone/kailash/clients/kailash-client-go</code> (go get)</td>
-<td><code>NewKailashClientBuilder</code> / <code>KailashClient</code></td>
+<td><code>NewKailashClientBuilder</code> / <code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="go/">Go</a></td>
 </tr>
 <tr>
 <td>Rust</td>
 <td><code>kailash-client</code> (cargo)</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="rust/">Rust</a></td>
 </tr>
 </tbody>
@@ -2509,6 +2508,10 @@ READMEs for where the current release is published.</p>
   <code>KailashClient.builder(...).timeout(...)</code> before <code>build()</code>. The other client
   pages document their own builder timeout configuration. None of the clients
   retries automatically.</li>
+<li><strong>Slot lifecycle</strong>: <code>KailashSlot</code> holds the acquired slot and exposes a
+  three-state <code>release()</code> (<code>ACTIVE</code> → <code>RELEASING</code> → <code>RELEASED</code>) with redacted
+  debug output. Server failures return it to <code>ACTIVE</code>; repeated calls during
+  releasing or after release fail locally without another server request.</li>
 <li><strong>The same polymorphic spec</strong>: the acquire <code>spec</code> is keyed by <code>category</code> —
   the per-category field shapes are documented under
   <a href="../categories/redis/">Categories</a>.</li>

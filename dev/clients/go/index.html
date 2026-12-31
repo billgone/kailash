@@ -1353,6 +1353,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2225,6 +2236,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2351,6 +2373,77 @@ use the <code>PtrString</code> helper): while the slot bound to your key is aliv
 resending the same key with an unchanged spec returns the existing slot
 instead of creating a second one. One key per logical acquisition; semantics
 and recipes: <a href="../../concepts/slots-lifecycle/#idempotent-acquire">Idempotent acquire</a>.</p>
+<h2 id="kailashslot"><code>KailashSlot</code><a class="headerlink" href="#kailashslot" title="Permanent link">&para;</a></h2>
+<p><code>AcquireSlot(ctx, client, request)</code> returns the acquired slot and its
+<code>Release(ctx)</code> method. Read the embedded DTO's <code>SlotId</code> and <code>ResourceName</code>, or
+use <code>Slot</code> for the original generated DTO:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">package</span><span class="w"> </span><span class="nx">main</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="kn">import</span><span class="w"> </span><span class="p">(</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="s">"context"</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="s">"log"</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nx">kailashclient</span><span class="w"> </span><span class="s">"github.com/billgone/kailash/clients/kailash-client-go"</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">)</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="kd">func</span><span class="w"> </span><span class="nx">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nx">ctx</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">context</span><span class="p">.</span><span class="nx">Background</span><span class="p">()</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="nx">client</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">NewKailashClientBuilder</span><span class="p">(</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">        </span><span class="s">"http://&lt;your-host&gt;:48080"</span><span class="p">,</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">Password</span><span class="p">(</span><span class="s">"&lt;user&gt;"</span><span class="p">,</span><span class="w"> </span><span class="s">"&lt;password&gt;"</span><span class="p">),</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="p">).</span><span class="nx">Build</span><span class="p">(</span><span class="nx">ctx</span><span class="p">)</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">        </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">    </span><span class="nx">request</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">AcquireRequest</span><span class="p">{</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="w">        </span><span class="nx">Spec</span><span class="p">:</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">RedisSlotSpecAsSlotSpec</span><span class="p">(</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">            </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">NewRedisSlotSpec</span><span class="p">(</span><span class="s">"my-app"</span><span class="p">,</span><span class="w"> </span><span class="s">"run-1"</span><span class="p">,</span><span class="w"> </span><span class="mi">600</span><span class="p">),</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="w">        </span><span class="p">),</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a><span class="w">        </span><span class="nx">IdempotencyKey</span><span class="p">:</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">PtrString</span><span class="p">(</span><span class="s">"run-1:redis-main"</span><span class="p">),</span>
+<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a><span class="w">    </span><span class="nx">resource</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">AcquireSlot</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span><span class="w"> </span><span class="nx">client</span><span class="p">,</span><span class="w"> </span><span class="nx">request</span><span class="p">)</span>
+<a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a><span class="w">        </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+<a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-2-30" name="__codelineno-2-30" href="#__codelineno-2-30"></a><span class="w">    </span><span class="k">defer</span><span class="w"> </span><span class="kd">func</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-31" name="__codelineno-2-31" href="#__codelineno-2-31"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">resource</span><span class="p">.</span><span class="nx">Release</span><span class="p">(</span><span class="nx">ctx</span><span class="p">);</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-32" name="__codelineno-2-32" href="#__codelineno-2-32"></a><span class="w">            </span><span class="nx">log</span><span class="p">.</span><span class="nx">Print</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+<a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">        </span><span class="p">}</span>
+<a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">    </span><span class="p">}()</span>
+<a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a><span class="w">    </span><span class="nx">log</span><span class="p">.</span><span class="nx">Println</span><span class="p">(</span><span class="nx">resource</span><span class="p">.</span><span class="nx">SlotId</span><span class="p">,</span><span class="w"> </span><span class="nx">resource</span><span class="p">.</span><span class="nx">ResourceName</span><span class="p">)</span>
+<a id="__codelineno-2-36" name="__codelineno-2-36" href="#__codelineno-2-36"></a><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>State when <code>Release(ctx)</code> is called</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACTIVE</code></td>
+<td>Atomically change to <code>RELEASING</code>, then call the server. Success changes the state to <code>RELEASED</code>; failure changes it back to <code>ACTIVE</code> and returns the original error.</td>
+</tr>
+<tr>
+<td><code>RELEASING</code></td>
+<td>Immediately return <code>ErrSlotReleasing</code>, without sending a request.</td>
+</tr>
+<tr>
+<td><code>RELEASED</code></td>
+<td>Immediately return <code>ErrSlotReleased</code>, without sending a request.</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>errors.Is(err, ErrSlotReleasing)</code> or <code>errors.Is(err, ErrSlotReleased)</code> to
+identify these local sentinel errors. <code>ACTIVE</code> only means the client permits
+another request; it does not guarantee the server still has the slot. The
+client neither reconciles automatically nor treats <code>404</code> as success.
+<code>fmt.Println(resource)</code> uses the redacted debug output: passwords and
+credentialed <code>Auth</code> URLs show <code>[REDACTED]</code>, while the original DTO is unchanged.</p>
+<p>Close every connection using the slot before calling <code>Release(ctx)</code>;
+<code>Credentials</code> and <code>Urls</code> may be nil, so check the fields your category needs.</p>
 <h2 id="the-kailashclient-facade">The <code>KailashClient</code> facade<a class="headerlink" href="#the-kailashclient-facade" title="Permanent link">&para;</a></h2>
 <p><code>NewKailashClientBuilder(baseURL, credentials)</code> creates a builder without
 sending requests. <code>Build(ctx)</code> returns a <code>*KailashClient</code> that embeds the
@@ -2379,13 +2472,13 @@ is used only for the login request; later API calls use their own context.</p>
 <h2 id="errors-and-timeouts">Errors and timeouts<a class="headerlink" href="#errors-and-timeouts" title="Permanent link">&para;</a></h2>
 <p>Generated api calls return <code>(result, *http.Response, error)</code>. Normalize the
 error to the <code>Status</code> / <code>Message</code> / <code>MessageKey</code> triple:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nx">slot</span><span class="p">,</span><span class="w"> </span><span class="nx">resp</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">SlotControllerAPI</span><span class="p">.</span><span class="nx">Acquire</span><span class="p">(</span><span class="nx">ctx</span><span class="p">).</span><span class="nx">AcquireRequest</span><span class="p">(</span><span class="nx">request</span><span class="p">).</span><span class="nx">Execute</span><span class="p">()</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="nx">apiErr</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">AsApiError</span><span class="p">(</span><span class="nx">resp</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">);</span><span class="w"> </span><span class="nx">apiErr</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">        </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatalf</span><span class="p">(</span><span class="s">"kailash: HTTP %d: %s (%s)"</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">Status</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">Message</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">MessageKey</span><span class="p">)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nx">slot</span><span class="p">,</span><span class="w"> </span><span class="nx">resp</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">SlotControllerAPI</span><span class="p">.</span><span class="nx">Acquire</span><span class="p">(</span><span class="nx">ctx</span><span class="p">).</span><span class="nx">AcquireRequest</span><span class="p">(</span><span class="nx">request</span><span class="p">).</span><span class="nx">Execute</span><span class="p">()</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">if</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="nx">apiErr</span><span class="w"> </span><span class="o">:=</span><span class="w"> </span><span class="nx">kailashclient</span><span class="p">.</span><span class="nx">AsApiError</span><span class="p">(</span><span class="nx">resp</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">);</span><span class="w"> </span><span class="nx">apiErr</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">nil</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">        </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatalf</span><span class="p">(</span><span class="s">"kailash: HTTP %d: %s (%s)"</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">Status</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">Message</span><span class="p">,</span><span class="w"> </span><span class="nx">apiErr</span><span class="p">.</span><span class="nx">MessageKey</span><span class="p">)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">    </span><span class="nx">log</span><span class="p">.</span><span class="nx">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">}</span>
 </code></pre></div>
 <p>Bound call duration with a <code>context.Context</code> deadline or configure
 <code>.Timeout(d)</code> before <code>Build(ctx)</code>. For a custom transport, use

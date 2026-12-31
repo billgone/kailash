@@ -2392,21 +2392,31 @@ The engine validates it against agents' reported <code>supportedVersions()</code
 selects only healthy matching instances. <code>null</code> skips version filtering.
 See <a href="../instances-placement/">Instances &amp; Placement</a> for the full selection rules.</p>
 <h2 id="credential-group-lifecycle">Credential group lifecycle<a class="headerlink" href="#credential-group-lifecycle" title="Permanent link">&para;</a></h2>
-<p>Acquire and release slots as usual; you don't need to maintain the group
-counter yourself. The engine and driver manage the account in this order:</p>
+<p>Acquire and release slots as usual; you don't need to maintain group membership
+yourself. The control plane stores each slot's foreign key to its group, the
+slot's leave timestamp, and the group state; the driver manages the account in
+this order:</p>
 <ol>
-<li><strong>join</strong> — at acquire, the engine looks up the username on the target
-   instance: found → verify password, reuse; absent → create the group row
-   with count 0 (the driver then creates the real account/role in the
-   infrastructure).</li>
-<li><strong>confirm</strong> — only after all infrastructure operations succeed is the
-   counter incremented; a failure in between abandons the half-made group.</li>
-<li><strong>leave</strong> — at release, the counter is decremented; when it returns to
-   zero the group row is removed and the driver drops the account/role.</li>
+<li><strong>join</strong> — at acquire, the driver receives <code>CREATE</code>, <code>REUSE</code>, or
+   <code>IN_PROGRESS</code>. <code>CREATE</code> makes this slot the creator of a <code>PENDING</code> group;
+   <code>REUSE</code> uses the existing account; <code>IN_PROGRESS</code> means another slot is
+   creating or releasing the account, so no DDL runs and the acquire is retried
+   later.</li>
+<li><strong>confirm</strong> — after the creator successfully creates the account, <code>confirm</code>
+   changes the group from <code>PENDING</code> to <code>ACTIVE</code>.</li>
+<li><strong>leave</strong> — at release, <code>leave</code> writes <code>credential_group_left_at</code>; it does
+   not clear the slot's <code>credential_group_id</code>, which remains until the slot row
+   is deleted. The last-member check counts only linked slots whose leave
+   timestamp is null and whose status is not <code>FAILED</code>. If other members remain,
+   the account stays. If this was the last member, the group enters <code>RELEASING</code>,
+   rejects new joins, and the driver removes the account or role before the slot
+   row and empty group are deleted. If release fails after leaving the group,
+   the slot becomes <code>FAILED</code>, the group remains <code>RELEASING</code>, and the sweeper
+   retries cleanup.</li>
 </ol>
-<p>So group credentials exist exactly as long as some live slot needs them — no
-orphaned accounts, no premature deletion while another group slot is still using
-them.</p>
+<p>Successfully releasing the final slot therefore removes the shared account and
+group. Failed releases are retried by the sweeper; this is not an absolute
+guarantee that no orphan can exist between a failure and successful cleanup.</p>
 <h2 id="the-random-name-per-slot-credential-paradigm">Random resource names and dedicated credentials<a class="headerlink" href="#the-random-name-per-slot-credential-paradigm" title="Permanent link">&para;</a></h2>
 <p>Across the data-plane plugins the same isolation pattern repeats:</p>
 <ul>

@@ -2572,7 +2572,8 @@ to test a branch. Provide its collaborators like this:</p>
 <ul>
 <li><code>InstanceCatalog</code> — a Mockito mock, or a tiny fixed-handle implementation
   returning the <code>InstanceHandle</code> your test built.</li>
-<li><code>CredentialGroupStore</code> — <code>new InMemoryCredentialGroupStore()</code>.</li>
+<li><code>CredentialGroupMembership</code> — <code>new InMemoryCredentialGroupMembership()</code> from
+  <code>com.wxcount.kailash.test</code>; this in-memory membership fake is test-only.</li>
 </ul>
 <p>The demo plugin's <code>DemoSlotDriverTest</code> (driver) and the sdk-module tests
 (<code>DemoSlotSpecJsonTest</code> — the <code>@JsonTypeName</code> round-trip through the mapper —
@@ -2597,7 +2598,7 @@ a meta DB, or REST, so you can use them while developing the driver.</p>
 <tr>
 <td>1 driver unit tests</td>
 <td>the driver's pure logic branches</td>
-<td>Mockito catalog, in-memory stores</td>
+<td>Mockito catalog, in-memory membership fake</td>
 <td>containers, Spring, network</td>
 <td><code>src/test</code> (surefire)</td>
 </tr>
@@ -2731,7 +2732,7 @@ implementation), written against a fictional <code>yourcat</code> category:</p>
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">        </span><span class="s">"it-yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"1"</span><span class="p">,</span><span class="w">               </span><span class="c1">// name, category, version</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="n">cat</span><span class="p">.</span><span class="na">getEndpoint</span><span class="p">(),</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w">                    </span><span class="c1">// endpoint, managementUrl</span>
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">        </span><span class="k">new</span><span class="w"> </span><span class="n">SlotCredentials</span><span class="p">(</span><span class="s">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s">"admin-password"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">),</span><span class="w"> </span><span class="n">Map</span><span class="p">.</span><span class="na">of</span><span class="p">());</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="n">driver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">(),</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InMemoryCredentialGroupStore</span><span class="p">());</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="n">driver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">(),</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InMemoryCredentialGroupMembership</span><span class="p">());</span>
 <a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>
 <a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">  </span><span class="nd">@Test</span>

@@ -2561,7 +2561,8 @@ Testcontainers 已被上面两条依赖覆盖。</p>
 <p>driver 是普通 Java 类，可以直接 new，不必为了测一个分支启动 Spring。协作者这样准备：</p>
 <ul>
 <li><code>InstanceCatalog</code>——Mockito mock，或一个返回你测试构造的 <code>InstanceHandle</code> 的固定句柄小实现。</li>
-<li><code>CredentialGroupStore</code>——<code>new InMemoryCredentialGroupStore()</code>。</li>
+<li><code>CredentialGroupMembership</code>——来自 <code>com.wxcount.kailash.test</code> 的
+  <code>new InMemoryCredentialGroupMembership()</code>；这个内存成员操作 fake 只用于测试。</li>
 </ul>
 <p>demo 插件的 <code>DemoSlotDriverTest</code>（driver）与 sdk 模块测试
 （<code>DemoSlotSpecJsonTest</code>——<code>@JsonTypeName</code> 经 mapper 的序列化往返——加 spec/module 测试）是各自形态的最小正确示范。</p>
@@ -2584,7 +2585,7 @@ Testcontainers 启动真实服务，再按引擎的两阶段顺序调用 driver�
 <tr>
 <td>1 driver 单测</td>
 <td>driver 的纯逻辑分支</td>
-<td>Mockito catalog、内存 store</td>
+<td>Mockito catalog、内存成员操作 fake</td>
 <td>容器、Spring、网络</td>
 <td><code>src/test</code>（surefire）</td>
 </tr>
@@ -2705,7 +2706,7 @@ javadoc 里逐步标注）跑一段 11 步序列，每步之后断言通用契�
 <a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">        </span><span class="s">"it-yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"yourcat"</span><span class="p">,</span><span class="w"> </span><span class="s">"1"</span><span class="p">,</span><span class="w">               </span><span class="c1">// 名字、类目、版本</span>
 <a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="n">cat</span><span class="p">.</span><span class="na">getEndpoint</span><span class="p">(),</span><span class="w"> </span><span class="kc">null</span><span class="p">,</span><span class="w">                    </span><span class="c1">// endpoint、managementUrl</span>
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">        </span><span class="k">new</span><span class="w"> </span><span class="n">SlotCredentials</span><span class="p">(</span><span class="s">"admin"</span><span class="p">,</span><span class="w"> </span><span class="s">"admin-password"</span><span class="p">,</span><span class="w"> </span><span class="kc">null</span><span class="p">),</span><span class="w"> </span><span class="n">Map</span><span class="p">.</span><span class="na">of</span><span class="p">());</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="n">driver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">(),</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InMemoryCredentialGroupStore</span><span class="p">());</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="n">driver</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourCatSlotDriver</span><span class="p">(</span><span class="n">fixedCatalog</span><span class="p">(),</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">InMemoryCredentialGroupMembership</span><span class="p">());</span>
 <a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>
 <a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">  </span><span class="nd">@Test</span>
@@ -2751,8 +2752,8 @@ Testcontainers 自己起，把 endpoint 与管理员凭证交给 harness，容�
 Testcontainers。第一方插件复用 <code>Shared*Container</code> 夹具，其镜像 tag 来自共享的 digest
 钉版本机制而非硬编码 registry 引用——你自己的夹具遵循同一原则。</p>
 <h3 id="failure-cleanup-is-the-engines-abort-leg">acquire 失败后的清理流程<a class="headerlink" href="#failure-cleanup-is-the-engines-abort-leg" title="Permanent link">&para;</a></h3>
-<p>acquire 内的 <code>provision</code> 失败时，由引擎编排调用 <code>deprovision</code> 清理已创建的资源并删除
-slot 元数据记录。不要把这套 acquire 失败清理流程重复写进 driver 的 <code>provision</code>。
+<p>acquire 请求后续的独立 <code>provision</code> 失败时，由引擎编排调用 <code>deprovision</code> 清理已创建的资源；清理成功后才删除
+slot 元数据记录，清理失败则保留给 sweeper 重试。不要把这套失败清理流程重复写进 driver 的 <code>provision</code>。
 步骤 11 使用预期失败的 <code>poisonSeed</code> 检查该流程：创建资源 → 执行 seed → 确认 provision
 抛出异常 → deprovision → <code>onDeprovisioned</code> 断言资源已删除。资源仍存在时测试失败。</p>
 <p>跑法与任何 IT 相同（必须先 <code>test-compile</code>——failsafe 不重编译）：</p>
@@ -2768,7 +2769,7 @@ slot 元数据记录。不要把这套 acquire 失败清理流程重复写进 dr
   <code>urls</code> 由 <code>connection</code> 与凭证生成；同时检查 slot 状态机和 REST 状态码；</li>
 <li>失败清理：acquire 失败后，断言 slot 元数据和本次创建的资源已删除；</li>
 <li>清扫时序：sweeper 与超时回收；</li>
-<li>持久化：控制面的凭证组计数与快照元数据、agent 的快照文件，以及日志脱敏。</li>
+<li>持久化：控制面的凭证组成员关系与状态、快照元数据，agent 的快照文件，以及日志脱敏。</li>
 </ul>
 <p>契约行为——命名形状、权限边界、快照保真、deprovision 幂等——归
 <a href="#level-2-driver-contract-its-with-the-sdk-harness">层级 2</a>；smoke 类不再重测。</p>

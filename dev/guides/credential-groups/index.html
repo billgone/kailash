@@ -2293,7 +2293,7 @@
 resources, you needn't change the app's configuration scheme. Supply
 <code>requestedCredentials</code> to share an account among eligible slots. Groups are
 identified by category, instance name, tenant, and username. Start with the
-example below; grouping and counters are covered in
+example below; group lifecycle and membership are covered in
 <a href="../../concepts/specs-credentials/">Specs &amp; Credentials</a>.</p>
 <h2 id="when-you-need-a-group">When you need a group<a class="headerlink" href="#when-you-need-a-group" title="Permanent link">&para;</a></h2>
 <p>By default, each slot gets an independently generated account. If the
@@ -2370,15 +2370,35 @@ can have the same values, but addresses and resource names still come from each 
   <code>minio</code>, <code>mysql</code> and <code>rabbitmq</code> do; <code>redis</code>, <code>hatchet</code>, <code>chrome</code> and <code>demo</code>
   answer any non-null <code>requestedCredentials</code> with a fail-fast <code>400</code> — never a
   silent ignore.</li>
-<li><strong>The last slot release removes the group account.</strong> The engine joins a
-  group at acquire, confirms the count after infrastructure account creation,
-  and decrements it at release. At zero, the account or role is deleted; it is
-  retained while other group slots still use it.</li>
+<li><strong>Membership is tracked by slot-to-group links, leave timestamps, and group
+  state.</strong> The control plane stores the group's state and each slot's foreign
+  key to that group; there is no separate member counter. <code>leave</code> marks a slot
+  as having left by writing <code>credential_group_left_at</code>; it does not clear the
+  slot's <code>credential_group_id</code>. That foreign key disappears only when the slot
+  row is deleted. The last-member check counts only slots linked to the group
+  whose leave timestamp is null and whose status is not <code>FAILED</code>. A new group
+  starts in <code>PENDING</code> while its creator builds the account, then <code>confirm</code>
+  changes it to <code>ACTIVE</code>. An acquire that arrives while the account is being
+  created or released receives a retryable conflict and must be attempted again.</li>
+<li><strong>Releasing the last slot successfully removes the group account.</strong> At acquire
+  the driver joins the shared group and confirms only after account creation
+  succeeds. At release, <code>leave</code> writes the slot's leave timestamp. If other
+  members remain, the group stays <code>ACTIVE</code> and the shared account is retained.
+  If the departing slot is the last member, the group enters <code>RELEASING</code>, new
+  joins are rejected, and the driver deletes the shared account or role before
+  the slot row and empty group are removed. If release fails after the slot has
+  left the group, the slot becomes <code>FAILED</code>, the group remains <code>RELEASING</code>, and
+  the sweeper retries cleanup. No separate member count is incremented,
+  decremented, or checked.</li>
 </ul>
 <h2 id="cleaning-up">Cleaning up<a class="headerlink" href="#cleaning-up" title="Permanent link">&para;</a></h2>
-<p>Release each slot, or let the client fixture's teardown do it. The last
-release brings the count to zero and removes the account; no separate
-"delete group" operation is needed.</p>
+<p>Release each slot, or let the client fixture's teardown do it. Releasing a
+non-final slot writes only that slot's leave timestamp; its group foreign key
+remains until the slot row is deleted. Successfully releasing the final slot
+moves the group through <code>RELEASING</code>, removes the shared account, and then removes
+the slot row and group. If that release fails after leaving the group, the slot
+becomes <code>FAILED</code>, the group stays <code>RELEASING</code>, and the sweeper retries cleanup.
+No separate "delete group" operation is needed.</p>
 <h2 id="whats-next">What's next<a class="headerlink" href="#whats-next" title="Permanent link">&para;</a></h2>
 <p>Resetting shared state between tests of a suite is covered in
 <a href="../seeds-and-snapshots/">Seeds &amp; Snapshots</a>; per-category privilege flags that

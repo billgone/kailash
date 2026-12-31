@@ -2524,7 +2524,7 @@
 </table>
 <p>状态流转：</p>
 <ul>
-<li><strong>acquire</strong> → <code>ALLOCATING</code> → <code>ALLOCATED</code>（没给 seed）或 <code>PROVISIONED</code>（acquire 内联了 seed）</li>
+<li><strong>acquire</strong> → <code>ALLOCATING</code> → <code>ALLOCATED</code>（没给 seed）或 <code>PROVISIONED</code>（请求带 seed，写回后独立 provision 成功）</li>
 <li><strong>provision</strong> → <code>ALLOCATED</code> → <code>PROVISIONING</code> → <code>PROVISIONED</code>，driver 出错则 <code>FAILED</code></li>
 <li><strong>release</strong> → 任意稳态 → <code>RELEASING</code> → 行被物理删除，底层资源一起拆掉（schema、index、bucket、vhost……）——没有"只删行"这条路径</li>
 <li><strong>snapshot / restore</strong> 是状态中性旁路：引擎记下前态，翻成 <code>SNAPSHOTTING</code> / <code>RESTORING</code>，做完回到前态——<code>ALLOCATED</code> 的 slot 不会因为一次失败的 restore 被"提升"成别的状态。</li>
@@ -2546,7 +2546,7 @@
 </ol>
 <p>slot 元数据存在 meta 数据库里而不是内存里——kailash 重启什么都不丢，sweeper 照常继续巡。</p>
 <h2 id="why-you-sometimes-get-409-slot_transitional">为什么有时会拿到 409 SLOT_TRANSITIONAL<a class="headerlink" href="#why-you-sometimes-get-409-slot_transitional" title="Permanent link">&para;</a></h2>
-<p>对处于过渡态的 slot 做任何非只读操作，都会收到 <code>409 SLOT_TRANSITIONAL</code>（SLOT-1017）。语义是<strong>稍后重试</strong>：正在执行的操作完成后，slot 会回到稳态。它刻意与 <code>SLOT_STATE_CONFLICT</code>（SLOT-1002）分开编码——后者是当前状态本来就不允许该操作（比如对已 <code>PROVISIONED</code> 的 slot 再 provision），等多久都<strong>不会</strong>自愈。acquire 调用方可以用 <code>idempotencyKey</code> 让这类重试免于重复建 slot——见<a href="#idempotent-acquire">幂等 acquire</a>。</p>
+<p>对处于过渡态的 slot 做任何非只读操作，都会收到 <code>409 SLOT_TRANSITIONAL</code>（SLOT-1017）。语义是<strong>稍后重试</strong>：正在执行的操作完成后，slot 会回到稳态。它刻意与 <code>SLOT_STATE_CONFLICT</code>（SLOT-1002）分开编码——后者是当前状态本来就不允许该操作（比如对已 <code>PROVISIONED</code> 的 slot 再 provision），等多久都<strong>不会</strong>自愈。acquire 调用方可以用 <code>idempotencyKey</code> 让这类重试免于重复建 slot——见<a href="#idempotent-acquire">幂等 acquire</a>。传 <code>whenFull: "WAIT"</code> 的 acquire 还会在等待死线内重试 <code>SLOT_TRANSITIONAL</code>，包括共享凭证组正在创建或回收的情况；其它 409 不重试。死线到达仍返回 <code>503 NO_CAPACITY</code>，<code>cause</code> 保留最后一次可重试错误（<code>NO_CAPACITY</code> 或 <code>SLOT_TRANSITIONAL</code>）。</p>
 <h2 id="idempotent-acquire">幂等 acquire：用 <code>idempotencyKey</code> 安全重试<a class="headerlink" href="#idempotent-acquire" title="Permanent link">&para;</a></h2>
 <p>acquire 超时最麻烦的地方是：你不知道服务端没建成功，还是只丢了响应。直接再申请，
 可能多出一个没人释放的 slot。第一次请求就带上 <code>idempotencyKey</code>，重试时保留它，
@@ -2608,6 +2608,21 @@
 <p>每个写操作先在短事务中记录过渡态，事务结束后执行 driver I/O，最后再用短事务记录结果。
 driver I/O 在元数据库事务之外执行，避免等待资源操作时长期占用事务行锁。这不代表没有
 其他锁或等待，也不保证其他 slot 的 API 调用不会阻塞。</p>
+<p>第一方 driver 的裸 acquire 实际顺序是：<code>driverAcquire</code> 只建壳并返回真实的
+<code>resourceName</code>、<code>credentials</code>、<code>connection</code> → <code>acquireWriteBackInTransaction</code> 用短事务
+持久化这些真实值 → <code>driverProvisionAfterAcquire</code> 独立执行请求中的 seed → <code>finalize</code>
+记录终态。带 <code>snapshotId</code> 时，<code>acquireWithSnapshot</code> 组合在建壳和 restore 之后调用
+provision，引擎不再重复调用 <code>driverProvisionAfterAcquire</code>。插件仍可通过
+<code>performsInlineSeedProvision()</code> 声明自己会在 acquire 内完成 seed/provision；这是 driver
+能力例外，不是第一方裸 acquire 的调用顺序。</p>
+<p>失败处理分两种：</p>
+<ul>
+<li><strong>acquire 失败</strong>（包括请求中的 seed 在独立 provision 阶段失败）：先在事务外 deprovision。
+  清理成功后，才由短事务删除 slot 行并清空凭证组；deprovision 失败则保留 slot 行与组行给
+  sweeper，不直接删行。</li>
+<li><strong>独立 provision 端点失败</strong>：先尝试 deprovision。清理成功则资源拆净，失败可能留下残骸；
+  两种情况都把 slot 标为 <code>FAILED</code>，后续 <code>release</code> 会幂等重试资源清理并删除记录。</li>
+</ul>
 <h2 id="connection-urls">连接：<code>connection</code> 与 <code>urls</code><a class="headerlink" href="#connection-urls" title="Permanent link">&para;</a></h2>
 <p>每个 slot 响应（acquire 响应与每条列表行）用两个字段告诉你怎么连上资源：</p>
 <ul>

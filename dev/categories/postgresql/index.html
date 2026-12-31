@@ -2362,7 +2362,10 @@ on those three:</p>
 <ul>
 <li><code>requestedCredentials</code> — supported. Slots in one credential group share a
   single role (the group username you pass, or <code>ku_&lt;8hex&gt;</code> for a fresh group)
-  and are pinned to one instance.</li>
+  and are pinned to one instance. A username you pass is validated before any
+  resource is created: its length is measured in UTF-8 bytes and must stay
+  within PostgreSQL's 63-byte identifier limit; a longer username is rejected
+  with <code>400</code>.</li>
 <li><code>precreateResource</code> — both <code>null</code> and <code>true</code> create an empty schema for the
   application. <code>false</code> is unsupported and returns <code>400</code>.</li>
 <li><code>version</code> — the driver declares <code>["18"]</code>; <code>null</code> means no version filter.</li>
@@ -2394,10 +2397,18 @@ it <strong>does not automatically create one transaction for the entire list</st
 can still include explicit <code>BEGIN</code>/<code>COMMIT</code>. Without explicit transaction control,
 statements before a failure may already have committed; this is not a PostgreSQL
 DDL implicit-commit rule.</p>
-<p>After a separate provision fails, the engine attempts to delete the created
-resources and retains a <code>FAILED</code> slot record. Call <code>release</code> to remove the
-record and retry any resource cleanup that failed. Acquire with an inline seed
-also runs resource cleanup on failure, but deletes the slot record.</p>
+<p>A first-party driver's bare acquire only creates the schema and role. After the
+engine writes back and persists the real <code>resourceName</code>, credentials, and
+connection details, it calls provision separately to load the seed and then
+finalizes the slot as <code>PROVISIONED</code>.</p>
+<p>If a separate provision fails, the engine first attempts deprovision. Successful
+cleanup removes the resources; failed cleanup may leave residue. Both cases mark
+the slot <code>FAILED</code>. A later <code>release</code> retries resource cleanup idempotently and
+removes the record.</p>
+<p>A seed failure in an acquire request follows a different path: the engine first
+deprovisions outside the transaction. Only after successful cleanup does a short
+transaction delete the slot row and clear the credential group. If deprovision
+fails, the slot and group rows remain for the sweeper instead of being deleted.</p>
 <h2 id="credentials-and-connecting">Credentials and connecting<a class="headerlink" href="#credentials-and-connecting" title="Permanent link">&para;</a></h2>
 <p>The acquire response carries:</p>
 <ul>

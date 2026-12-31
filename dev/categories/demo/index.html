@@ -2375,8 +2375,8 @@ supported here:</p>
 <p>There's no separate database or broker connection to open. Try the lifecycle
 API directly: acquire, load a seed, snapshot and restore, probe, then release.</p>
 <h2 id="minimal-example">Minimal example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
-<p>Give the slot a label and two strings. A successful inline seed returns it
-at <code>PROVISIONED</code>:</p>
+<p>Give the slot a label and two strings. After the seed in the acquire request
+loads successfully, the slot is returned at <code>PROVISIONED</code>:</p>
 <p>The Kailash API curl examples require <code>curl</code> and <code>jq</code>. Replace <code>&lt;user&gt;</code> and <code>&lt;password&gt;</code> with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-sS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;your-host&gt;:48080/api/auth/login<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>

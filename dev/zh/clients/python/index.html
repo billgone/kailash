@@ -1269,6 +1269,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2225,6 +2236,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2321,6 +2343,58 @@ API 类，调用时仍使用 pydantic v2 model。需要更底层的设置时，�
 </code></pre></div>
 <p><code>SlotSpec(...)</code> 包一个具体 spec（多态 oneOf）；每个 category 有自己的 pydantic model——<code>PgSlotSpec</code>、<code>EsSlotSpec</code>、<code>RedisSlotSpec</code>、<code>RedisPinnedSlotSpec</code>、<code>RedisNsSlotSpec</code> 等——从包顶层或 <code>kailash_client.generated.models</code> 导入均可（新 category 的 model 会随对应服务器版本的 client 一起发布）。各 category 的字段形态见 <a href="../../categories/redis/">Categories 章</a>。</p>
 <p><code>AcquireRequest</code> 还接受可选的 <code>idempotency_key</code>。Python 和 Rust 的本地字段均使用这个名称，JSON 字段名为 <code>idempotencyKey</code>。键绑定的 slot 仍有效时，用同一个键和未修改的 spec 重发会返回既有 slot，不会再创建一个。每次独立获取使用一个键；语义与用法见<a href="../../concepts/slots-lifecycle/#idempotent-acquire">幂等 acquire</a>。</p>
+<h2 id="kailashslot"><code>KailashSlot</code><a class="headerlink" href="#kailashslot" title="Permanent link">&para;</a></h2>
+<p><code>KailashSlot.acquire(client, acquire_request)</code> 返回已申请的 slot，并提供 <code>release()</code>
+方法。可以直接读 <code>slot_id</code> 和 <code>resource_name</code>，也可以用 <code>slot</code> 取原始生成层 DTO：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kailash_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">AcquireRequest</span><span class="p">,</span> <span class="n">Credentials</span><span class="p">,</span> <span class="n">KailashClient</span><span class="p">,</span> <span class="n">KailashSlot</span><span class="p">,</span> <span class="n">RedisSlotSpec</span><span class="p">,</span> <span class="n">SlotSpec</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">client</span> <span class="o">=</span> <span class="n">KailashClient</span><span class="o">.</span><span class="n">builder</span><span class="p">(</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">"http://localhost:48080"</span><span class="p">,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">Credentials</span><span class="o">.</span><span class="n">password</span><span class="p">(</span><span class="s2">"&lt;user&gt;"</span><span class="p">,</span> <span class="s2">"&lt;password&gt;"</span><span class="p">),</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="n">resource</span> <span class="o">=</span> <span class="n">KailashSlot</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">client</span><span class="p">,</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="n">AcquireRequest</span><span class="p">(</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>        <span class="n">spec</span><span class="o">=</span><span class="n">SlotSpec</span><span class="p">(</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>            <span class="n">RedisSlotSpec</span><span class="p">(</span><span class="n">caller_app</span><span class="o">=</span><span class="s2">"my-app"</span><span class="p">,</span> <span class="n">caller_run</span><span class="o">=</span><span class="s2">"run-1"</span><span class="p">,</span> <span class="n">timeout_seconds</span><span class="o">=</span><span class="mi">600</span><span class="p">)</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a>        <span class="p">),</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>        <span class="n">idempotency_key</span><span class="o">=</span><span class="s2">"run-1:redis-main"</span><span class="p">,</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>    <span class="p">),</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="p">)</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">resource</span><span class="o">.</span><span class="n">slot_id</span><span class="p">,</span> <span class="n">resource</span><span class="o">.</span><span class="n">resource_name</span><span class="p">)</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="k">finally</span><span class="p">:</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a>    <span class="n">resource</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>调 <code>release()</code> 时的状态</th>
+<th>结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACTIVE</code></td>
+<td>原子改成 <code>RELEASING</code>，再请求服务端；成功改成 <code>RELEASED</code>，失败改回 <code>ACTIVE</code> 并原样抛出错误。</td>
+</tr>
+<tr>
+<td><code>RELEASING</code></td>
+<td>立即抛 <code>.state == "RELEASING"</code> 的 <code>SlotStateError</code>，不发请求。</td>
+</tr>
+<tr>
+<td><code>RELEASED</code></td>
+<td>立即抛 <code>.state == "RELEASED"</code> 的 <code>SlotStateError</code>，不发请求。</td>
+</tr>
+</tbody>
+</table>
+<p><code>SlotStateError</code> 继承 <code>RuntimeError</code>，是本地状态错误，不是 <code>ApiException</code>。<code>ACTIVE</code>
+只表示客户端允许再次发起请求，不保证服务端还留着该 slot；client 不自动查询对账，
+也不把 <code>404</code> 当成功。<code>print(resource)</code> 使用脱敏后的调试输出：密码和带凭证的 <code>Auth</code>
+URL 显示 <code>***</code>，原始 DTO 不变。</p>
+<p>调用 <code>release()</code> 前先关闭所有使用该 slot 的连接；<code>credentials</code> 和 <code>urls</code> 可能缺失，
+按你的 category 检查需要的字段。</p>
 <h2 id="the-kailashclient-facade"><code>KailashClient</code> 门面<a class="headerlink" href="#the-kailashclient-facade" title="Permanent link">&para;</a></h2>
 <p>门面组装生成层的 <code>Configuration</code> / <code>ApiClient</code>，并把每个生成 api 挂成属性：<code>client.slots</code>、<code>client.snapshots</code>、<code>client.categories</code>、<code>client.instances</code>、<code>client.users</code>、<code>client.auth</code>、<code>client.slot_list</code>、<code>client.probes</code>、<code>client.audit</code>、<code>client.cdp</code>。不传 <code>base_url</code> 时缺省 <code>http://localhost:18080</code>。</p>
 <h2 id="authentication">认证<a class="headerlink" href="#authentication" title="Permanent link">&para;</a></h2>
@@ -2338,14 +2412,14 @@ API 类，调用时仍使用 pydantic v2 model。需要更底层的设置时，�
 <p>完整模型——ROOT/USER/AGENT 三级角色与 slot ownership——见<a href="../../concepts/auth-ownership/">认证与归属</a>。</p>
 <h2 id="errors-and-timeouts">错误与超时<a class="headerlink" href="#errors-and-timeouts" title="Permanent link">&para;</a></h2>
 <p>服务端错误归一成 <code>status</code> / <code>message</code> / <code>message_key</code> 三个字段：</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kailash_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">KailashApiError</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kailash_client.generated.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ApiException</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="k">try</span><span class="p">:</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">client</span><span class="o">.</span><span class="n">slots</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="k">except</span> <span class="n">ApiException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">err</span> <span class="o">=</span> <span class="n">KailashApiError</span><span class="o">.</span><span class="n">from_api_exception</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">err</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">err</span><span class="o">.</span><span class="n">message</span><span class="p">,</span> <span class="n">err</span><span class="o">.</span><span class="n">message_key</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kailash_client</span><span class="w"> </span><span class="kn">import</span> <span class="n">KailashApiError</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kailash_client.generated.exceptions</span><span class="w"> </span><span class="kn">import</span> <span class="n">ApiException</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="k">try</span><span class="p">:</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">client</span><span class="o">.</span><span class="n">slots</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">except</span> <span class="n">ApiException</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">err</span> <span class="o">=</span> <span class="n">KailashApiError</span><span class="o">.</span><span class="n">from_api_exception</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">err</span><span class="o">.</span><span class="n">status</span><span class="p">,</span> <span class="n">err</span><span class="o">.</span><span class="n">message</span><span class="p">,</span> <span class="n">err</span><span class="o">.</span><span class="n">message_key</span><span class="p">)</span>
 </code></pre></div>
 <p>在 <code>builder(...)</code> 和 <code>build()</code> 之间调用 <code>.timeout(seconds)</code> 设置请求超时；登录请求
 和之后的每个请求都会使用它。client 缺省不设超时，也不会自动重试。</p>

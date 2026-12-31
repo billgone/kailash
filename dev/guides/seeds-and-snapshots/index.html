@@ -2372,8 +2372,9 @@ miss. Load the seed once, keep a template snapshot, and acquire new slots from
 it on later runs. The PostgreSQL example below shows the calls; snapshot
 contents, visibility, and lifetimes are covered in <a href="../../concepts/snapshots/">Snapshots</a>.</p>
 <h2 id="the-main-line-seed-snapshot-stamp-out">The main line: seed → snapshot → stamp out<a class="headerlink" href="#the-main-line-seed-snapshot-stamp-out" title="Permanent link">&para;</a></h2>
-<p><strong>Step 1 — acquire with an inline seed.</strong> The seed rides in the spec, so the
-slot lands at <code>PROVISIONED</code> already loaded:</p>
+<p><strong>Step 1 — acquire with a seed in the request.</strong> The seed rides in the spec.
+The engine creates the shell, writes back the real resource details, runs a separate
+provision, and finalizes the slot. The slot is returned at <code>PROVISIONED</code>:</p>
 <p>The Kailash API curl examples require <code>curl</code> and <code>jq</code>. Replace <code>&lt;user&gt;</code> and <code>&lt;password&gt;</code> with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-sS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;your-host&gt;:48080/api/auth/login<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
@@ -2414,14 +2415,19 @@ cascade, the snapshot stays.</p>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="s">JSON</span>
 </code></pre></div>
 <p>The response contains a new <code>slotId</code>, schema, and credentials, at
-<code>PROVISIONED</code> with the snapshot's data. Use the template request on the next
-run instead of repeating table creation and row inserts.</p>
+<code>PROVISIONED</code> with the snapshot's data. On this path,
+<code>acquireWithSnapshot</code> calls provision after acquiring the shell and restoring the
+snapshot; the engine does not call <code>driverProvisionAfterAcquire</code> again. Use the
+template request on the next run instead of repeating table creation and row
+inserts.</p>
 <h2 id="snapshot-seed-in-one-acquire">Snapshot + seed in one acquire<a class="headerlink" href="#snapshot-seed-in-one-acquire" title="Permanent link">&para;</a></h2>
-<p>You can pass both <code>snapshotId</code> and an inline <code>seed</code>. The order is fixed:
-<strong>restore the snapshot, then execute the seed</strong>. The seed is not limited to
-appending data. The slot is returned as <code>PROVISIONED</code> after both steps succeed.</p>
+<p>You can pass both <code>snapshotId</code> and a <code>seed</code> in the request. The order is fixed:
+<strong>restore the snapshot, then execute the seed</strong>. <code>acquireWithSnapshot</code> calls
+provision after acquiring the shell and restoring the snapshot; the engine does
+not repeat that call. The seed is not limited to appending data. The slot is
+returned as <code>PROVISIONED</code> after both steps succeed.</p>
 <h2 id="seed-request-limits">Seed request limits<a class="headerlink" href="#seed-request-limits" title="Permanent link">&para;</a></h2>
-<p>Both inline seeds in <code>acquire</code> and seeds sent to <code>POST /api/slots/{slotId}/provision</code>
+<p>Both seeds in <code>acquire</code> requests and seeds sent to <code>POST /api/slots/{slotId}/provision</code>
 are checked before any state change or driver call. The serialized seed JSON
 must be at most <strong>64 MiB</strong> and contain at most <strong>10,000 entries</strong> by default.
 RabbitMQ counts exchanges, queues and bindings together.</p>

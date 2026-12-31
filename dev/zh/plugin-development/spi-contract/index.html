@@ -2558,7 +2558,12 @@
 <li><code>ShellRequest</code> 用于 <code>acquire</code>、<code>deprovision</code>、<code>snapshot</code>、
   <code>restoreSameNamespace(ShellRequest, ref)</code> 和 <code>probeLogs</code> 等管理操作。其 <code>ShellSpec spec</code>
   只描述资源创建参数；另一个 <code>consumerSpec</code> 字段携带完整消费方 spec，用于调度传输。
-  不得因为它可读就用 admin 身份直接执行其中的 SQL、文档等内容。</li>
+  不得因为它可读就用 admin 身份直接执行其中的 SQL、文档等内容。
+  <code>credentialGroupId == null</code> 表示派生组，不调用任何凭证组成员操作；只有非 null 的 id 才会
+  启用 <code>CredentialGroupMembership</code>。<code>credentialGroupId</code> 与 <code>slotId</code> 是两个独立标识，
+  不能互相推导。5、6、7 参构造器保持原有参数，并把 <code>credentialGroupId</code> 默认为 <code>null</code>；
+  规范构造器是 8 参，在 <code>tenantId</code> 之后增加该字段。共享组且 <code>tenantId == null</code> 时，
+  显式使用 8 参构造器同时传入这两个值。</li>
 <li><code>SeedRequest</code> + <code>SeedPayload</code> 用于 <code>provision</code> 和恢复的 slot 步，消费方内容用
   <code>slotCredentials</code> 执行。<code>SeedRequest.instance</code> 也可以包含完整实例句柄，供 driver
   执行经过校验的管理代办操作，例如 Elasticsearch 先校验 index template，再用管理连接安装；
@@ -2752,13 +2757,14 @@ no-op。default 同样必须给出明确答复：<code>supportsAgent()</code> �
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nd">@Override</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kd">public</span><span class="w"> </span><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquire</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="c1">// req.slotId() / req.resourceName()  — 占位资源名（来自 YourSlotSpec.resourceName）</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="c1">// req.spec()                          — ShellSpec（precreateResource、requestedCredentials、version 等）</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="c1">// req.instance()                      — InstanceHandle：endpoint + adminCredentials（engine 已解析）</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="p">...</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireResult</span><span class="p">(</span><span class="n">credentials</span><span class="p">,</span><span class="w"> </span><span class="n">finalResourceName</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="p">);</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="c1">// connection = 本 category 完整的 ResourceConnection 子类，由</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="c1">// instance.endpoint() / instance.managementUrl() + slot 事实构造</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">}</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="c1">// req.credentialGroupId()            — 共享组 id；派生组为 null</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="c1">// req.spec()                          — ShellSpec（precreateResource、requestedCredentials、version 等）</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="c1">// req.instance()                      — InstanceHandle：endpoint + adminCredentials（engine 已解析）</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="p">...</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireResult</span><span class="p">(</span><span class="n">credentials</span><span class="p">,</span><span class="w"> </span><span class="n">finalResourceName</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="p">);</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="c1">// connection = 本 category 完整的 ResourceConnection 子类，由</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span><span class="c1">// instance.endpoint() / instance.managementUrl() + slot 事实构造</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="p">}</span>
 </code></pre></div>
 <p><strong><code>AcquireResult</code></strong> 三个字段：<code>credentials</code> / <code>resourceName</code> / <code>connection</code>。三者都归 driver 所有——尤其
 connection：engine 不解析实例地址、不知道任何 category 的连接规则，所以每个 driver 自己构造本 category 完整的
@@ -2787,10 +2793,13 @@ driver 需要清理本次创建的部分资源；engine 不会把失败的返回
 带结构则幂等创建结构，再加载 seed。<code>payload == null</code> 是 no-op（翻译器已判定无事可做）。</p>
 <p>调用次数契约（engine 保证）：<strong>每个 slot 至多一次</strong>，只有三条互斥路径能到达——</p>
 <ol>
-<li><code>acquire</code> 内联：acquire 请求带非空 seed 时，创建资源成功后紧接着调；</li>
+<li>裸 <code>acquire</code> 后的引擎独立 <code>provision</code>：driver 先返回建好的壳，engine 把真实
+   <code>resourceName</code>/<code>credentials</code>/<code>connection</code> 持久化到 <code>ALLOCATING</code> 行，再调用 <code>provision</code>；
+   若 driver 声明 <code>performsInlineSeedProvision() == true</code>，则跳过这一步；</li>
 <li>provision 端点：消费方在 slot 处 <code>ALLOCATED</code> 态时单独调（之后 slot 翻
    <code>PROVISIONED</code>；重复调在 engine 侧被 409 <code>SLOT_STATE_CONFLICT</code> 拦下，到不了 driver）；</li>
-<li><code>acquireWithSnapshot</code> 内联：快照恢复完成后紧接着调。</li>
+<li><code>acquireWithSnapshot</code> 组合：快照恢复完成后，由组合调用 <code>provision</code> 加载 seed 增量，
+   engine 不再重复调用。</li>
 </ol>
 <h3 id="deprovision-shellrequest-teardown-must-be-idempotent"><code>deprovision(ShellRequest)</code>——拆除，必须幂等<a class="headerlink" href="#deprovision-shellrequest-teardown-must-be-idempotent" title="Permanent link">&para;</a></h3>
 <p>release、超时回收、sweeper 对账、provision 失败清理都会调用。清掉 slot 占用的东西：多数 category
@@ -2860,9 +2869,11 @@ driver 需要清理本次创建的部分资源；engine 不会把失败的返回
 每个 default 都是明确答复，绝不是静默兜底：</p>
 <ul>
 <li><strong><code>supportsAgent()</code></strong>（default <code>true</code>）——本 category 是否接受经 BYOC 数据面 agent 注册的实例。「没覆写」等于「接受」，存量 driver 零改动；只有 slot 交付确实无法在 agent 注册的裸实例上完成的 category 才覆写 <code>false</code>。覆写只是声明——注册门已不读它（agent-only 拓扑后注册唯一通道 = <code>agent.register</code>、引擎镜像零 driver，注册面答 <code>400</code> 会把栈内 agent 的合法申报一起堵死）：注册会成功，误申报的裸实例在 acquire 期由 driver 缺管理面属性键（<code>CamelliaInstanceAttributes</code>）fail-fast——裸 agent 宿主机拿不出这些键。经 proxy 的两个 redis category 覆写为 <code>false</code>：它们的交付依赖 proxy 及其管理面，而那两样住在 kailash 栈里、不在 agent 宿主机上。</li>
-<li><strong><code>performsInlineSeedProvision()</code></strong>（default <code>false</code>）——进程内契约是裸 acquire 后续调一次
-  显式 <code>provision</code>。远端 agent dispatcher 覆写为 <code>true</code>，因为 agent 执行器在 <code>ACQUIRE</code>
-  指令中执行 seed；引擎据此跳过后续 provision，避免重复执行。</li>
+<li><strong><code>performsInlineSeedProvision()</code></strong>（default <code>false</code>）——裸 acquire 后由调用方（引擎）续调一次
+  显式 <code>provision</code>；这是第一方全量契约（进程内 driver、内嵌内核、远端 agent dispatcher 都按它运行）。
+  引擎先把 acquire 写回的真实 resourceName/credentials/connection 持久化到 ALLOCATING 行，再派发独立
+  PROVISION——PROVISION 期间崩溃时 sweeper 仍能按真实资源名清理。只有 acquire 自身就内联灌数的 driver
+  才覆写 <code>true</code>，引擎据此跳过后续 provision，避免重复灌数。</li>
 <li><strong><code>validateInstanceDeclaration(InstanceHandle)</code></strong>（default 只校验 instance 非 null，无 category 额外规则）——按 category 校验实例
   申报。agent 启动时、首次 register 前在本地调用它；坏申报必须抛 <code>BadRequestException</code> 并
   fail-fast，不进入重连循环。MinIO 覆写它，要求 endpoint 是裸 <code>http(s)://host:port</code>：scheme 必须小写、
@@ -2916,18 +2927,31 @@ driver 需要清理本次创建的部分资源；engine 不会把失败的返回
    宿主未装配等内部状态错误则可能是 <code>InternalErrorException</code>（<code>ILLEGAL_STATE</code>，500）。
    不要吞掉这些异常或将其当作正常探测结果；探测不修改 slot 状态。<code>find</code> 返回 <code>Optional</code>，
    <code>list(category)</code> 列出该 category 的本地实例声明。</li>
-<li><strong>凭证组是四维键空间。</strong> <code>CredentialGroupStore</code> 的键是 <code>(category, instanceName, tenantId, username)</code>
-   四列——同组名在不同实例上、或不同租户里都是<strong>不同</strong>组。<code>tenantId</code> 是 slot 的租户口径，随每一次 registry
-   操作透传（<code>null</code> = 平台/ROOT 口径）：本租户的查询永远看不到他租户的组行，跨租户入组与「密码不符」探测
-   oracle 就此消除。要 per-instance 构造 registry：<code>new
-   CredentialGroupRegistry(category, instanceName, store)</code>（store 生产注入 engine 的生产实现，
-   UT 传 <code>InMemoryCredentialGroupStore</code>），并把 slot 的 <code>tenantId</code> 传给
-   <code>joinGroup</code>/<code>confirmJoin</code>/<code>leaveGroup</code>/<code>abandonGroup</code>。不要建单例 registry——组亲和放置在调用者租户口径内查询
-   「组名当前在哪些实例」，单例会把跨实例组混在一起。账本之下有一条边界：底层账号名在单台物理实例上唯一——共享实例上已被他租户占用的名字会被
-   driver 的实例级存在性检查以 <code>400 already exists on the instance</code> 拒绝（防覆写既有账号）。<code>joinGroup</code>
-   创建或复用组凭证、<code>confirmJoin</code> 在 driver 真正建好账号后确认敲定（两段式）、<code>leaveGroup</code> 计数归零移除、
-   <code>abandonGroup</code> 回滚失败的创建。语义见
-   <a href="../../guides/credential-groups/">凭证组</a>。</li>
+<li><strong>控制面负责凭证组的身份与隔离。</strong> 组的键是
+   <code>(category, instanceName, tenantId, username)</code>，同名账号在不同实例或不同租户里属于不同组。
+   控制面负责查组行并校验 slot 属于该组；driver 只收到 <code>req.credentialGroupId()</code> 与
+   <code>req.slotId()</code>，并把这两个值传给 <code>CredentialGroupMembership</code>。不要自己构造 registry，
+   也不要从一个 id 推导另一个。三个方法分别是：</li>
+<li><code>join(credentialGroupId, slotId, requestedPassword)</code> 的“进行中”有两种形态：内嵌成员实现
+     可以返回 <code>decision == IN_PROGRESS</code> 的结果；远程成员实现会在返回前把它转成
+     <code>CredentialGroupInProgressException</code>（它是错误码为 <code>SLOT_TRANSITIONAL</code> 的
+     <code>ConflictException</code> 子类）。<code>CREATE</code> 表示当前 slot 是创建者：先创建账号，
+     再调用 <code>confirm</code>；<code>REUSE</code> 直接使用返回的账号凭证，不重复建账号。两种“进行中”形态都表示
+     其他 slot 正在创建或回收账号：不执行任何 DDL，并允许异常直接向外传播，稍后重试 acquire。</li>
+<li><code>confirm(credentialGroupId, slotId, actualPassword, groupHex)</code> 在创建者真正建好账号后
+     确认加入。相同值重复调用是幂等的。</li>
+<li><code>leave(credentialGroupId, slotId, accountCreated)</code> 记录当前 slot 不再使用该组。
+     <code>accountCreated</code> 表示本次调用上下文是否能确定账号已在实例上建成。返回值的 <code>last</code>
+     表示当前 slot 是否为最后一个未退组成员；只有 <code>last == true</code> 时，driver 才删除共享账号或角色。
+     组行已不存在时，控制面抛 <code>NotFoundException</code>。driver 必须按“组已不存在、账号是孤儿”做幂等的
+     末位清理。这条规则只适用于 <code>leave</code>：<code>join</code> 或 <code>confirm</code> 时组行不存在属于内部状态错误，
+     不能转成孤儿清理。
+   加入与离开结果里的 <code>memberResourceNames</code> 都是非 null 的不可变列表，只包含尚未退组、
+   且已经回写真实资源名的成员。<code>CREATE</code> 与 <code>IN_PROGRESS</code> 的加入结果返回空列表；不要用 <code>null</code>
+   表示“没有”。<code>credentialGroupId == null</code> 时是派生组，driver 不得调用任何成员方法。
+   组账本之下仍有一条边界：底层账号名在单台物理实例上唯一，共享实例上已被其他租户占用的名字，
+   由 driver 的实例级存在性检查以 <code>400 already exists on the instance</code> 拒绝，不会覆写既有账号。
+   语义见<a href="../../guides/credential-groups/">凭证组</a>。</li>
 <li><strong>客户端缓存键用 <code>InstanceHandle</code> record 本身</strong>，不要用实例名。record 全字段等值（紧凑构造器把 <code>attributes =
    null</code> 归一为空 map），全链路构造的句柄等值。同名重注册换 endpoint/凭证 → 新句柄 → 新键 → 缓存自动重建。若按名缓存，重注册后旧客户端继续被用——健康探测失真、存量 slot
    打旧连接直到重启。连接池配 <code>minimumIdle = 0</code> + 短 <code>idleTimeout</code>（第一方用 60s），让轮换后的旧条目真实释放连接。</li>
@@ -2940,8 +2964,8 @@ SpecModule）：</p>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourPluginAutoConfiguration</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="nd">@Bean</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="n">YourSlotDriver</span><span class="w"> </span><span class="nf">yourSlotDriver</span><span class="p">(</span><span class="n">InstanceCatalog</span><span class="w"> </span><span class="n">catalog</span><span class="w"> </span><span class="cm">/*, CredentialGroupStore store */</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourSlotDriver</span><span class="p">(</span><span class="n">catalog</span><span class="p">);</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="n">YourSlotDriver</span><span class="w"> </span><span class="nf">yourSlotDriver</span><span class="p">(</span><span class="n">InstanceCatalog</span><span class="w"> </span><span class="n">catalog</span><span class="p">,</span><span class="w"> </span><span class="n">CredentialGroupMembership</span><span class="w"> </span><span class="n">membership</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourSlotDriver</span><span class="p">(</span><span class="n">catalog</span><span class="p">,</span><span class="w"> </span><span class="n">membership</span><span class="p">);</span>
 <a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">}</span>
 </code></pre></div>
@@ -2955,12 +2979,14 @@ SpecModule）：</p>
 <li>不要给 driver 标 <code>@Component</code>——以 <code>@Bean</code> 形式暴露；engine 的 driver
   收集器注入 <code>List&lt;SlotDriver&gt;</code> 收集全部 driver bean。<strong>撞号（同 <code>categoryId</code> 两个 driver）启动即
   fail-fast</strong>。</li>
-<li><code>InstanceCatalog</code> / <code>CredentialGroupStore</code> bean 在 engine 在场时由 engine 提供——无需额外装配。</li>
+<li><code>InstanceCatalog</code> / <code>CredentialGroupMembership</code> bean 在 engine 在场时由 engine 提供——无需额外装配。
+  生产环境必须使用 engine 提供的成员操作实现，不能回落到内存测试 fake。</li>
 </ul>
-<p><strong>脱离 engine 场景</strong>（单测、嵌入）：driver 只依赖 <code>kailash-sdk</code>——上述两者都是 sdk 契约，engine
-只是提供生产实现。在你自己的测试里 <code>new YourSlotDriver(...)</code> 时自传 catalog（Mockito mock，或返回固定句柄的
-<code>InstanceCatalog</code>）与 <code>InMemoryCredentialGroupStore</code>。完整测试搭建见
-<a href="../testing/">测试你的插件</a>。</p>
+<p><strong>脱离 engine 场景</strong>（单测、嵌入）：driver 依赖 <code>kailash-sdk</code> 契约，engine 只是提供生产实现。
+在你自己的测试里 <code>new YourSlotDriver(...)</code> 时，自传 catalog（Mockito mock，或返回固定句柄的
+<code>InstanceCatalog</code>），以及来自 <code>kailash-test</code> 的
+<code>new com.wxcount.kailash.test.InMemoryCredentialGroupMembership()</code>。这个 fake 只用于测试，
+不得用于生产环境。完整测试搭建见<a href="../testing/">测试你的插件</a>。</p>
 
 
 

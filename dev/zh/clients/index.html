@@ -2421,10 +2421,9 @@
 <a id="__codelineno-5-23" name="__codelineno-5-23" href="#__codelineno-5-23"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
 <a id="__codelineno-5-24" name="__codelineno-5-24" href="#__codelineno-5-24"></a><span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">urls</span><span class="p">);</span>
 <a id="__codelineno-5-25" name="__codelineno-5-25" href="#__codelineno-5-25"></a>
-<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">.</span><span class="n">clone</span><span class="p">().</span><span class="n">unwrap_or_default</span><span class="p">();</span>
-<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
-<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
-<a id="__codelineno-5-29" name="__codelineno-5-29" href="#__codelineno-5-29"></a><span class="p">}</span>
+<a id="__codelineno-5-26" name="__codelineno-5-26" href="#__codelineno-5-26"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-5-27" name="__codelineno-5-27" href="#__codelineno-5-27"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
+<a id="__codelineno-5-28" name="__codelineno-5-28" href="#__codelineno-5-28"></a><span class="p">}</span>
 </code></pre></div>
 </div>
 </div>
@@ -2449,31 +2448,31 @@
 <tr>
 <td>Python</td>
 <td><code>kailash-client</code>（pip）</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="python/">Python</a></td>
 </tr>
 <tr>
 <td>TypeScript</td>
 <td><code>kailash-client-ts</code>（npm）</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="typescript/">TypeScript</a></td>
 </tr>
 <tr>
 <td>JavaScript</td>
 <td><code>kailash-client-js</code>（npm）</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="javascript/">JavaScript</a></td>
 </tr>
 <tr>
 <td>Go</td>
 <td><code>github.com/billgone/kailash/clients/kailash-client-go</code>（go get）</td>
-<td><code>NewKailashClientBuilder</code> / <code>KailashClient</code></td>
+<td><code>NewKailashClientBuilder</code> / <code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="go/">Go</a></td>
 </tr>
 <tr>
 <td>Rust</td>
 <td><code>kailash-client</code>（cargo）</td>
-<td><code>KailashClient</code></td>
+<td><code>KailashClient</code> / <code>KailashSlot</code></td>
 <td><a href="rust/">Rust</a></td>
 </tr>
 </tbody>
@@ -2490,6 +2489,7 @@
 <li><strong>不自动重试；超时缺省各有不同</strong>：Java 默认 10 秒（<code>ApiClient.DEFAULT_TIMEOUT</code>），
   可在 <code>build()</code> 前用 <code>KailashClient.builder(...).timeout(...)</code> 覆盖。其它 client 的
   builder 超时配置见各语言专页。所有 client 都不会自动重试。</li>
+<li><strong>Slot 生命周期</strong>：<code>KailashSlot</code> 装着申请到的 slot，提供三态 <code>release()</code>（<code>ACTIVE</code> → <code>RELEASING</code> → <code>RELEASED</code>），调试输出已脱敏。服务端失败会回到 <code>ACTIVE</code>；释放中或已释放后再次调用只在本地报错，不再请求服务端。</li>
 <li><strong>同一多态 spec</strong>：acquire 的 <code>spec</code> 以 <code>category</code> 为鉴别字段——各 category 的字段形态见 <a href="../categories/redis/">Categories 章</a>。</li>
 </ul>
 

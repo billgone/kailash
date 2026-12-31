@@ -1325,6 +1325,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2225,6 +2236,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2349,6 +2371,57 @@ bound to your key is alive, resending the same key with an unchanged spec
 returns the existing slot instead of creating a second one. One key per
 logical acquisition; semantics and recipes:
 <a href="../../concepts/slots-lifecycle/#idempotent-acquire">Idempotent acquire</a>.</p>
+<h2 id="kailashslot"><code>KailashSlot</code><a class="headerlink" href="#kailashslot" title="Permanent link">&para;</a></h2>
+<p><code>KailashSlot.acquire(client, request)</code> returns the acquired slot and its
+<code>release()</code> method. Read <code>slotId</code> and <code>resourceName</code> directly, or use <code>slot</code> for
+the original generated DTO:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">Credentials</span><span class="p">,</span><span class="w"> </span><span class="nx">KailashClient</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"kailash-client-js/wrapper"</span><span class="p">;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">KailashSlot</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"kailash-client-js/slot"</span><span class="p">;</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kd">const</span><span class="w"> </span><span class="nx">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">KailashClient</span><span class="p">.</span><span class="nx">builder</span><span class="p">(</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="s2">"http://localhost:48080"</span><span class="p">,</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nx">Credentials</span><span class="p">.</span><span class="nx">password</span><span class="p">(</span><span class="s2">"&lt;user&gt;"</span><span class="p">,</span><span class="w"> </span><span class="s2">"&lt;password&gt;"</span><span class="p">),</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="p">).</span><span class="nx">build</span><span class="p">();</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="kd">const</span><span class="w"> </span><span class="nx">resource</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="nx">KailashSlot</span><span class="p">.</span><span class="nx">acquire</span><span class="p">(</span><span class="nx">client</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">  </span><span class="nx">spec</span><span class="o">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">category</span><span class="o">:</span><span class="w"> </span><span class="s2">"redis"</span><span class="p">,</span><span class="w"> </span><span class="nx">callerApp</span><span class="o">:</span><span class="w"> </span><span class="s2">"my-app"</span><span class="p">,</span><span class="w"> </span><span class="nx">callerRun</span><span class="o">:</span><span class="w"> </span><span class="s2">"run-1"</span><span class="p">,</span><span class="w"> </span><span class="nx">timeoutSeconds</span><span class="o">:</span><span class="w"> </span><span class="mf">600</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">  </span><span class="nx">idempotencyKey</span><span class="o">:</span><span class="w"> </span><span class="s2">"run-1:redis-main"</span><span class="p">,</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="p">});</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="w">  </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">resource</span><span class="p">.</span><span class="nx">slotId</span><span class="p">,</span><span class="w"> </span><span class="nx">resource</span><span class="p">.</span><span class="nx">resourceName</span><span class="p">);</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="p">}</span><span class="w"> </span><span class="k">finally</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">resource</span><span class="p">.</span><span class="nx">release</span><span class="p">();</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>State when <code>release()</code> is called</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACTIVE</code></td>
+<td>Atomically change to <code>RELEASING</code>, then call the server. Success changes the state to <code>RELEASED</code>; failure changes it back to <code>ACTIVE</code> and rethrows the original error.</td>
+</tr>
+<tr>
+<td><code>RELEASING</code></td>
+<td>Immediately throw <code>SlotStateError</code> with <code>state: "RELEASING"</code>, without sending a request.</td>
+</tr>
+<tr>
+<td><code>RELEASED</code></td>
+<td>Immediately throw <code>SlotStateError</code> with <code>state: "RELEASED"</code>, without sending a request.</td>
+</tr>
+</tbody>
+</table>
+<p>These are local state errors, not server API errors. <code>ACTIVE</code> only means the
+client permits another request; it does not guarantee the server still has the
+slot. The client neither reconciles automatically nor treats <code>404</code> as success.
+<code>console.log(resource)</code> uses the redacted debug output: passwords and credentialed
+<code>Auth</code> URLs show <code>***</code>, while the original DTO is unchanged.</p>
+<p>Close every connection using the slot before calling <code>release()</code>;
+<code>credentials</code> and <code>urls</code> may be absent, so check the fields your category needs.</p>
 <h2 id="the-kailashclient-facade">The <code>KailashClient</code> facade<a class="headerlink" href="#the-kailashclient-facade" title="Permanent link">&para;</a></h2>
 <p>The facade builds a generated <code>ApiClient</code>, sets its <code>basePath</code>, and exposes
 every generated api as a property: <code>client.slots</code>, <code>client.snapshots</code>,
@@ -2375,14 +2448,14 @@ response does not trigger an automatic login.</p>
 <a href="../../concepts/auth-ownership/">Auth &amp; Ownership</a>.</p>
 <h2 id="errors-and-timeouts">Errors and timeouts<a class="headerlink" href="#errors-and-timeouts" title="Permanent link">&para;</a></h2>
 <p>Server errors normalize to the <code>status</code> / <code>message</code> / <code>messageKey</code> triple:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">KailashApiError</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"kailash-client-js/wrapper"</span><span class="p">;</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">login</span><span class="p">(</span><span class="s2">"&lt;user&gt;"</span><span class="p">,</span><span class="w"> </span><span class="s2">"&lt;wrong-password&gt;"</span><span class="p">);</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">e</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">KailashApiError</span><span class="p">.</span><span class="nx">fromUnknown</span><span class="p">(</span><span class="nx">e</span><span class="p">);</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">  </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">err</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">message</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">messageKey</span><span class="p">);</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">KailashApiError</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s2">"kailash-client-js/wrapper"</span><span class="p">;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="k">await</span><span class="w"> </span><span class="nx">client</span><span class="p">.</span><span class="nx">login</span><span class="p">(</span><span class="s2">"&lt;user&gt;"</span><span class="p">,</span><span class="w"> </span><span class="s2">"&lt;wrong-password&gt;"</span><span class="p">);</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="nx">e</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">err</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">KailashApiError</span><span class="p">.</span><span class="nx">fromUnknown</span><span class="p">(</span><span class="nx">e</span><span class="p">);</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="nx">console</span><span class="p">.</span><span class="nx">log</span><span class="p">(</span><span class="nx">err</span><span class="p">.</span><span class="nx">status</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">message</span><span class="p">,</span><span class="w"> </span><span class="nx">err</span><span class="p">.</span><span class="nx">messageKey</span><span class="p">);</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="p">}</span>
 </code></pre></div>
 <p>Requests use superagent's 60-second timeout by default. Change it with
 <code>.timeout(ms)</code> between <code>builder(...)</code> and <code>build()</code>; use <code>.apiClient(client)</code>

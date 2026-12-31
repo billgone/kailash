@@ -2447,12 +2447,18 @@ uses JDBC's default auto-commit behavior and does not create one transaction
 for the entire SQL list. When all statements succeed, the slot becomes
 <code>PROVISIONED</code>.</p>
 <p>This is a separate provision call: when a statement fails, earlier statements
-may already have committed, but the engine then attempts to delete the created
-resources and retains a <code>FAILED</code> slot record. Call <code>release</code> to remove that
-record and retry any resource cleanup that failed. Failure during acquire with
-an inline seed also runs resource cleanup, but deletes the slot record.</p>
-<p>You can also pass the same <code>seed</code> object in the acquire <code>spec</code>. After the seed
-loads successfully, the returned slot is already <code>PROVISIONED</code>.</p>
+may already have committed. The engine then first attempts deprovision.
+Successful cleanup removes the resources; failed cleanup may leave residue.
+Both cases retain a <code>FAILED</code> slot record. <code>release</code> retries resource cleanup
+idempotently and removes the record.</p>
+<p>You can also pass the same <code>seed</code> object in the acquire <code>spec</code>. A first-party
+driver's bare acquire still creates only the shell. The engine runs
+<code>driverAcquire</code> → <code>acquireWriteBackInTransaction</code> (persist the real
+<code>resourceName</code>, credentials, and connection) → <code>driverProvisionAfterAcquire</code> →
+<code>finalize</code>; the returned slot is <code>PROVISIONED</code> after the seed loads. If that
+separate provision fails, the engine first deprovisions outside the transaction.
+Only successful cleanup lets a short transaction delete the slot row and clear
+the credential group. If deprovision fails, both rows remain for the sweeper.</p>
 <h2 id="3-use-it">3. Use it<a class="headerlink" href="#3-use-it" title="Permanent link">&para;</a></h2>
 <p>Pass <code>urls.libpqAuth</code> directly to <code>psql</code>; it already sets <code>search_path</code>.
 Unqualified table names resolve in your schema too. The example includes

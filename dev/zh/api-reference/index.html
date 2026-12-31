@@ -3371,7 +3371,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消�
 <tr>
 <td><code>SLOT-1017</code></td>
 <td>409</td>
-<td>slot 处于过渡态（<code>ALLOCATING</code>/<code>PROVISIONING</code>/<code>RELEASING</code>/<code>SNAPSHOTTING</code>/<code>RESTORING</code>）——另一操作的 IO 在途。稍后重试；自愈。带 <code>idempotencyKey</code> 的 acquire 命中处于过渡态的键绑定 slot（同键绑定 slot 上的操作正在执行）时也答它——同样是稍后重试语义：键不变、原样重发。幂等面上的响应 <code>message</code> 是逐字诊断文案（slotId、键与当前状态），<strong>不是 i18n 摘要</strong>——按 <code>messageKey</code> + <code>message</code> 组合消费。</td>
+<td>slot 处于过渡态（<code>ALLOCATING</code>/<code>PROVISIONING</code>/<code>RELEASING</code>/<code>SNAPSHOTTING</code>/<code>RESTORING</code>）——另一操作的 IO 在途。稍后重试；自愈。共享凭证组正在创建或回收时也返回同一错误码：acquire 可稍后重试；组处于 <code>RELEASING</code> 时 <code>confirm</code> 会被拒绝，重试同一个 <code>confirm</code> 不会成功。带 <code>idempotencyKey</code> 的 acquire 命中处于过渡态的键绑定 slot（同键绑定 slot 上的操作正在执行）时也答它——同样是稍后重试语义：键不变、原样重发。幂等面上的响应 <code>message</code> 是逐字诊断文案（slotId、键与当前状态），<strong>不是 i18n 摘要</strong>——按 <code>messageKey</code> + <code>message</code> 组合消费。</td>
 </tr>
 <tr>
 <td><code>SLOT-1018</code></td>

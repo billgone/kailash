@@ -2333,8 +2333,10 @@ those three:</p>
 <li><code>requestedCredentials</code> — supported. Slots in one credential group share a
   single AK/SK pair (the group username you pass, or <code>ku-&lt;8hex&gt;</code> for a fresh
   group), one canned policy (<code>kp-&lt;8hex&gt;</code>) and one bucket prefix
-  (<code>kg-&lt;8hex&gt;-</code>). The policy is rewritten on every acquire/release to
-  enumerate the group's current buckets. <strong>Multi-bucket topologies = several
+  (<code>kg-&lt;8hex&gt;-</code>). The policy is rewritten on acquire and on non-final
+  releases when at least one bucket remains; if no buckets remain it is kept
+  until the final release removes it together with the shared account.
+  <strong>Multi-bucket topologies = several
   acquires with the same <code>requestedCredentials</code>.</strong> A group username that
   already exists on the instance as a foreign account is rejected with <code>400</code>.</li>
 <li><code>precreateResource</code> — with the default (<code>null</code>) the bucket is <strong>not</strong> created: acquire
@@ -2404,11 +2406,18 @@ bucket, so entries carry no bucket field:</p>
 </tbody>
 </table>
 <p>Seeding uses <strong>the slot's group credentials</strong>: the policy allows <code>s3:*</code> on the
-group's buckets, and object writes do not use admin credentials. A separate
-provision failure triggers resource-cleanup attempts and retains a <code>FAILED</code>
-record. Call release to remove the record and retry failed resource cleanup.
-Failure during acquire with an inline seed runs resource cleanup and deletes
-the slot record.</p>
+group's buckets, and object writes do not use admin credentials. A first-party
+driver's bare acquire prepares the group credentials and, when
+<code>precreateResource=true</code>, creates the bucket. After the engine writes back and
+persists the real <code>resourceName</code>, credentials, and connection details, it calls
+provision separately to write the seed and finalizes the slot as <code>PROVISIONED</code>.</p>
+<p>A separate provision failure first triggers a deprovision attempt. Successful
+cleanup removes the resources; failed cleanup may leave residue. Both cases mark
+the slot <code>FAILED</code>. A later release retries resource cleanup idempotently and
+removes the record. For a seed failure in an acquire request, the engine first
+deprovisions outside the transaction. Only after successful cleanup does a short
+transaction delete the slot row and clear the credential group. If deprovision
+fails, the slot and group rows remain for the sweeper.</p>
 <h2 id="credentials-and-connecting">Credentials and connecting<a class="headerlink" href="#credentials-and-connecting" title="Permanent link">&para;</a></h2>
 <p>The acquire response carries:</p>
 <ul>

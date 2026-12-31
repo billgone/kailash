@@ -2518,11 +2518,19 @@ receives the test messages.</p>
 <li>Declarations are <strong>idempotent</strong> — re-declaring with identical parameters is
   a RabbitMQ no-op (the broker only errors when the parameters differ), so
   the driver adds no de-duplication of its own.</li>
-<li>Declarations run in <code>exchanges → queues → bindings</code> order. After a separate
-  provision fails, the engine attempts deprovision to remove the vhost and its
-  topology and retains a <code>FAILED</code> record. Use release to remove the record and
-  retry any failed resource cleanup. Failure during acquire with an inline seed
-  runs resource cleanup and deletes the slot record.</li>
+<li>Declarations run in <code>exchanges → queues → bindings</code> order. A first-party
+  driver's bare acquire only creates the vhost and prepares user permissions.
+  After the engine writes back and persists the real <code>resourceName</code>, credentials,
+  and connection details, it calls provision separately to declare the topology
+  and finalizes the slot as <code>PROVISIONED</code>.</li>
+<li>If a separate provision fails, the engine first attempts deprovision to remove
+  the vhost and its topology. Successful cleanup removes the resources; failed
+  cleanup may leave residue. Both cases mark the slot <code>FAILED</code>. A later release
+  retries resource cleanup idempotently and removes the record. For a seed
+  failure in an acquire request, the engine first deprovisions outside the
+  transaction. Only after successful cleanup does a short transaction delete the
+  slot row and clear the credential group. If deprovision fails, the slot and
+  group rows remain for the sweeper.</li>
 </ul>
 <h2 id="credentials-and-connecting">Credentials and connecting<a class="headerlink" href="#credentials-and-connecting" title="Permanent link">&para;</a></h2>
 <p>The acquire response carries:</p>

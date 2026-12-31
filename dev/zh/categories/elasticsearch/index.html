@@ -2477,7 +2477,7 @@
 <li><strong>provision</strong>——seed 非空时先创建不存在的索引（使用 <code>indexConfig</code>，未提供时用默认配置），再写入文档并执行 refresh；seed 为空时不操作。</li>
 <li><strong>snapshot</strong>——索引不存在时产出空快照（正常引用、零文档、不报错）。</li>
 <li><strong>restore</strong>——有后缀时删除索引并<strong>按快照的映射与设置</strong>重建，再写入文档；无后缀时是 no-op——kailash 没有属主索引可恢复。</li>
-<li><strong>release</strong>——按 <code>resourceName</code> 精确名删索引（幂等）。纯命名空间 slot 的名字是裸前缀、永远不是真实索引，所以什么都不删；<strong>你自己在前缀下建的索引不在 kailash 的清理范围内</strong>。</li>
+<li><strong>release</strong>——按 <code>resourceName</code> 精确名删索引（幂等）。纯命名空间 slot 的名字是裸前缀，不会选中某个具体索引；但<strong>组内最后一个 slot 释放时</strong>，kailash 会删除所有匹配 <code>kg-&lt;组hex&gt;-*</code> 的索引，包括你自己在前缀下建的索引，并删除共享 user、role 和组模板。</li>
 </ul>
 <h2 id="seed-fields">seed 字段<a class="headerlink" href="#seed-fields" title="Permanent link">&para;</a></h2>
 <p><code>EsSeedSpec</code>——<code>seed</code> 对象：</p>
@@ -2510,7 +2510,7 @@
 </ul>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>http://&lt;your-host&gt;:49200
 </code></pre></div>
-- <code>credentials</code>——slot 用户的 <code>username</code> + <code>password</code>（独立 slot 是 <code>ku_&lt;8hex&gt;</code>，组内 slot 是你的组 username）。背后的角色（<code>kr_&lt;8hex&gt;</code>）把索引权限授到 <code>kg-&lt;8hex&gt;-*</code>——同一个 8 位 hex 组标识同时出现在用户名、角色名和索引前缀里。
+- <code>credentials</code>——slot 用户的 <code>username</code> + <code>password</code>。自动派生的独立 slot 使用 <code>ku_&lt;8hex&gt;</code> 和生成的密码，角色名是 <code>kr_&lt;8hex&gt;</code>，索引前缀是 <code>kg-&lt;8hex&gt;-*</code>，同一个 hex 会出现在三处。共享组则使用你指定的组 username（例如 <code>alice</code>），角色名是 <code>kr_alice</code>，索引前缀使用组独立的 hex（<code>kg-deadbeef-*</code>）；这个 hex 不在用户名或角色名里。
 - <code>status</code>、<code>expiresAt</code>——常规的 slot 账目字段。</p>
 <p>用 basic auth 走普通 HTTP 连 <code>urls.http</code> 即可。</p>
 <h2 id="_2">最小例子<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>

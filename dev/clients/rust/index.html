@@ -1381,6 +1381,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2225,6 +2236,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#kailashslot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KailashSlot
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#the-kailashclient-facade" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2330,10 +2352,9 @@ adapting it to your tests as well.</p>
 <a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
 <a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a><span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">urls</span><span class="p">);</span>
 <a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>
-<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">slot_id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">.</span><span class="n">clone</span><span class="p">().</span><span class="n">unwrap_or_default</span><span class="p">();</span>
-<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
-<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
-<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a><span class="p">}</span>
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="w">    </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">release</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
+<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="p">}</span>
 </code></pre></div>
 <p><code>SlotSpec</code> is a tagged enum (<code>SlotSpec::Demo</code>, <code>SlotSpec::Postgresql</code>,
 <code>SlotSpec::Redis</code>, …) — every category has its own spec struct. The
@@ -2345,6 +2366,70 @@ slot bound to your key is alive, resending the same key with an unchanged spec
 returns the existing slot instead of creating a second one. Use one key per
 logical acquisition; semantics and examples:
 <a href="../../concepts/slots-lifecycle/#idempotent-acquire">Idempotent acquire</a>.</p>
+<h2 id="kailashslot"><code>KailashSlot</code><a class="headerlink" href="#kailashslot" title="Permanent link">&para;</a></h2>
+<p><code>KailashSlot::acquire(&amp;client, request).await</code> returns the acquired slot and
+its <code>release()</code> method. Read <code>slot.slot_id</code> and <code>slot.resource_name</code>, or use the
+public <code>slot</code> field for the original generated DTO:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">use</span><span class="w"> </span><span class="n">kailash_client</span><span class="p">::</span><span class="n">models</span><span class="p">::{</span><span class="n">AcquireRequest</span><span class="p">,</span><span class="w"> </span><span class="n">RedisSlotSpec</span><span class="p">,</span><span class="w"> </span><span class="n">SlotSpec</span><span class="p">};</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">use</span><span class="w"> </span><span class="n">kailash_client</span><span class="p">::{</span><span class="n">Credentials</span><span class="p">,</span><span class="w"> </span><span class="n">KailashClient</span><span class="p">,</span><span class="w"> </span><span class="n">KailashSlot</span><span class="p">};</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="cp">#[tokio::main]</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="k">async</span><span class="w"> </span><span class="k">fn</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">-&gt;</span><span class="w"> </span><span class="nb">Result</span><span class="o">&lt;</span><span class="p">(),</span><span class="w"> </span><span class="nb">Box</span><span class="o">&lt;</span><span class="k">dyn</span><span class="w"> </span><span class="n">std</span><span class="p">::</span><span class="n">error</span><span class="p">::</span><span class="n">Error</span><span class="o">&gt;&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">client</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">KailashClient</span><span class="p">::</span><span class="n">builder</span><span class="p">(</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="s">"http://&lt;your-host&gt;:48080"</span><span class="p">,</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">        </span><span class="n">Credentials</span><span class="p">::</span><span class="n">Password</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">            </span><span class="n">username</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;user&gt;"</span><span class="p">.</span><span class="n">to_string</span><span class="p">(),</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">            </span><span class="n">password</span><span class="p">:</span><span class="w"> </span><span class="s">"&lt;password&gt;"</span><span class="p">.</span><span class="n">to_string</span><span class="p">(),</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">        </span><span class="p">},</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">    </span><span class="p">)</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="p">.</span><span class="n">build</span><span class="p">()</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">    </span><span class="p">.</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="k">mut</span><span class="w"> </span><span class="n">request</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">AcquireRequest</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">SlotSpec</span><span class="p">::</span><span class="n">Redis</span><span class="p">(</span><span class="nb">Box</span><span class="p">::</span><span class="n">new</span><span class="p">(</span><span class="n">RedisSlotSpec</span><span class="p">::</span><span class="n">new</span><span class="p">(</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">        </span><span class="s">"my-app"</span><span class="p">.</span><span class="n">to_string</span><span class="p">(),</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="w">        </span><span class="s">"run-1"</span><span class="p">.</span><span class="n">to_string</span><span class="p">(),</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">        </span><span class="mi">600</span><span class="p">,</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">    </span><span class="p">))));</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="w">    </span><span class="n">request</span><span class="p">.</span><span class="n">idempotency_key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="s">"run-1:redis-main"</span><span class="p">.</span><span class="n">to_string</span><span class="p">());</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">    </span><span class="kd">let</span><span class="w"> </span><span class="n">resource</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">KailashSlot</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="w">    </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">resource</span><span class="p">.</span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">,</span><span class="w"> </span><span class="n">resource</span><span class="p">.</span><span class="n">slot</span><span class="p">.</span><span class="n">resource_name</span><span class="p">);</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a>
+<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a><span class="w">    </span><span class="n">resource</span><span class="p">.</span><span class="n">release</span><span class="p">().</span><span class="k">await</span><span class="o">?</span><span class="p">;</span>
+<a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(())</span>
+<a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>State when <code>release()</code> is called</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACTIVE</code></td>
+<td>Atomically change to <code>RELEASING</code>, then call the server. Success changes the state to <code>RELEASED</code>; failure changes it back to <code>ACTIVE</code> and returns <code>SlotReleaseError::Api</code> containing the original error.</td>
+</tr>
+<tr>
+<td><code>RELEASING</code></td>
+<td>Immediately return <code>SlotReleaseError::State(SlotStateError::Releasing)</code>, without sending a request.</td>
+</tr>
+<tr>
+<td><code>RELEASED</code></td>
+<td>Immediately return <code>SlotReleaseError::State(SlotStateError::Released)</code>, without sending a request.</td>
+</tr>
+</tbody>
+</table>
+<p><code>SlotStateError</code> is a local state error, not a server API error. If the release
+future is cancelled, the state returns to <code>ACTIVE</code>, but a request already sent
+may still complete on the server. <code>ACTIVE</code> only means the client permits another
+request; it does not guarantee the server still has the slot. The client neither
+reconciles automatically nor treats <code>404</code> as success. <code>println!("{:?}", resource)</code>
+uses the redacted debug output: passwords and credentialed <code>Auth</code> URLs show
+<code>***</code>, while the original DTO is unchanged.</p>
+<p>Close every connection using the slot before calling <code>release()</code>;
+<code>slot.credentials</code> and <code>slot.urls</code> may be <code>None</code>, so check the fields your
+category needs.</p>
 <h2 id="the-kailashclient-facade">The <code>KailashClient</code> facade<a class="headerlink" href="#the-kailashclient-facade" title="Permanent link">&para;</a></h2>
 <p>The facade holds a generated <code>Configuration</code> (<code>client.configuration</code>) that
 every generated api function takes as its first argument —
@@ -2372,18 +2457,18 @@ response does not trigger an automatic login.</p>
 <p>Server errors normalize to the <code>status</code> / <code>message</code> / <code>message_key</code> triple;
 network-layer failures (reqwest/serde/io) return <code>None</code> and remain the
 caller's business:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">use</span><span class="w"> </span><span class="n">kailash_client</span><span class="p">::</span><span class="n">KailashApiError</span><span class="p">;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="k">match</span><span class="w"> </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nb">Err</span><span class="p">(</span><span class="n">err</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="n">api_err</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">KailashApiError</span><span class="p">::</span><span class="n">of</span><span class="p">(</span><span class="o">&amp;</span><span class="n">err</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">            </span><span class="fm">eprintln!</span><span class="p">(</span><span class="s">"{} {} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">message_key</span><span class="p">);</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="nb">Err</span><span class="p">(</span><span class="n">err</span><span class="p">.</span><span class="n">into</span><span class="p">());</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">        </span><span class="p">}</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(</span><span class="n">slot</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">),</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">use</span><span class="w"> </span><span class="n">kailash_client</span><span class="p">::</span><span class="n">KailashApiError</span><span class="p">;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="k">match</span><span class="w"> </span><span class="n">slot_controller_api</span><span class="p">::</span><span class="n">acquire</span><span class="p">(</span><span class="o">&amp;</span><span class="n">client</span><span class="p">.</span><span class="n">configuration</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">).</span><span class="k">await</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">    </span><span class="nb">Err</span><span class="p">(</span><span class="n">err</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="kd">let</span><span class="w"> </span><span class="nb">Some</span><span class="p">(</span><span class="n">api_err</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">KailashApiError</span><span class="p">::</span><span class="n">of</span><span class="p">(</span><span class="o">&amp;</span><span class="n">err</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">            </span><span class="fm">eprintln!</span><span class="p">(</span><span class="s">"{} {} {:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">status</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="n">api_err</span><span class="p">.</span><span class="n">message_key</span><span class="p">);</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">            </span><span class="k">return</span><span class="w"> </span><span class="nb">Err</span><span class="p">(</span><span class="n">err</span><span class="p">.</span><span class="n">into</span><span class="p">());</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">        </span><span class="p">}</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">    </span><span class="nb">Ok</span><span class="p">(</span><span class="n">slot</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="fm">println!</span><span class="p">(</span><span class="s">"{:?}"</span><span class="p">,</span><span class="w"> </span><span class="n">slot</span><span class="p">.</span><span class="n">slot_id</span><span class="p">),</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="p">}</span>
 </code></pre></div>
 <p>Set a request timeout with <code>.timeout(Duration::from_secs(30))</code> between
 <code>builder(...)</code> and <code>build()</code>. It applies to the login request and every later

@@ -2354,7 +2354,14 @@ Maven 仓库：你的构建需要的仓库配置、以及 Pages 与 Maven Centra
 <p>生成层是每个端点组一个 api 类——<code>SlotControllerApi</code>、<code>SnapshotControllerApi</code>、<code>CategoryControllerApi</code>、<code>InstanceControllerApi</code>、<code>AuthControllerApi</code>、<code>UserControllerApi</code> 等——都构造在共享的 <code>ApiClient</code> 传输层之上。</p>
 <p>不想在每个测试类里重复写 acquire/restore/release，就选下面两个 JUnit 5 fixture 之一：</p>
 <ul>
-<li><code>KailashSlot</code>（手动，<code>AutoCloseable</code>）——一次调用完成 acquire + 建快照；<code>restore()</code> 把 slot 回滚到该快照（每个 test 前）；<code>close()</code> 释放。</li>
+<li><code>KailashSlot</code>（手动，<code>AutoCloseable</code>）——一次调用完成 acquire + 建快照。复用已有
+  client 时用 <code>acquire(client, spec)</code>；这种路径的 <code>close()</code> 不关闭传入的 client。
+  <code>restore()</code> 把 slot 回滚到该快照（每个 test 前）。<code>release()</code> 只释放 slot：服务端
+  失败后回到 <code>ACTIVE</code> 供重试；在 <code>RELEASING</code> 或 <code>RELEASED</code> 状态再调用，则抛带
+  <code>SystemErrorCode.ILLEGAL_STATE</code> 的 <code>InternalErrorException</code>，不发请求。<code>close()</code>
+  会调 <code>release()</code>，并关闭由 fixture 自建的 client，因此自建 client 路径一旦
+  <code>close()</code> 失败就不能重试；需要重试时用 <code>acquire(client, spec)</code> 再单独调
+  <code>release()</code>。acquire 成功后若校验或建快照失败，工厂会释放该 slot，并保留原异常。</li>
 <li><code>KailashSlotExtension</code>（声明式）——同一套生命周期挂进 JUnit 回调，测试类只需声明：</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nd">@RegisterExtension</span>

@@ -2433,8 +2433,10 @@ return <code>404 SLOT-1018</code>; unfinished ones return <code>409 SLOT_TRANSIT
 later; a category mismatch returns <code>400</code>. All checks precede resource creation.
 Chrome and Hatchet do not support template distribution and return <code>501 SLOT-1020</code>.</p>
 <h2 id="snapshot-seed-fixed-order">Snapshot + seed: fixed order<a class="headerlink" href="#snapshot-seed-fixed-order" title="Permanent link">&para;</a></h2>
-<p>You can pass both <code>snapshotId</code> and an inline <code>seed</code> in the same acquire.
-The order is fixed: <strong>restore the snapshot, then execute the seed</strong>. The seed
+<p>You can pass both <code>snapshotId</code> and a <code>seed</code> in the same acquire request.
+The order is fixed: <strong>restore the snapshot, then execute the seed</strong>.
+<code>acquireWithSnapshot</code> calls provision after acquiring the shell and restoring the
+snapshot; the engine does not repeat that call. The seed
 can perform the initialization operations supported by its category; it is
 not limited to appending data. The slot is returned as <code>PROVISIONED</code> only
 after both steps succeed.</p>

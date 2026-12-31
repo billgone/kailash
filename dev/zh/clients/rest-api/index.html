@@ -2309,7 +2309,9 @@
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">  </span><span class="nt">"expiresAt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-01-01T12:10:00Z"</span>
 <a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="p">}</span>
 </code></pre></div>
-<p><code>spec</code> 对象是以 <code>category</code> 为鉴别键的多态结构——各 category 的字段见 <a href="../../categories/redis/">Categories 章</a>；acquire 的完整生命周期（seed、快照、过渡态）见<a href="../../getting-started/first-slot/">第一个 slot</a> 和 <a href="../../concepts/slots-lifecycle/">slot 与生命周期</a>。本例没带内联 seed，所以 slot 停在 <code>ALLOCATED</code>；内联一个 <code>seed</code> 对象则同一次调用直达 <code>PROVISIONED</code>。</p>
+<p><code>slotId</code>、<code>resourceName</code>、<code>expiresAt</code> 总是存在；<code>credentials</code> 和 <code>urls</code> 按 category
+可能缺失。</p>
+<p><code>spec</code> 对象是以 <code>category</code> 为鉴别键的多态结构——各 category 的字段见 <a href="../../categories/redis/">Categories 章</a>；acquire 的完整生命周期（seed、快照、过渡态）见<a href="../../getting-started/first-slot/">第一个 slot</a> 和 <a href="../../concepts/slots-lifecycle/">slot 与生命周期</a>。本例没带 seed，所以 slot 停在 <code>ALLOCATED</code>；在 <code>spec</code> 中带上 <code>seed</code> 对象，引擎写回真实资源信息后独立 provision，同一次调用返回 <code>PROVISIONED</code>。</p>
 <p><code>spec</code> 之外，请求体还可以带可选的顶层字段——<code>snapshotId</code>、<code>whenFull</code>、<code>clientId</code> 与 <code>idempotencyKey</code>。最后这个让重试变安全：一个 1–128 个 ASCII 可打印字符的字符串，标识一次逻辑获取；键绑定的 slot 还活着时，同键 + 原样 <code>spec</code> 重发返回既有 slot 而不是建第二个（<a href="../../concepts/slots-lifecycle/#idempotent-acquire">幂等 acquire</a>）。</p>
 <p><strong>release</strong>——<code>DELETE /api/slots/{slotId}</code>，把底层资源连同 slot 记录一起清掉：</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-sS<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span><span class="se">\</span>

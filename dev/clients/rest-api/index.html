@@ -2313,13 +2313,16 @@ above that).</p>
 <a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">  </span><span class="nt">"expiresAt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"2027-01-01T12:10:00Z"</span>
 <a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="p">}</span>
 </code></pre></div>
+<p><code>slotId</code>, <code>resourceName</code>, and <code>expiresAt</code> are always present; <code>credentials</code> and
+<code>urls</code> may be absent depending on the category.</p>
 <p>The <code>spec</code> object is polymorphic, keyed by <code>category</code> — each category's
 fields are documented under <a href="../../categories/redis/">Categories</a>, and the
 full acquire lifecycle (seed, snapshot, transitional states) in
 <a href="../../getting-started/first-slot/">Your First Slot</a> and
-<a href="../../concepts/slots-lifecycle/">Slots &amp; Lifecycle</a>. No inline seed here, so
-the slot lands at <code>ALLOCATED</code>; an inline <code>seed</code> object would reach
-<code>PROVISIONED</code> in the same call.</p>
+<a href="../../concepts/slots-lifecycle/">Slots &amp; Lifecycle</a>. No seed here, so the slot
+lands at <code>ALLOCATED</code>. With a <code>seed</code> object in <code>spec</code>, the engine persists the
+real resource details, runs a separate provision, and returns <code>PROVISIONED</code>
+in the same call.</p>
 <p>Next to <code>spec</code> the body may carry optional top-level fields — <code>snapshotId</code>,
 <code>whenFull</code>, <code>clientId</code> and <code>idempotencyKey</code>. The last one makes retries
 safe: a 1–128 printable-ASCII string identifying one logical acquisition;

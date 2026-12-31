@@ -2371,8 +2371,8 @@
 之后从它申请新 slot。下面用 PostgreSQL 实际做一遍；快照内容、可见性和生命周期细节
 在<a href="../../concepts/snapshots/">概念说明</a>里。</p>
 <h2 id="the-main-line-seed-snapshot-stamp-out">主线：seed → snapshot → 批量生成<a class="headerlink" href="#the-main-line-seed-snapshot-stamp-out" title="Permanent link">&para;</a></h2>
-<p><strong>第 1 步——acquire 时传入 seed。</strong> 将 seed 放在 spec 中；初始化成功后，返回的 slot
-状态为 <code>PROVISIONED</code>：</p>
+<p><strong>第 1 步——acquire 时传入 seed。</strong> 将 seed 放在 spec 中；引擎完成建壳、写回真实资源信息、
+独立 provision 和 finalize 后，返回的 slot 状态为 <code>PROVISIONED</code>：</p>
 <p>调用 Kailash API 的 curl 示例需要 <code>curl</code> 和 <code>jq</code>。把 <code>&lt;user&gt;</code> 和 <code>&lt;password&gt;</code> 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">TOKEN</span><span class="o">=</span><span class="k">$(</span>curl<span class="w"> </span>-sS<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://&lt;your-host&gt;:48080/api/auth/login<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
@@ -2405,12 +2405,15 @@
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="s">JSON</span>
 </code></pre></div>
 <p>响应里是新 <code>slotId</code>、新 schema 和新凭证，状态为 <code>PROVISIONED</code>，数据来自快照。
+这条路径由 <code>acquireWithSnapshot</code> 组合在建壳和 restore 之后调用 provision；引擎不会再单独
+调用一次 <code>driverProvisionAfterAcquire</code>。
 下一次运行再发同样的模板请求即可，不必重复写建表和插入数据的步骤。</p>
 <h2 id="snapshot-seed-in-one-acquire">一次 acquire 同时给快照和 seed<a class="headerlink" href="#snapshot-seed-in-one-acquire" title="Permanent link">&para;</a></h2>
-<p><code>snapshotId</code> 和内联 <code>seed</code> 可以同时提供。执行顺序固定：<strong>先恢复快照，再执行 seed</strong>。
-seed 不限于追加数据；两步全部成功后，返回的 slot 状态为 <code>PROVISIONED</code>。</p>
+<p><code>snapshotId</code> 和请求中的 <code>seed</code> 可以同时提供。执行顺序固定：<strong>先恢复快照，再执行 seed</strong>。
+<code>acquireWithSnapshot</code> 组合在建壳和 restore 之后调用 provision，引擎不重复调用。seed 不限于
+追加数据；两步全部成功后，返回的 slot 状态为 <code>PROVISIONED</code>。</p>
 <h2 id="seed-request-limits">seed 请求限额<a class="headerlink" href="#seed-request-limits" title="Permanent link">&para;</a></h2>
-<p>acquire 内联 seed 和 <code>POST /api/slots/{slotId}/provision</code> 的独立 seed 都会在状态变更、
+<p>acquire 请求中的 seed 和 <code>POST /api/slots/{slotId}/provision</code> 的独立 seed 都会在状态变更、
 driver 调用之前检查。seed 序列化后的 JSON 缺省最多 <strong>64 MiB</strong>，条目总数缺省最多
 <strong>10,000 条</strong>。RabbitMQ 的 exchange、queue、binding 三类合在一起计数。</p>
 <p>配置项：</p>

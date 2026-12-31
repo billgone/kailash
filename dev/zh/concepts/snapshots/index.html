@@ -2422,7 +2422,7 @@
 <code>409 SLOT_TRANSITIONAL</code>，稍后重试；category 不符返回 <code>400</code>。这些检查都在创建资源之前。
 Chrome 和 Hatchet 不支持模板分发，这种请求返回 <code>501 SLOT-1020</code>。</p>
 <h2 id="seed">快照 + seed：固定顺序<a class="headerlink" href="#seed" title="Permanent link">&para;</a></h2>
-<p>同一次 acquire 可以同时传 <code>snapshotId</code> 和内联 <code>seed</code>。执行顺序固定：<strong>先恢复快照，再执行 seed</strong>。seed 可以执行其 category 支持的初始化操作，不限于追加数据。两步全部成功后，返回的 slot 状态为 <code>PROVISIONED</code>。</p>
+<p>同一次 acquire 可以同时传 <code>snapshotId</code> 和 <code>seed</code>。执行顺序固定：<strong>先恢复快照，再执行 seed</strong>。<code>acquireWithSnapshot</code> 组合在建壳和 restore 之后调用 provision，引擎不重复调用。seed 可以执行其 category 支持的初始化操作，不限于追加数据。两步全部成功后，返回的 slot 状态为 <code>PROVISIONED</code>。</p>
 <h2 id="release-opt-in">生命周期：缺省随 release 消亡，模板显式 opt-in<a class="headerlink" href="#release-opt-in" title="Permanent link">&para;</a></h2>
 <p>两种快照的生命周期相反：</p>
 <ul>

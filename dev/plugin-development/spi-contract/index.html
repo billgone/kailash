@@ -2564,7 +2564,14 @@ correct identity for each operation:</p>
   <code>snapshot</code>, <code>restoreSameNamespace(ShellRequest, ref)</code>, and <code>probeLogs</code>.
   Its <code>ShellSpec spec</code> describes resource-creation parameters. A separate
   <code>consumerSpec</code> field carries the full consumer spec for dispatch and transport;
-  its presence does not permit executing consumer SQL or documents as admin.</li>
+  its presence does not permit executing consumer SQL or documents as admin.
+  <code>credentialGroupId == null</code> selects a derived group and makes no credential-group
+  membership calls. Only a non-null id enables <code>CredentialGroupMembership</code>.
+  <code>credentialGroupId</code> and <code>slotId</code> are independent identifiers: neither can be
+  derived from the other. The 5-, 6-, and 7-argument constructors keep their
+  existing parameters and default <code>credentialGroupId</code> to <code>null</code>; the canonical
+  8-argument constructor adds it after <code>tenantId</code>. For a shared group with
+  <code>tenantId == null</code>, use the 8-argument constructor with both values explicit.</li>
 <li><code>SeedRequest</code> + <code>SeedPayload</code> supports <code>provision</code> and the slot restore step.
   Consumer content executes with <code>slotCredentials</code>. <code>SeedRequest.instance</code> can
   also contain a full instance handle for validated administrative work on the
@@ -2802,13 +2809,14 @@ user, or policy. Leave consumer SQL and documents to <code>provision</code>.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nd">@Override</span>
 <a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="kd">public</span><span class="w"> </span><span class="n">AcquireResult</span><span class="w"> </span><span class="nf">acquire</span><span class="p">(</span><span class="n">ShellRequest</span><span class="w"> </span><span class="n">req</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="c1">// req.slotId() / req.resourceName()  — placeholder resource name (from YourSlotSpec.resourceName)</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="c1">// req.spec()                          — ShellSpec (precreateResource, requestedCredentials, version, ...)</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="c1">// req.instance()                      — InstanceHandle: endpoint + adminCredentials (engine-resolved)</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="p">...</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireResult</span><span class="p">(</span><span class="n">credentials</span><span class="p">,</span><span class="w"> </span><span class="n">finalResourceName</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="p">);</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="c1">// connection = your category's full ResourceConnection subclass, built from</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="c1">// instance.endpoint() / instance.managementUrl() + the slot's facts</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="p">}</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="c1">// req.credentialGroupId()            — shared group id, or null for a derived group</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="c1">// req.spec()                          — ShellSpec (precreateResource, requestedCredentials, version, ...)</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="c1">// req.instance()                      — InstanceHandle: endpoint + adminCredentials (engine-resolved)</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">  </span><span class="p">...</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">AcquireResult</span><span class="p">(</span><span class="n">credentials</span><span class="p">,</span><span class="w"> </span><span class="n">finalResourceName</span><span class="p">,</span><span class="w"> </span><span class="n">connection</span><span class="p">);</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">  </span><span class="c1">// connection = your category's full ResourceConnection subclass, built from</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">  </span><span class="c1">// instance.endpoint() / instance.managementUrl() + the slot's facts</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="p">}</span>
 </code></pre></div>
 <p><strong><code>AcquireResult</code></strong> has three fields: <code>credentials</code> / <code>resourceName</code> /
 <code>connection</code>. The driver owns all three — the connection especially: the
@@ -2851,11 +2859,17 @@ was nothing to do).</p>
 <p>Call-count contract (engine-guaranteed): <strong>at most once per slot</strong>, reachable
 only through three mutually exclusive paths —</p>
 <ol>
-<li>inline after <code>acquire</code>, when the acquire request carried a non-empty seed;</li>
+<li>the engine's follow-up <code>provision</code> after a bare <code>acquire</code>: the driver returns
+   the built shell first, the engine persists the real
+   <code>resourceName</code>/<code>credentials</code>/<code>connection</code> onto the <code>ALLOCATING</code> row, then
+   calls <code>provision</code> unless the driver declares
+   <code>performsInlineSeedProvision() == true</code>;</li>
 <li>the provision endpoint, called by the consumer while the slot is
    <code>ALLOCATED</code> (after that the slot is <code>PROVISIONED</code>; a repeat call is rejected
    engine-side with 409 <code>SLOT_STATE_CONFLICT</code> and never reaches you);</li>
-<li>inline after the snapshot restore inside <code>acquireWithSnapshot</code>.</li>
+<li>the <code>acquireWithSnapshot</code> composition: after the snapshot restore completes,
+   the composition calls <code>provision</code> for the seed increment, and the engine does
+   not call it a second time.</li>
 </ol>
 <h3 id="deprovisionshellrequest-teardown-must-be-idempotent"><code>deprovision(ShellRequest)</code> — teardown, must be idempotent<a class="headerlink" href="#deprovisionshellrequest-teardown-must-be-idempotent" title="Permanent link">&para;</a></h3>
 <p>Called on release, timeout reclaim, sweeper reconciliation, and provision
@@ -2980,10 +2994,14 @@ an explicit answer, never a silent fallback:</p>
   cannot provide. The proxy-backed redis
   categories override to <code>false</code>: their delivery needs the proxy and its
   admin plane, which live in the kailash stack, not on a bare agent host.</li>
-<li><strong><code>performsInlineSeedProvision()</code></strong> (default <code>false</code>) — the in-process
-  contract is bare acquire followed by an explicit <code>provision</code> call. The
-  remote agent dispatcher overrides it to <code>true</code> because the agent executor
-  seeds inline inside the <code>ACQUIRE</code> instruction; the engine then skips its
+<li><strong><code>performsInlineSeedProvision()</code></strong> (default <code>false</code>) — bare acquire is
+  followed by an explicit <code>provision</code> call from the engine. This is the
+  universal first-party contract (in-process drivers, the embedded kernel shell,
+  and the remote agent dispatcher all run under it). The engine persists the
+  acquired real resourceName/credentials/connection onto the ALLOCATING row
+  first, then dispatches a separate provision — so a crash during provision
+  still leaves a row the sweeper can clean by the real resource name. Override
+  to <code>true</code> only if your own <code>acquire</code> seeds inline; the engine then skips its
   follow-up provision to avoid loading the seed twice.</li>
 <li><strong><code>validateInstanceDeclaration(InstanceHandle)</code></strong> (default: non-null instance
   check, no category-specific rules) — category-specific validation of an instance
@@ -3083,28 +3101,47 @@ consume them.</strong> A plugin jar contains no container lifecycle code at all.
    <code>InternalErrorException</code> (<code>ILLEGAL_STATE</code>, 500). Do not swallow these errors
    or convert them into normal probe results; probes do not change slot state.
    <code>find</code> returns <code>Optional</code>; <code>list(category)</code> lists local declarations.</li>
-<li><strong>Credential groups are keyed in four dimensions.</strong> <code>CredentialGroupStore</code>
-   keys on <code>(category, instanceName, tenantId, username)</code> — the same group name
-   on different instances, or in different tenants, is a <em>different</em> group.
-   <code>tenantId</code> is the slot's tenant carried through every registry operation
-   (<code>null</code> = the platform/ROOT scope): a tenant's lookups never see another
-   tenant's group rows, which removes cross-tenant group takeover and the
-   password-mismatch probing oracle. Build a per-instance registry:
-   <code>new CredentialGroupRegistry(category, instanceName, store)</code> (store = the
-   engine's production store implementation in production,
-   <code>InMemoryCredentialGroupStore</code> in unit tests) and pass the slot's
-   <code>tenantId</code> to <code>joinGroup</code>/<code>confirmJoin</code>/<code>leaveGroup</code>/<code>abandonGroup</code>. Never
-   build a singleton registry — group-affinity placement queries "which
-   instances currently hold this group name" within the caller's tenant scope,
-   and a singleton would mix groups across instances. One boundary lives below
-   the ledger: the underlying account name is unique per physical instance, so
-   on a shared instance a name already held by another tenant is rejected with
-   <code>400 already exists on the instance</code> by the driver's instance-level
-   existence check (anti-overwrite of the existing account).
-   <code>joinGroup</code> creates or reuses the group's credentials,
-   <code>confirmJoin</code> seals the join once your driver has actually created the
-   account (two-phase), <code>leaveGroup</code> removes when the member count reaches
-   zero, and <code>abandonGroup</code> rolls back a failed creation. Semantics: <a href="../../guides/credential-groups/">Credential Groups</a>.</li>
+<li><strong>The control plane owns credential-group identity and isolation.</strong> Groups
+   are keyed by <code>(category, instanceName, tenantId, username)</code>, so the same
+   username on different instances or in different tenants denotes different
+   groups. The control plane resolves the group row and verifies that the slot
+   belongs to it; the driver receives only <code>req.credentialGroupId()</code> and
+   <code>req.slotId()</code> and passes both to <code>CredentialGroupMembership</code>. Do not build a
+   registry or derive one id from the other. The methods are:</li>
+<li><code>join(credentialGroupId, slotId, requestedPassword)</code> has two in-progress
+     forms. An embedded membership implementation can return a result whose
+     decision is <code>IN_PROGRESS</code>; the remote implementation converts that result
+     into <code>CredentialGroupInProgressException</code> (a <code>ConflictException</code> with
+     <code>SLOT_TRANSITIONAL</code>) before returning. <code>CREATE</code> makes
+     this slot the creator: create the account, then call <code>confirm</code>. <code>REUSE</code>
+     uses the returned account credentials without repeating account creation.
+     Both in-progress forms mean another slot is creating or releasing the
+     account: perform no DDL, and allow the exception to propagate directly.
+     Retry the acquire later.</li>
+<li><code>confirm(credentialGroupId, slotId, actualPassword, groupHex)</code> seals the
+     join after the creator has created the account. Repeating it with the same
+     values is idempotent.</li>
+<li><code>leave(credentialGroupId, slotId, accountCreated)</code> records that this slot no
+     longer uses the group. <code>accountCreated</code> says whether this call's context
+     proves that the account was created on the instance. The returned <code>last</code>
+     says whether this was the last member that had not left; only then should
+     the driver remove the shared account or role. If the group row no longer
+     exists, the control plane throws <code>NotFoundException</code>. The driver must treat
+     that as “the group is already absent and the account is an orphan” and
+     perform idempotent final cleanup. This rule applies only to <code>leave</code>: a
+     missing group during <code>join</code> or <code>confirm</code> is an internal state error and
+     must not be converted into orphan cleanup.
+   <code>memberResourceNames</code> is a non-null immutable list in both join and leave
+   results. It contains the resource names of members that have not left and
+   have already written back their real names. <code>CREATE</code> and <code>IN_PROGRESS</code> join
+   results return an empty list; do not use <code>null</code> for “none”.
+   When <code>credentialGroupId == null</code>, the request selects a derived group and the
+   driver must not call any membership method. One boundary remains below the
+   group ledger: the underlying account name is unique per physical instance, so
+   a name already held by another tenant is rejected with
+   <code>400 already exists on the instance</code> by the driver's instance-level existence
+   check rather than overwritten. Semantics:
+   <a href="../../guides/credential-groups/">Credential Groups</a>.</li>
 <li><strong>Cache clients by the <code>InstanceHandle</code> record itself</strong>, not by name. The
    record is a value type over all fields (its compact constructor normalizes
    <code>attributes = null</code> to an empty map), so handles built anywhere are equal.
@@ -3123,8 +3160,8 @@ ServiceLoader — ServiceLoader is only for SpecModule):</p>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="kd">public</span><span class="w"> </span><span class="kd">class</span> <span class="nc">YourPluginAutoConfiguration</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
 <a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">  </span><span class="nd">@Bean</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="n">YourSlotDriver</span><span class="w"> </span><span class="nf">yourSlotDriver</span><span class="p">(</span><span class="n">InstanceCatalog</span><span class="w"> </span><span class="n">catalog</span><span class="w"> </span><span class="cm">/*, CredentialGroupStore store */</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourSlotDriver</span><span class="p">(</span><span class="n">catalog</span><span class="p">);</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="w">  </span><span class="n">YourSlotDriver</span><span class="w"> </span><span class="nf">yourSlotDriver</span><span class="p">(</span><span class="n">InstanceCatalog</span><span class="w"> </span><span class="n">catalog</span><span class="p">,</span><span class="w"> </span><span class="n">CredentialGroupMembership</span><span class="w"> </span><span class="n">membership</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">YourSlotDriver</span><span class="p">(</span><span class="n">catalog</span><span class="p">,</span><span class="w"> </span><span class="n">membership</span><span class="p">);</span>
 <a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="w">  </span><span class="p">}</span>
 <a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="p">}</span>
 </code></pre></div>
@@ -3140,15 +3177,17 @@ ServiceLoader — ServiceLoader is only for SpecModule):</p>
   driver collector injects <code>List&lt;SlotDriver&gt;</code> and gathers every
   driver bean. <strong>A duplicate category id (two drivers with the same
   <code>categoryId</code>) fails fast at startup.</strong></li>
-<li>The <code>InstanceCatalog</code> / <code>CredentialGroupStore</code> beans are provided by the
-  engine when it is present — no extra wiring needed.</li>
+<li>The <code>InstanceCatalog</code> / <code>CredentialGroupMembership</code> beans are provided when
+  the engine is present — no extra wiring needed. Production must use the
+  engine-provided membership implementation, never the in-memory test fake.</li>
 </ul>
-<p><strong>Outside the engine</strong> (unit tests, embedding): a driver only depends on
-<code>kailash-sdk</code> — both of the above are sdk contracts and the engine merely
-provides production implementations. <code>new YourSlotDriver(...)</code> in your own
-tests takes your own catalog (a Mockito mock, or a fixed-handle
-<code>InstanceCatalog</code>) and an <code>InMemoryCredentialGroupStore</code>. See
-<a href="../testing/">Testing Your Plugin</a> for the full test setup.</p>
+<p><strong>Outside the engine</strong> (unit tests, embedding): a driver depends on the
+<code>kailash-sdk</code> contracts; the engine merely provides production implementations.
+<code>new YourSlotDriver(...)</code> in your own tests takes your own catalog (a Mockito
+mock, or a fixed-handle <code>InstanceCatalog</code>) and
+<code>new com.wxcount.kailash.test.InMemoryCredentialGroupMembership()</code> from
+<code>kailash-test</code>. That fake is for tests only and must not be used in production.
+See <a href="../testing/">Testing Your Plugin</a> for the full test setup.</p>
 
 
 

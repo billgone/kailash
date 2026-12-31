@@ -2528,7 +2528,7 @@ and five are <strong>transitional</strong> (a lifecycle operation is running):</
 <p>The transitions:</p>
 <ul>
 <li><strong>acquire</strong> → <code>ALLOCATING</code> → <code>ALLOCATED</code> (no seed given) or <code>PROVISIONED</code>
-  (seed given inline)</li>
+  (seed given; a separate provision succeeds after write-back)</li>
 <li><strong>provision</strong> → <code>ALLOCATED</code> → <code>PROVISIONING</code> → <code>PROVISIONED</code>, or <code>FAILED</code>
   on driver error</li>
 <li><strong>release</strong> → any steady state → <code>RELEASING</code> → the row
@@ -2588,7 +2588,11 @@ state on its own. It is deliberately a different code from
 not allow the operation (e.g. provisioning an already-<code>PROVISIONED</code> slot) and
 will <em>never</em> heal by waiting. Acquire callers can make such retries safe
 against double-creation with an <code>idempotencyKey</code> — see
-<a href="#idempotent-acquire">Idempotent acquire</a>.</p>
+<a href="#idempotent-acquire">Idempotent acquire</a>. Acquire with <code>whenFull: "WAIT"</code>
+also retries <code>SLOT_TRANSITIONAL</code>, including a shared credential group whose
+creator has not confirmed yet, until the wait deadline. Other <code>409</code> errors
+are not retried. After the deadline the response is <code>503 NO_CAPACITY</code>, with
+the last retryable error (<code>NO_CAPACITY</code> or <code>SLOT_TRANSITIONAL</code>) in <code>cause</code>.</p>
 <h2 id="idempotent-acquire">Idempotent acquire: safe retries with <code>idempotencyKey</code><a class="headerlink" href="#idempotent-acquire" title="Permanent link">&para;</a></h2>
 <p>An acquire timeout doesn't tell you whether creation failed or only the
 response was lost. A fresh request can leave you with a second slot that
@@ -2689,6 +2693,27 @@ transaction. Running driver I/O outside the metadata transaction avoids holding
 transaction row locks while waiting for resource operations. This does not imply
 that no other locks or waits exist, or guarantee that other slots' API calls
 cannot block.</p>
+<p>For a first-party driver, a bare acquire runs in this order: <code>driverAcquire</code>
+creates only the shell and returns the real <code>resourceName</code>, <code>credentials</code>, and
+<code>connection</code> → <code>acquireWriteBackInTransaction</code> persists those values in a short
+transaction → <code>driverProvisionAfterAcquire</code> runs the request's seed separately →
+<code>finalize</code> records the final state. With <code>snapshotId</code>, <code>acquireWithSnapshot</code>
+calls provision after acquiring the shell and restoring the snapshot; the engine
+does not call <code>driverProvisionAfterAcquire</code> again. A plugin may still declare
+that its own acquire performs seed/provision through
+<code>performsInlineSeedProvision()</code>; that is a driver capability exception, not the
+first-party bare-acquire order.</p>
+<p>Failure handling has two paths:</p>
+<ul>
+<li><strong>Acquire failure</strong>, including a request seed that fails during the separate
+  provision: deprovision runs first, outside the transaction. Only successful
+  cleanup lets a short transaction delete the slot row and clear the credential
+  group. If deprovision fails, the slot and group rows remain for the sweeper.</li>
+<li><strong>Separate provision endpoint failure</strong>: the engine first attempts
+  deprovision. Successful cleanup removes the resources; failed cleanup may leave
+  residue. Both cases mark the slot <code>FAILED</code>. A later <code>release</code> retries resource
+  cleanup idempotently and removes the record.</li>
+</ul>
 <h2 id="connecting-connection-and-urls">Connecting: <code>connection</code> and <code>urls</code><a class="headerlink" href="#connecting-connection-and-urls" title="Permanent link">&para;</a></h2>
 <p>Every slot response (the acquire response and every list row) tells you how
 to reach the resource with two fields:</p>

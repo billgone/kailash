@@ -2496,9 +2496,10 @@ continue using the slot:</p>
   snapshot's mappings and settings</strong>, then the documents are re-indexed;
   without a suffix it is a no-op — kailash owns no index to restore into.</li>
 <li><strong>release</strong> — deletes the index named by <code>resourceName</code> (idempotent). For
-  namespace-only slots the name is the bare prefix — never a real index — so
-  nothing is deleted; <strong>indices you created yourself under the prefix are not
-  cleaned up by kailash</strong>.</li>
+  a namespace-only slot that name is the bare prefix, so no single index is
+  selected. When the <strong>last member of the group</strong> is released, kailash deletes
+  every index matching the group prefix <code>kg-&lt;hex&gt;-*</code>, including indices you
+  created yourself, and removes the shared user, role and group templates.</li>
 </ul>
 <h2 id="seed-fields">Seed fields<a class="headerlink" href="#seed-fields" title="Permanent link">&para;</a></h2>
 <p><code>EsSeedSpec</code> — the <code>seed</code> object:</p>
@@ -2536,10 +2537,13 @@ continue using the slot:</p>
 </ul>
 <p><div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>http://&lt;your-host&gt;:49200
 </code></pre></div>
-- <code>credentials</code> — <code>username</code> + <code>password</code> of the slot user
-  (<code>ku_&lt;8hex&gt;</code> for a standalone slot, or your group username). The backing
-  role (<code>kr_&lt;8hex&gt;</code>) grants index access to <code>kg-&lt;8hex&gt;-*</code> — the same 8-hex
-  group id appears in the user, role and index prefix.
+- <code>credentials</code> — <code>username</code> + <code>password</code> of the slot user. For an
+  auto-derived standalone slot these are <code>ku_&lt;8hex&gt;</code> and its generated password,
+  the backing role is <code>kr_&lt;8hex&gt;</code>, and the index prefix is <code>kg-&lt;8hex&gt;-*</code>: the
+  same hex appears in all three names. For a shared group the username is your
+  group username (for example <code>alice</code>), the role is <code>kr_alice</code>, and the index
+  prefix uses the group's separate hex (<code>kg-deadbeef-*</code>); that hex is not part
+  of the user or role name.
 - <code>status</code>, <code>expiresAt</code> — the usual slot bookkeeping.</p>
 <p>Talk to the cluster over plain HTTP with basic auth.</p>
 <h2 id="minimal-example">Minimal example<a class="headerlink" href="#minimal-example" title="Permanent link">&para;</a></h2>
