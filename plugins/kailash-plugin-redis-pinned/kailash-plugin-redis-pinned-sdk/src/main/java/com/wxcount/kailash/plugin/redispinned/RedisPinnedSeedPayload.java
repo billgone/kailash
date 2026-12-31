@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.plugin.redispinned;
 
+import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import java.util.List;
 
@@ -17,5 +18,6 @@ import java.util.List;
  * @author kailash-plugin-redis-pinned
  * @since 0.5.26
  */
+@JsonTypeName("redis-pinned")
 public record RedisPinnedSeedPayload(List<RedisPinnedSeedSpec.SeedEntry> entries)
     implements SeedPayload {}

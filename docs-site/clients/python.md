@@ -62,6 +62,51 @@ returns the existing slot instead of creating a second one. Use one key per
 logical acquisition; semantics and examples:
 [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
 
+## `KailashSlot`
+
+`KailashSlot.acquire(client, acquire_request)` returns the acquired slot and
+its `release()` method. Read `slot_id` and `resource_name` directly, or use
+`slot` for the original generated DTO:
+
+```python
+from kailash_client import AcquireRequest, Credentials, KailashClient, KailashSlot, RedisSlotSpec, SlotSpec
+
+client = KailashClient.builder(
+    "http://localhost:48080",
+    Credentials.password("<user>", "<password>"),
+).build()
+
+resource = KailashSlot.acquire(
+    client,
+    AcquireRequest(
+        spec=SlotSpec(
+            RedisSlotSpec(caller_app="my-app", caller_run="run-1", timeout_seconds=600)
+        ),
+        idempotency_key="run-1:redis-main",
+    ),
+)
+try:
+    print(resource.slot_id, resource.resource_name)
+finally:
+    resource.release()
+```
+
+| State when `release()` is called | Result |
+| --- | --- |
+| `ACTIVE` | Atomically change to `RELEASING`, then call the server. Success changes the state to `RELEASED`; failure changes it back to `ACTIVE` and rethrows the original error. |
+| `RELEASING` | Immediately raise `SlotStateError` with `.state == "RELEASING"`, without sending a request. |
+| `RELEASED` | Immediately raise `SlotStateError` with `.state == "RELEASED"`, without sending a request. |
+
+`SlotStateError` subclasses `RuntimeError`; it is a local state error, not an
+`ApiException`. `ACTIVE` only means the client permits another request; it does
+not guarantee the server still has the slot. The client neither reconciles
+automatically nor treats `404` as success. `print(resource)` uses the redacted
+debug output: passwords and credentialed `Auth` URLs show `***`, while the
+original DTO is unchanged.
+
+Close every connection using the slot before calling `release()`;
+`credentials` and `urls` may be absent, so check the fields your category needs.
+
 ## The `KailashClient` facade
 
 The facade assembles the generated `Configuration` / `ApiClient` and exposes

@@ -33,6 +33,13 @@ correct identity for each operation:
   Its `ShellSpec spec` describes resource-creation parameters. A separate
   `consumerSpec` field carries the full consumer spec for dispatch and transport;
   its presence does not permit executing consumer SQL or documents as admin.
+  `credentialGroupId == null` selects a derived group and makes no credential-group
+  membership calls. Only a non-null id enables `CredentialGroupMembership`.
+  `credentialGroupId` and `slotId` are independent identifiers: neither can be
+  derived from the other. The 5-, 6-, and 7-argument constructors keep their
+  existing parameters and default `credentialGroupId` to `null`; the canonical
+  8-argument constructor adds it after `tenantId`. For a shared group with
+  `tenantId == null`, use the 8-argument constructor with both values explicit.
 - `SeedRequest` + `SeedPayload` supports `provision` and the slot restore step.
   Consumer content executes with `slotCredentials`. `SeedRequest.instance` can
   also contain a full instance handle for validated administrative work on the
@@ -288,6 +295,7 @@ user, or policy. Leave consumer SQL and documents to `provision`.
 @Override
 public AcquireResult acquire(ShellRequest req) {
   // req.slotId() / req.resourceName()  — placeholder resource name (from YourSlotSpec.resourceName)
+  // req.credentialGroupId()            — shared group id, or null for a derived group
   // req.spec()                          — ShellSpec (precreateResource, requestedCredentials, version, ...)
   // req.instance()                      — InstanceHandle: endpoint + adminCredentials (engine-resolved)
   ...
@@ -347,11 +355,17 @@ was nothing to do).
 Call-count contract (engine-guaranteed): **at most once per slot**, reachable
 only through three mutually exclusive paths —
 
-1. inline after `acquire`, when the acquire request carried a non-empty seed;
+1. the engine's follow-up `provision` after a bare `acquire`: the driver returns
+   the built shell first, the engine persists the real
+   `resourceName`/`credentials`/`connection` onto the `ALLOCATING` row, then
+   calls `provision` unless the driver declares
+   `performsInlineSeedProvision() == true`;
 2. the provision endpoint, called by the consumer while the slot is
    `ALLOCATED` (after that the slot is `PROVISIONED`; a repeat call is rejected
    engine-side with 409 `SLOT_STATE_CONFLICT` and never reaches you);
-3. inline after the snapshot restore inside `acquireWithSnapshot`.
+3. the `acquireWithSnapshot` composition: after the snapshot restore completes,
+   the composition calls `provision` for the seed increment, and the engine does
+   not call it a second time.
 
 ### `deprovision(ShellRequest)` — teardown, must be idempotent
 
@@ -482,10 +496,14 @@ an explicit answer, never a silent fallback:
   cannot provide. The proxy-backed redis
   categories override to `false`: their delivery needs the proxy and its
   admin plane, which live in the kailash stack, not on a bare agent host.
-- **`performsInlineSeedProvision()`** (default `false`) — the in-process
-  contract is bare acquire followed by an explicit `provision` call. The
-  remote agent dispatcher overrides it to `true` because the agent executor
-  seeds inline inside the `ACQUIRE` instruction; the engine then skips its
+- **`performsInlineSeedProvision()`** (default `false`) — bare acquire is
+  followed by an explicit `provision` call from the engine. This is the
+  universal first-party contract (in-process drivers, the embedded kernel shell,
+  and the remote agent dispatcher all run under it). The engine persists the
+  acquired real resourceName/credentials/connection onto the ALLOCATING row
+  first, then dispatches a separate provision — so a crash during provision
+  still leaves a row the sweeper can clean by the real resource name. Override
+  to `true` only if your own `acquire` seeds inline; the engine then skips its
   follow-up provision to avoid loading the seed twice.
 - **`validateInstanceDeclaration(InstanceHandle)`** (default: non-null instance
   check, no category-specific rules) — category-specific validation of an instance
@@ -589,28 +607,47 @@ Driver-side conventions:
    `InternalErrorException` (`ILLEGAL_STATE`, 500). Do not swallow these errors
    or convert them into normal probe results; probes do not change slot state.
    `find` returns `Optional`; `list(category)` lists local declarations.
-4. **Credential groups are keyed in four dimensions.** `CredentialGroupStore`
-   keys on `(category, instanceName, tenantId, username)` — the same group name
-   on different instances, or in different tenants, is a *different* group.
-   `tenantId` is the slot's tenant carried through every registry operation
-   (`null` = the platform/ROOT scope): a tenant's lookups never see another
-   tenant's group rows, which removes cross-tenant group takeover and the
-   password-mismatch probing oracle. Build a per-instance registry:
-   `new CredentialGroupRegistry(category, instanceName, store)` (store = the
-   engine's production store implementation in production,
-   `InMemoryCredentialGroupStore` in unit tests) and pass the slot's
-   `tenantId` to `joinGroup`/`confirmJoin`/`leaveGroup`/`abandonGroup`. Never
-   build a singleton registry — group-affinity placement queries "which
-   instances currently hold this group name" within the caller's tenant scope,
-   and a singleton would mix groups across instances. One boundary lives below
-   the ledger: the underlying account name is unique per physical instance, so
-   on a shared instance a name already held by another tenant is rejected with
-   `400 already exists on the instance` by the driver's instance-level
-   existence check (anti-overwrite of the existing account).
-   `joinGroup` creates or reuses the group's credentials,
-   `confirmJoin` seals the join once your driver has actually created the
-   account (two-phase), `leaveGroup` removes when the member count reaches
-   zero, and `abandonGroup` rolls back a failed creation. Semantics: [Credential Groups](../guides/credential-groups.md).
+4. **The control plane owns credential-group identity and isolation.** Groups
+   are keyed by `(category, instanceName, tenantId, username)`, so the same
+   username on different instances or in different tenants denotes different
+   groups. The control plane resolves the group row and verifies that the slot
+   belongs to it; the driver receives only `req.credentialGroupId()` and
+   `req.slotId()` and passes both to `CredentialGroupMembership`. Do not build a
+   registry or derive one id from the other. The methods are:
+   - `join(credentialGroupId, slotId, requestedPassword)` has two in-progress
+     forms. An embedded membership implementation can return a result whose
+     decision is `IN_PROGRESS`; the remote implementation converts that result
+     into `CredentialGroupInProgressException` (a `ConflictException` with
+     `SLOT_TRANSITIONAL`) before returning. `CREATE` makes
+     this slot the creator: create the account, then call `confirm`. `REUSE`
+     uses the returned account credentials without repeating account creation.
+     Both in-progress forms mean another slot is creating or releasing the
+     account: perform no DDL, and allow the exception to propagate directly.
+     Retry the acquire later.
+   - `confirm(credentialGroupId, slotId, actualPassword, groupHex)` seals the
+     join after the creator has created the account. Repeating it with the same
+     values is idempotent.
+   - `leave(credentialGroupId, slotId, accountCreated)` records that this slot no
+     longer uses the group. `accountCreated` says whether this call's context
+     proves that the account was created on the instance. The returned `last`
+     says whether this was the last member that had not left; only then should
+     the driver remove the shared account or role. If the group row no longer
+     exists, the control plane throws `NotFoundException`. The driver must treat
+     that as “the group is already absent and the account is an orphan” and
+     perform idempotent final cleanup. This rule applies only to `leave`: a
+     missing group during `join` or `confirm` is an internal state error and
+     must not be converted into orphan cleanup.
+   `memberResourceNames` is a non-null immutable list in both join and leave
+   results. It contains the resource names of members that have not left and
+   have already written back their real names. `CREATE` and `IN_PROGRESS` join
+   results return an empty list; do not use `null` for “none”.
+   When `credentialGroupId == null`, the request selects a derived group and the
+   driver must not call any membership method. One boundary remains below the
+   group ledger: the underlying account name is unique per physical instance, so
+   a name already held by another tenant is rejected with
+   `400 already exists on the instance` by the driver's instance-level existence
+   check rather than overwritten. Semantics:
+   [Credential Groups](../guides/credential-groups.md).
 5. **Cache clients by the `InstanceHandle` record itself**, not by name. The
    record is a value type over all fields (its compact constructor normalizes
    `attributes = null` to an empty map), so handles built anywhere are equal.
@@ -632,8 +669,8 @@ ServiceLoader — ServiceLoader is only for SpecModule):
 public class YourPluginAutoConfiguration {
 
   @Bean
-  YourSlotDriver yourSlotDriver(InstanceCatalog catalog /*, CredentialGroupStore store */) {
-    return new YourSlotDriver(catalog);
+  YourSlotDriver yourSlotDriver(InstanceCatalog catalog, CredentialGroupMembership membership) {
+    return new YourSlotDriver(catalog, membership);
   }
 }
 ```
@@ -652,12 +689,14 @@ com.example.yourplugin.driver.YourPluginAutoConfiguration
   driver collector injects `List<SlotDriver>` and gathers every
   driver bean. **A duplicate category id (two drivers with the same
   `categoryId`) fails fast at startup.**
-- The `InstanceCatalog` / `CredentialGroupStore` beans are provided by the
-  engine when it is present — no extra wiring needed.
+- The `InstanceCatalog` / `CredentialGroupMembership` beans are provided when
+  the engine is present — no extra wiring needed. Production must use the
+  engine-provided membership implementation, never the in-memory test fake.
 
-**Outside the engine** (unit tests, embedding): a driver only depends on
-`kailash-sdk` — both of the above are sdk contracts and the engine merely
-provides production implementations. `new YourSlotDriver(...)` in your own
-tests takes your own catalog (a Mockito mock, or a fixed-handle
-`InstanceCatalog`) and an `InMemoryCredentialGroupStore`. See
-[Testing Your Plugin](testing.md) for the full test setup.
+**Outside the engine** (unit tests, embedding): a driver depends on the
+`kailash-sdk` contracts; the engine merely provides production implementations.
+`new YourSlotDriver(...)` in your own tests takes your own catalog (a Mockito
+mock, or a fixed-handle `InstanceCatalog`) and
+`new com.wxcount.kailash.test.InMemoryCredentialGroupMembership()` from
+`kailash-test`. That fake is for tests only and must not be used in production.
+See [Testing Your Plugin](testing.md) for the full test setup.

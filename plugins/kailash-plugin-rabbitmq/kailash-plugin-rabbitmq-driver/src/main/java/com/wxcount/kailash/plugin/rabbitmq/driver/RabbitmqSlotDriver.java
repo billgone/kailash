@@ -7,6 +7,7 @@ package com.wxcount.kailash.plugin.rabbitmq.driver;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.rabbitmq.RabbitmqConnection;
 import com.wxcount.kailash.plugin.rabbitmq.RabbitmqIdentifierValidator;
@@ -25,8 +26,11 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotNotFoundException;
@@ -34,10 +38,12 @@ import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
@@ -54,11 +60,23 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   static final String SNAPSHOT_REF_PREFIX = "rabbitmq-snap-";
 
-  private final Object lock = new Object();
+  private static final int LOCK_STRIPE_COUNT = 256;
+
+  private static final ReentrantLock[] GROUP_LOCKS = new ReentrantLock[LOCK_STRIPE_COUNT];
+
+  static {
+    for (int i = 0; i < GROUP_LOCKS.length; i++) {
+      GROUP_LOCKS[i] = new ReentrantLock();
+    }
+  }
+
+  static ReentrantLock groupLockFor(InstanceHandle instance) {
+    return GROUP_LOCKS[Math.floorMod(instance.name().hashCode(), LOCK_STRIPE_COUNT)];
+  }
 
   private final InstanceCatalog catalog;
 
-  private final CredentialGroupStore groupStore;
+  private final CredentialGroupMembership groupMembership;
 
   private final RabbitmqPluginProperties properties;
 
@@ -69,19 +87,16 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   private final RabbitmqTopologyApplier applier;
 
-  private final ConcurrentMap<String, CredentialGroupRegistry> groupsByInstance =
-      new ConcurrentHashMap<>();
-
   private final SnapshotStore snapshotStore;
 
   public RabbitmqSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       RabbitmqPluginProperties properties,
       SnapshotStore snapshotStore) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         RabbitmqAdmin::new,
@@ -90,13 +105,13 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   public RabbitmqSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       RabbitmqPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, RabbitmqAdmin> adminFactory,
       RabbitmqTopologyApplier applier) {
     this.catalog = catalog;
-    this.groupStore = groupStore;
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.properties = properties;
     this.snapshotStore = snapshotStore;
     this.adminFactory = adminFactory;
@@ -138,7 +153,6 @@ public class RabbitmqSlotDriver implements SlotDriver {
     return RabbitmqProbe.probeInstanceHealth(instance, this::adminFor);
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public AcquireResult acquire(ShellRequest req) {
     ShellSpec spec = req.spec();
@@ -158,12 +172,12 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
     AmqpEndpoint address = AmqpEndpoint.parse(instance.endpoint());
     RabbitmqAdmin admin = adminFor(instance);
-    CredentialGroupRegistry groups = groupsFor(req.instance());
-
-    synchronized (lock) {
-      String tenantId = req.tenantId();
-      CredentialGroupRegistry.GroupMembership membership =
-          joinGroupOrReuse(admin, groups, req, spec, tenantId);
+    ReentrantLock lock = groupLockFor(instance);
+    lock.lock();
+    try {
+      GroupMembership membership = joinGroupOrReuse(admin, req, spec);
+      java.util.concurrent.atomic.AtomicBoolean accountCreated =
+          new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
 
       String vhost = null;
       try {
@@ -171,15 +185,15 @@ public class RabbitmqSlotDriver implements SlotDriver {
         ensureForeignAccountAbsent(membership, admin, spec);
         vhost = deriveVhostShell(admin, req, normalizedSuffix);
         createVhostShell(admin, vhost);
-        ensureGroupUser(membership, admin);
-        grantAndConfirm(membership, admin, groups, vhost, tenantId);
+        ensureGroupUser(membership, admin, req, accountCreated);
+        grantAndConfirm(membership, admin, vhost);
       } catch (BadRequestException e) {
 
-        abandonNewGroupRow(groups, membership, tenantId);
+        leaveGroup(req, membership, accountCreated.get());
         throw e;
       } catch (RuntimeException e) {
 
-        rollbackAcquire(admin, groups, req.slotId(), vhost, membership, tenantId, e);
+        rollbackAcquire(admin, req, vhost, membership, accountCreated.get(), e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
       log.info(
@@ -194,30 +208,48 @@ public class RabbitmqSlotDriver implements SlotDriver {
           vhost,
           new RabbitmqConnection(
               "amqp", address.host(), address.port(), vhost, instance.managementUrl()));
+    } finally {
+      lock.unlock();
     }
   }
 
-  private static CredentialGroupRegistry.GroupMembership joinGroupOrReuse(
-      RabbitmqAdmin admin,
-      CredentialGroupRegistry groups,
-      ShellRequest req,
-      ShellSpec spec,
-      String tenantId) {
-    return groups.joinGroup(
-        spec.requestedCredentials(),
-        () -> {
-          String userName =
-              USER_PREFIX
-                  + SlotNameDeriver.hexOf(
-                      SlotNameDeriver.derive(req.slotId(), null, c -> userExists(admin, c)));
-          return new SlotCredentials(userName, UUID.randomUUID().toString().replace("-", ""), null);
-        },
-        tenantId);
+  private GroupMembership joinGroupOrReuse(RabbitmqAdmin admin, ShellRequest req, ShellSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (req.credentialGroupId() == null) {
+      SlotCredentials credentials =
+          requested != null
+              ? requested
+              : new SlotCredentials(
+                  USER_PREFIX
+                      + SlotNameDeriver.hexOf(
+                          SlotNameDeriver.derive(req.slotId(), null, c -> userExists(admin, c))),
+                  UUID.randomUUID().toString().replace("-", ""),
+                  null);
+      return new GroupMembership(
+          true, false, false, credentials.username(), credentials.password());
+    }
+    CredentialGroupJoinResult result =
+        groupMembership.join(
+            req.credentialGroupId(),
+            req.slotId(),
+            requested == null
+                ? UUID.randomUUID().toString().replace("-", "")
+                : requested.password());
+    if (result.decision() == CredentialGroupJoinDecision.IN_PROGRESS) {
+      throw new CredentialGroupInProgressException(req.credentialGroupId(), req.slotId());
+    }
+    boolean create = result.decision() == CredentialGroupJoinDecision.CREATE;
+    return new GroupMembership(
+        create,
+        result.decision() == CredentialGroupJoinDecision.REUSE,
+        true,
+        result.username(),
+        result.password());
   }
 
   private static void ensureForeignAccountAbsent(
-      CredentialGroupRegistry.GroupMembership membership, RabbitmqAdmin admin, ShellSpec spec) {
-    if (membership.newGroup()
+      GroupMembership membership, RabbitmqAdmin admin, ShellSpec spec) {
+    if (membership.createAccount()
         && spec.requestedCredentials() != null
         && admin.userExists(spec.requestedCredentials().username())) {
       throw new BadRequestException(
@@ -237,40 +269,43 @@ public class RabbitmqSlotDriver implements SlotDriver {
     admin.createVhost(vhost);
   }
 
-  private static void ensureGroupUser(
-      CredentialGroupRegistry.GroupMembership membership, RabbitmqAdmin admin) {
-    if (membership.newGroup()) {
+  private void ensureGroupUser(
+      GroupMembership membership,
+      RabbitmqAdmin admin,
+      ShellRequest req,
+      java.util.concurrent.atomic.AtomicBoolean accountCreated) {
+    if (membership.createAccount()) {
       admin.createUser(membership.username(), membership.password().toCharArray());
+      accountCreated.set(true);
+      if (membership.shared()) {
+        groupMembership.confirm(req.credentialGroupId(), req.slotId(), membership.password(), null);
+      }
     }
   }
 
   private static void grantAndConfirm(
-      CredentialGroupRegistry.GroupMembership membership,
-      RabbitmqAdmin admin,
-      CredentialGroupRegistry groups,
-      String vhost,
-      String tenantId) {
+      GroupMembership membership, RabbitmqAdmin admin, String vhost) {
     admin.grantFullPermissions(vhost, membership.username());
-    groups.confirmJoin(membership.username(), tenantId);
   }
 
-  private static void abandonNewGroupRow(
-      CredentialGroupRegistry groups,
-      CredentialGroupRegistry.GroupMembership membership,
-      String tenantId) {
-    if (membership.newGroup()) {
-      groups.abandonGroup(membership.username(), tenantId);
+  private void leaveGroup(ShellRequest req, GroupMembership membership, boolean accountCreated) {
+    if (membership.shared()) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
     }
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public void deprovision(ShellRequest req) {
+    if (req.credentialGroupId() != null
+        && ("rabbitmq-pending-" + req.slotId()).equals(req.resourceName())) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      return;
+    }
     String vhost =
         RabbitmqIdentifierValidator.validateIdentifier(req.resourceName(), "resourceName");
     String username = requireSlotUsername(req);
-    RabbitmqAdmin admin = adminFor(requireShellInstance(req));
-    CredentialGroupRegistry groups = groupsFor(req.instance());
+    InstanceHandle instance = requireShellInstance(req);
+    RabbitmqAdmin admin = adminFor(instance);
     try {
       admin.deleteVhostIfExists(vhost);
     } catch (RuntimeException e) {
@@ -279,11 +314,17 @@ public class RabbitmqSlotDriver implements SlotDriver {
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
 
-    synchronized (lock) {
+    ReentrantLock lock = groupLockFor(instance);
+    lock.lock();
+    try {
       boolean groupEmpty;
       try {
-        groupEmpty = groups.leaveGroup(username, req.tenantId());
-      } catch (SystemException groupMissing) {
+        CredentialGroupLeaveResult result =
+            req.credentialGroupId() == null
+                ? new CredentialGroupLeaveResult(true, List.of())
+                : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
+        groupEmpty = result.last();
+      } catch (NotFoundException groupMissing) {
         deleteUserForMissingGroupRow(admin, req, username, vhost);
         return;
       }
@@ -299,6 +340,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
         }
       }
+    } finally {
+      lock.unlock();
     }
     log.info(
         "[rabbitmq-driver] deprovision ok: slotId={}, user={}, vhost={}",
@@ -310,7 +353,7 @@ public class RabbitmqSlotDriver implements SlotDriver {
   private void deleteUserForMissingGroupRow(
       RabbitmqAdmin admin, ShellRequest req, String username, String vhost) {
     log.info(
-        "[rabbitmq-driver] deprovision group-row-missing recovery: group {} not in store (e.g. meta DB rebuilt while broker user remains), idempotent delete user",
+        "[rabbitmq-driver] deprovision group-row-missing recovery: credential group {} not found (e.g. meta DB rebuilt while broker user remains), idempotent delete user",
         username);
     try {
       admin.deleteUserIfExists(username);
@@ -524,12 +567,6 @@ public class RabbitmqSlotDriver implements SlotDriver {
     return adminByInstance.computeIfAbsent(instance, adminFactory);
   }
 
-  private CredentialGroupRegistry groupsFor(InstanceHandle instance) {
-    String instanceName = instance.name();
-    return groupsByInstance.computeIfAbsent(
-        instanceName, k -> new CredentialGroupRegistry(CATEGORY_ID, k, groupStore));
-  }
-
   private static boolean userExists(RabbitmqAdmin admin, String candidateFullName) {
     return admin.userExists(USER_PREFIX + SlotNameDeriver.hexOf(candidateFullName));
   }
@@ -545,41 +582,65 @@ public class RabbitmqSlotDriver implements SlotDriver {
     return req.slotUsername();
   }
 
-  private static void rollbackAcquire(
+  private record GroupMembership(
+      boolean createAccount, boolean reuse, boolean shared, String username, String password) {}
+
+  private void rollbackAcquire(
       RabbitmqAdmin admin,
-      CredentialGroupRegistry groups,
-      String slotId,
+      ShellRequest req,
       String vhost,
-      CredentialGroupRegistry.GroupMembership membership,
-      String tenantId,
+      GroupMembership membership,
+      boolean accountCreated,
       RuntimeException cause) {
     log.error(
-        "[rabbitmq-driver] acquire failed, rolling back: slotId={}, user={}, vhost={}, newGroup={}",
-        slotId,
+        "[rabbitmq-driver] acquire failed, rolling back: slotId={}, user={}, vhost={}, createAccount={}",
+        req.slotId(),
         membership.username(),
         vhost,
-        membership.newGroup(),
+        membership.createAccount(),
         cause);
     if (vhost != null) {
       try {
         admin.deleteVhostIfExists(vhost);
       } catch (RuntimeException cleanupFailure) {
         log.error(
-            "[rabbitmq-driver] acquire rollback failed to delete vhost (orphan vhost may remain, manual cleanup required): vhost={}",
+            "[rabbitmq-driver] acquire rollback failed to delete vhost: vhost={}",
             vhost,
             cleanupFailure);
       }
     }
-    if (membership.newGroup()) {
-      try {
-        admin.deleteUserIfExists(membership.username());
-      } catch (RuntimeException cleanupFailure) {
-        log.error(
-            "[rabbitmq-driver] acquire rollback failed to delete user (orphan user may remain, manual cleanup required): user={}",
-            membership.username(),
-            cleanupFailure);
-      }
-      groups.abandonGroup(membership.username(), tenantId);
+    if (!membership.shared()) {
+      deleteUserAfterFailedDerivedAcquire(admin, membership.username());
+      return;
+    }
+    boolean last;
+    try {
+      CredentialGroupLeaveResult result =
+          groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
+      last = result.last();
+    } catch (NotFoundException missingGroup) {
+      last = true;
+    } catch (RuntimeException leaveFailure) {
+      log.error(
+          "[rabbitmq-driver] acquire rollback leave failed: slotId={}, credentialGroupId={}",
+          req.slotId(),
+          req.credentialGroupId(),
+          leaveFailure);
+      last = false;
+    }
+    if (last) {
+      deleteUserAfterFailedDerivedAcquire(admin, membership.username());
+    }
+  }
+
+  private void deleteUserAfterFailedDerivedAcquire(RabbitmqAdmin admin, String username) {
+    try {
+      admin.deleteUserIfExists(username);
+    } catch (RuntimeException cleanupFailure) {
+      log.error(
+          "[rabbitmq-driver] acquire rollback failed to delete user: user={}",
+          username,
+          cleanupFailure);
     }
   }
 

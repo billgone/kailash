@@ -15,18 +15,20 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.OptionalInt;
-import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 class SlotDriversCompositionTest {
 
   private static class RecordingDriver implements SlotDriver {
     final List<String> calls = new ArrayList<>();
+    ShellRequest deprovisioned;
     RuntimeException restoreFailure;
     RuntimeException acquireFailure;
+    RuntimeException deprovisionFailure;
 
     @Override
     public String categoryId() {
@@ -115,6 +117,10 @@ class SlotDriversCompositionTest {
     @Override
     public void deprovision(ShellRequest req) {
       calls.add("deprovision");
+      deprovisioned = req;
+      if (deprovisionFailure != null) {
+        throw deprovisionFailure;
+      }
     }
 
     @Override
@@ -165,6 +171,77 @@ class SlotDriversCompositionTest {
         .isSameAs(driver.restoreFailure);
     assertThat(driver.calls)
         .containsExactly("acquire", "restoreCrossAdmin:snap-ref-1", "deprovision");
+    assertThat(driver.restoreFailure.getSuppressed()).isEmpty();
+  }
+
+  @Test
+  void restoreFailurePreservesSharedGroupIdentityForDeprovision() {
+    RecordingDriver driver = new RecordingDriver();
+    driver.restoreFailure = new IllegalStateException("restore boom");
+    ShellRequest request = new ShellRequest("slot-1", "res-0", null, null, null, null, null, 42L);
+
+    assertThatThrownBy(
+            () -> SlotDrivers.acquireWithSnapshotComposition(driver, request, null, "snap-ref-1"))
+        .isSameAs(driver.restoreFailure);
+
+    assertThat(driver.deprovisioned.credentialGroupId()).isEqualTo(42L);
+    assertThat(driver.deprovisioned.resourceName()).isEqualTo("res-1");
+    assertThat(driver.deprovisioned.slotUsername()).isEqualTo("user");
+  }
+
+  @Test
+  void restoreAndDeprovisionFailuresRethrowOriginalWithSuppressedCleanup() {
+    RecordingDriver driver = new RecordingDriver();
+    driver.restoreFailure = new IllegalStateException("restore boom");
+    driver.deprovisionFailure = new IllegalStateException("cleanup boom");
+
+    Throwable thrown =
+        catchThrowable(
+            () ->
+                SlotDrivers.acquireWithSnapshotComposition(
+                    driver, shellRequest(), null, "snap-ref-1"));
+
+    assertThat(thrown).isSameAs(driver.restoreFailure);
+    assertThat(thrown.getSuppressed()).hasSize(2);
+    assertThat(thrown.getSuppressed()[0]).isSameAs(driver.deprovisionFailure);
+    AcquireCleanupFailure recovery = (AcquireCleanupFailure) thrown.getSuppressed()[1];
+    assertThat(recovery.acquireResult().resourceName()).isEqualTo("res-1");
+    assertThat(recovery.acquireResult().credentials().username()).isEqualTo("user");
+    assertThat(driver.calls)
+        .containsExactly("acquire", "restoreCrossAdmin:snap-ref-1", "deprovision");
+  }
+
+  @Test
+  void restoreAndDeprovisionShareException_doesNotSuppressItself() {
+    RecordingDriver driver = new RecordingDriver();
+    IllegalStateException sharedFailure = new IllegalStateException("shared boom");
+    driver.restoreFailure = sharedFailure;
+    driver.deprovisionFailure = sharedFailure;
+
+    Throwable thrown =
+        catchThrowable(
+            () ->
+                SlotDrivers.acquireWithSnapshotComposition(
+                    driver, shellRequest(), null, "snap-ref-1"));
+
+    assertThat(thrown).isSameAs(sharedFailure);
+    assertThat(thrown.getSuppressed()).hasSize(1);
+    AcquireCleanupFailure recovery = (AcquireCleanupFailure) thrown.getSuppressed()[0];
+    assertThat(recovery.acquireResult().resourceName()).isEqualTo("res-1");
+    assertThat(driver.calls)
+        .containsExactly("acquire", "restoreCrossAdmin:snap-ref-1", "deprovision");
+  }
+
+  @Test
+  void shellRequestAfterAcquirePreservesCredentialGroupId() {
+    ShellRequest request = new ShellRequest("slot-1", "res-0", null, null, null, null, null, 42L);
+    AcquireResult out = new AcquireResult(new SlotCredentials("user", "pass", null), "res-1");
+
+    ShellRequest materialized = SlotDrivers.shellRequestAfterAcquire(request, out);
+
+    assertThat(materialized.credentialGroupId()).isEqualTo(42L);
+    assertThat(materialized.resourceName()).isEqualTo("res-1");
+    assertThat(materialized.slotUsername()).isEqualTo("user");
   }
 
   @Test
@@ -209,25 +286,21 @@ class SlotDriversCompositionTest {
     assertThat(driver.calls).contains("restoreCrossAdmin:res-1");
   }
 
-  @Nested
-  class PickResourceSlot {
+  @Test
+  void picksSmallestFreeSlot() {
+    assertThat(SlotDrivers.pickResourceSlot(List.of("0", "1", "3"), 6))
+        .isEqualTo(OptionalInt.of(2));
+  }
 
-    @Test
-    void picksSmallestFreeSlot() {
-      assertThat(SlotDrivers.pickResourceSlot(List.of("0", "1", "3"), 6))
-          .isEqualTo(OptionalInt.of(2));
-    }
+  @Test
+  void allTakenReturnsEmpty() {
+    assertThat(SlotDrivers.pickResourceSlot(List.of("0", "1"), 2)).isEmpty();
+  }
 
-    @Test
-    void allTakenReturnsEmpty() {
-      assertThat(SlotDrivers.pickResourceSlot(List.of("0", "1"), 2)).isEmpty();
-    }
+  @Test
+  void nonNumericNameFailsFast() {
 
-    @Test
-    void nonNumericNameFailsFast() {
-
-      assertThatThrownBy(() -> SlotDrivers.pickResourceSlot(List.of("kg-abc"), 4))
-          .isInstanceOf(NumberFormatException.class);
-    }
+    assertThatThrownBy(() -> SlotDrivers.pickResourceSlot(List.of("kg-abc"), 4))
+        .isInstanceOf(NumberFormatException.class);
   }
 }

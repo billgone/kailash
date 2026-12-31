@@ -77,6 +77,67 @@ resending the same key with an unchanged spec returns the existing slot
 instead of creating a second one. One key per logical acquisition; semantics
 and recipes: [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
 
+## `KailashSlot`
+
+`AcquireSlot(ctx, client, request)` returns the acquired slot and its
+`Release(ctx)` method. Read the embedded DTO's `SlotId` and `ResourceName`, or
+use `Slot` for the original generated DTO:
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+
+	kailashclient "github.com/billgone/kailash/clients/kailash-client-go"
+)
+
+func main() {
+	ctx := context.Background()
+	client, err := kailashclient.NewKailashClientBuilder(
+		"http://<your-host>:48080",
+		kailashclient.Password("<user>", "<password>"),
+	).Build(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	request := kailashclient.AcquireRequest{
+		Spec: kailashclient.RedisSlotSpecAsSlotSpec(
+			kailashclient.NewRedisSlotSpec("my-app", "run-1", 600),
+		),
+		IdempotencyKey: kailashclient.PtrString("run-1:redis-main"),
+	}
+	resource, err := kailashclient.AcquireSlot(ctx, client, request)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer func() {
+		if err := resource.Release(ctx); err != nil {
+			log.Print(err)
+		}
+	}()
+	log.Println(resource.SlotId, resource.ResourceName)
+}
+```
+
+| State when `Release(ctx)` is called | Result |
+| --- | --- |
+| `ACTIVE` | Atomically change to `RELEASING`, then call the server. Success changes the state to `RELEASED`; failure changes it back to `ACTIVE` and returns the original error. |
+| `RELEASING` | Immediately return `ErrSlotReleasing`, without sending a request. |
+| `RELEASED` | Immediately return `ErrSlotReleased`, without sending a request. |
+
+Use `errors.Is(err, ErrSlotReleasing)` or `errors.Is(err, ErrSlotReleased)` to
+identify these local sentinel errors. `ACTIVE` only means the client permits
+another request; it does not guarantee the server still has the slot. The
+client neither reconciles automatically nor treats `404` as success.
+`fmt.Println(resource)` uses the redacted debug output: passwords and
+credentialed `Auth` URLs show `[REDACTED]`, while the original DTO is unchanged.
+
+Close every connection using the slot before calling `Release(ctx)`;
+`Credentials` and `Urls` may be nil, so check the fields your category needs.
+
 ## The `KailashClient` facade
 
 `NewKailashClientBuilder(baseURL, credentials)` creates a builder without

@@ -30,7 +30,10 @@ on those three:
 
 - `requestedCredentials` — supported. Slots in one credential group share a
   single role (the group username you pass, or `ku_<8hex>` for a fresh group)
-  and are pinned to one instance.
+  and are pinned to one instance. A username you pass is validated before any
+  resource is created: its length is measured in UTF-8 bytes and must stay
+  within PostgreSQL's 63-byte identifier limit; a longer username is rejected
+  with `400`.
 - `precreateResource` — both `null` and `true` create an empty schema for the
   application. `false` is unsupported and returns `400`.
 - `version` — the driver declares `["18"]`; `null` means no version filter.
@@ -49,10 +52,20 @@ can still include explicit `BEGIN`/`COMMIT`. Without explicit transaction contro
 statements before a failure may already have committed; this is not a PostgreSQL
 DDL implicit-commit rule.
 
-After a separate provision fails, the engine attempts to delete the created
-resources and retains a `FAILED` slot record. Call `release` to remove the
-record and retry any resource cleanup that failed. Acquire with an inline seed
-also runs resource cleanup on failure, but deletes the slot record.
+A first-party driver's bare acquire only creates the schema and role. After the
+engine writes back and persists the real `resourceName`, credentials, and
+connection details, it calls provision separately to load the seed and then
+finalizes the slot as `PROVISIONED`.
+
+If a separate provision fails, the engine first attempts deprovision. Successful
+cleanup removes the resources; failed cleanup may leave residue. Both cases mark
+the slot `FAILED`. A later `release` retries resource cleanup idempotently and
+removes the record.
+
+A seed failure in an acquire request follows a different path: the engine first
+deprovisions outside the transaction. Only after successful cleanup does a short
+transaction delete the slot row and clear the credential group. If deprovision
+fails, the slot and group rows remain for the sweeper instead of being deleted.
 
 ## Credentials and connecting
 

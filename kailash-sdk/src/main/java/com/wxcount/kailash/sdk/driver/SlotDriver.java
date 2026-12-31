@@ -65,21 +65,23 @@ import java.util.OptionalInt;
  * explicit failure/no behavior)" or a genuinely reusable common implementation; <b>silent-success
  * empty no-ops are forbidden</b>. The one exception in force is {@link
  * #performsInlineSeedProvision()} — a capability declaration (agent-only C2 Task 2): the default
- * {@code false} is the "engine follows up acquire with provision" contract that in-process drivers
- * and the embedded kernel run under; the remote agent dispatcher overrides it to {@code true}
- * because the agent side replicates the inline provision inside the ACQUIRE instruction. A second
- * capability declaration lives here since 2026-11-18 ({@link #supportsAgent}, redis-pinned/ns
- * delivery decision 41); the third, {@link SlotOperations#reconcile} (redis-pinned/ns delivery
- * decisions 32/33), sits on {@link SlotOperations} since the 2026-11-24 merge — it is a business
- * operation executed on the owning agent (agent-only topology: the engine image has no drivers), so
- * it must travel the dispatcher→kernel→driver chain with a compile-pinned signature instead of
- * staying on this interface. A fourth default, {@link
- * #validateInstanceDeclaration(InstanceHandle)}, adds only the universal non-null instance check by
- * default. All these defaults keep absence explicit rather than silently hiding an unsupported
- * operation, consistent with this principle. The 2026-12-23 PG extension-preinstall migration
- * (kailash repo docs/55 (PG acquire serial-region shrink design) §10.1) added {@link
- * #prepareInstance(InstanceHandle)} as an abstract method for the same reason — startup instance
- * preparation either exists explicitly per driver or not at all, never as an inherited no-op.
+ * {@code false} is the contract that every in-process driver, the embedded kernel shell, and the
+ * remote agent dispatcher run under — the engine persists the acquired real
+ * resourceName/credentials/connection onto the ALLOCATING row first, then issues a separate
+ * provision. Only a driver whose own {@code acquire} seeds inline (none in the first-party set)
+ * overrides it to {@code true}. A second capability declaration lives here since 2026-11-18 ({@link
+ * #supportsAgent}, redis-pinned/ns delivery decision 41); the third, {@link
+ * SlotOperations#reconcile} (redis-pinned/ns delivery decisions 32/33), sits on {@link
+ * SlotOperations} since the 2026-11-24 merge — it is a business operation executed on the owning
+ * agent (agent-only topology: the engine image has no drivers), so it must travel the
+ * dispatcher→kernel→driver chain with a compile-pinned signature instead of staying on this
+ * interface. A fourth default, {@link #validateInstanceDeclaration(InstanceHandle)}, adds only the
+ * universal non-null instance check by default. All these defaults keep absence explicit rather
+ * than silently hiding an unsupported operation, consistent with this principle. The 2026-12-23 PG
+ * extension-preinstall migration (kailash repo docs/55 (PG acquire serial-region shrink design)
+ * §10.1) added {@link #prepareInstance(InstanceHandle)} as an abstract method for the same reason —
+ * startup instance preparation either exists explicitly per driver or not at all, never as an
+ * inherited no-op.
  *
  * <p>An implementation-level concept that exists only inside the Kailash server process; clients
  * never touch it directly, analogous to a JDBC Driver. The SPI is defined in the contract layer
@@ -232,13 +234,14 @@ public interface SlotDriver extends SlotOperations {
    * acquire-path inline seed provision by itself when the engine calls {@link
    * #acquire(ShellRequest)} with a spec whose seed content is non-empty.
    *
-   * <p>Default {@code false} — the in-process form: the caller (engine {@code driverAcquire} /
-   * embedded kernel consumer) follows the bare acquire with an explicit {@link
-   * #provision(SeedRequest, SeedPayload)} call ("bare acquire + follow-up provision", the
-   * historical LOCAL two-step). The remote agent dispatcher overrides to {@code true}: the
-   * agent-side executor replicates the inline provision inside the ACQUIRE instruction, so an
-   * engine-side follow-up would double-load the seed — the engine skips its follow-up for such
-   * implementations (guard against double seed loading).
+   * <p>Default {@code false} — the universal first-party contract (in-process drivers, the embedded
+   * kernel shell, and the remote agent dispatcher all run under it): the engine follows the bare
+   * acquire with an explicit {@link #provision(SeedRequest, SeedPayload)} call ("bare acquire +
+   * follow-up provision") — it persists the acquired real resourceName/credentials/connection onto
+   * the ALLOCATING row first, then issues the provision, so a crash during provision still leaves a
+   * row the sweeper can clean by the real resource name. Override to {@code true} only if this
+   * implementation's own {@code acquire} seeds inline: the engine then skips its follow-up for that
+   * acquire (guard against double seed loading).
    *
    * @return true = the implementation seeds inline within acquire; the engine must not issue a
    *     separate provision call for that acquire

@@ -77,9 +77,9 @@ JSON
 
 语句按顺序在你的 schema 中、以 slot 角色执行。Kailash 使用 JDBC 默认自动提交，不会为整个 SQL 列表创建统一事务。全部执行成功后，slot 进入 `PROVISIONED`。
 
-这是独立的 provision 调用：某条语句失败时，先前语句可能已经提交，但引擎随后会尝试删除已创建的资源，并保留 `FAILED` 的 slot 记录。调用 `release` 清理该记录，并重试可能失败的资源清理。acquire 内联 seed 失败时同样执行资源清理，但会删除 slot 记录。
+这是独立的 provision 调用：某条语句失败时，先前语句可能已经提交，但引擎随后会先尝试 deprovision。清理成功则资源拆净，清理失败可能留下残骸；两种情况都会保留 `FAILED` 的 slot 记录。调用 `release` 会幂等重试资源清理并删除该记录。
 
-也可以在 acquire 的 `spec` 中直接传入同一个 `seed` 对象；加载成功后，返回的 slot 状态就是 `PROVISIONED`。
+也可以在 acquire 的 `spec` 中直接传入同一个 `seed` 对象。第一方 driver 的裸 acquire 仍只建壳，引擎顺序执行 `driverAcquire` → `acquireWriteBackInTransaction`（持久化真实的 `resourceName`、凭证和连接信息）→ `driverProvisionAfterAcquire` → `finalize`；加载成功后，返回的 slot 状态就是 `PROVISIONED`。如果这个独立 provision 失败，引擎先在事务外 deprovision；清理成功后才用短事务删除 slot 行并清空凭证组，deprovision 失败则保留 slot 行与组行给 sweeper。
 
 ## 3. 用一下
 

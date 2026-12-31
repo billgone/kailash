@@ -31,8 +31,8 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -102,7 +102,7 @@ class MysqlSlotDriverTest {
 
   private JdbcTemplate jdbc;
   private InstanceCatalog catalog;
-  private InMemoryCredentialGroupStore groupStore;
+  private InMemoryCredentialGroupMembership groupMembership;
   private MysqlSlotDriver driver;
 
   private ListAppender<ILoggingEvent> logEvents;
@@ -115,11 +115,11 @@ class MysqlSlotDriverTest {
 
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("mysql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
-    groupStore = new InMemoryCredentialGroupStore();
+    groupMembership = new InMemoryCredentialGroupMembership();
     driver =
         new MysqlSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             h -> jdbc);
@@ -142,7 +142,8 @@ class MysqlSlotDriverTest {
     MysqlPluginProperties props = new MysqlPluginProperties();
     props.setMaxCapacity(500);
     assertThat(
-            new MysqlSlotDriver(catalog, groupStore, props, new InMemorySnapshotStore(), h -> jdbc)
+            new MysqlSlotDriver(
+                    catalog, groupMembership, props, new InMemorySnapshotStore(), h -> jdbc)
                 .maxCapacity())
         .isEqualTo(500);
   }
@@ -201,7 +202,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver broken =
         new MysqlSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             h -> {
@@ -222,7 +223,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver twoPoolDriver =
         new MysqlSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> adminJdbc,
@@ -279,7 +280,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver rotating =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             h -> {
@@ -455,6 +456,28 @@ class MysqlSlotDriverTest {
   }
 
   @Test
+  void acquire_sharedGroupWithoutRequestedCredentials_usesServerPassword() {
+    ShellRequest base =
+        shell(newSlot(SLOT_ID, "placeholder"), new MysqlSlotSpec("it_x", null, null));
+    ShellRequest shared =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            base.tenantId(),
+            1L);
+
+    AcquireResult out = driver.acquire(shared);
+
+    assertThat(out.credentials().username()).isEqualTo("u1");
+    assertThat(out.credentials().password()).isNotBlank();
+    assertThat(groupMembership.events()).contains("join:1:" + SLOT_ID + ":CREATE");
+  }
+
+  @Test
   void acquire_createSchemaPrivilegeTrue_grantsAllOnHexPrefixWildcard() {
     Slot slot = newSlot(SLOT_ID, "placeholder");
     MysqlSlotSpec spec = new MysqlSlotSpec("it_x", null, Boolean.TRUE);
@@ -553,7 +576,7 @@ class MysqlSlotDriverTest {
     String user = "ku_" + DERIVED_HEX;
 
     verify(jdbc).execute("DROP USER IF EXISTS '" + user + "'@'%'");
-    assertThat(groupStore.find("mysql", INSTANCE_NAME, null, user)).isEmpty();
+    assertThat(groupMembership.events()).doesNotContain("confirm:1:" + SLOT_ID);
 
     verify(jdbc, never()).execute(startsWith("CREATE DATABASE"));
     verify(jdbc, never()).execute(startsWith("DROP DATABASE"));
@@ -589,7 +612,8 @@ class MysqlSlotDriverTest {
     assertThatThrownBy(() -> driver.acquire(shell(slot2, spec2)))
         .isInstanceOf(InternalErrorException.class);
 
-    assertThat(groupStore.find("mysql", INSTANCE_NAME, null, "u1")).isPresent();
+    assertThat(groupMembership.events())
+        .contains("leave:1:slot-bbbbccccddddeeeeffff00001111aaaabbbb:true:false");
     verify(jdbc, never()).execute(startsWith("DROP USER"));
 
     doReturn(List.of())
@@ -649,7 +673,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver slotCredDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1103,7 +1127,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver slotCredDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1129,7 +1153,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver slotCredDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1159,7 +1183,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver slotCredDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1187,7 +1211,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver slotCredDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1205,7 +1229,7 @@ class MysqlSlotDriverTest {
   private MysqlSlotDriver driverWithDumpRunner(MysqldumpRunner dumpRunner) {
     return new MysqlSlotDriver(
         catalog,
-        groupStore,
+        groupMembership,
         new MysqlPluginProperties(),
         new InMemorySnapshotStore(),
         h -> jdbc,
@@ -1268,7 +1292,8 @@ class MysqlSlotDriverTest {
     InMemorySnapshotStore store = new InMemorySnapshotStore();
     store.save("mysql-snap-evil", MysqlSnapshotCodec.encode(payload));
     MysqlSlotDriver evilDriver =
-        new MysqlSlotDriver(catalog, groupStore, new MysqlPluginProperties(), store, h -> jdbc);
+        new MysqlSlotDriver(
+            catalog, groupMembership, new MysqlPluginProperties(), store, h -> jdbc);
 
     InternalErrorException e =
         assertThrows(
@@ -1300,7 +1325,8 @@ class MysqlSlotDriverTest {
     InMemorySnapshotStore store = new InMemorySnapshotStore();
     store.save("mysql-snap-evil-col", MysqlSnapshotCodec.encode(evilPayload));
     MysqlSlotDriver evilDriver =
-        new MysqlSlotDriver(catalog, groupStore, new MysqlPluginProperties(), store, h -> jdbc);
+        new MysqlSlotDriver(
+            catalog, groupMembership, new MysqlPluginProperties(), store, h -> jdbc);
 
     InternalErrorException e =
         assertThrows(
@@ -1353,7 +1379,8 @@ class MysqlSlotDriverTest {
     InMemorySnapshotStore store = new InMemorySnapshotStore();
     store.save("mysql-snap-evil-ai", MysqlSnapshotCodec.encode(payload));
     MysqlSlotDriver evilDriver =
-        new MysqlSlotDriver(catalog, groupStore, new MysqlPluginProperties(), store, h -> jdbc);
+        new MysqlSlotDriver(
+            catalog, groupMembership, new MysqlPluginProperties(), store, h -> jdbc);
 
     InternalErrorException e =
         assertThrows(
@@ -1427,7 +1454,7 @@ class MysqlSlotDriverTest {
     assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
         .isInstanceOf(BadRequestException.class);
 
-    assertThat(groupStore.find("mysql", INSTANCE_NAME, null, "saleor")).isEmpty();
+    assertThat(groupMembership.events()).contains("leave:1:" + SLOT_ID + ":false:true");
     assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
         .isInstanceOf(BadRequestException.class);
   }
@@ -1540,7 +1567,7 @@ class MysqlSlotDriverTest {
     MysqlSlotDriver noConnectionDriver =
         new MysqlSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new MysqlPluginProperties(),
             new InMemorySnapshotStore(),
             h -> jdbc,
@@ -1552,6 +1579,28 @@ class MysqlSlotDriverTest {
 
     verify(jdbc, never()).execute( anyString());
 
+  }
+
+  @Test
+  void deprovision_groupMissingRecovery_dropsUserAndMapping() {
+    driver.deprovision(
+        shell(
+            new Slot(
+                SLOT_ID,
+                "mysql",
+                "kg-" + DERIVED_HEX + "-it_x",
+                null,
+                null,
+                new SlotCredentials("group-user", "somepass", null),
+                SlotStatus.PROVISIONED,
+                null,
+                null,
+                null,
+                null,
+                INSTANCE)));
+
+    verify(jdbc).execute("DROP DATABASE IF EXISTS `kg-" + DERIVED_HEX + "-it_x`");
+    verify(jdbc).execute("DROP USER IF EXISTS 'group-user'@'%'");
   }
 
   @Test
@@ -1570,7 +1619,7 @@ class MysqlSlotDriverTest {
                             "kg-" + DERIVED_HEX + "-it_x",
                             null,
                             null,
-                            new SlotCredentials("ku_" + DERIVED_HEX, "somepass", null),
+                            new SlotCredentials("group-user", "somepass", null),
                             SlotStatus.PROVISIONED,
                             null,
                             null,
@@ -1642,7 +1691,7 @@ class MysqlSlotDriverTest {
     String user = "ku_" + DERIVED_HEX;
     verify(jdbc).execute("DROP USER IF EXISTS '" + user + "'@'%'");
 
-    assertThat(groupStore.find("mysql", INSTANCE_NAME, null, user)).isEmpty();
+    assertThat(groupMembership.events()).doesNotContain("confirm:1:" + SLOT_ID);
   }
 
   @Test
@@ -1690,13 +1739,20 @@ class MysqlSlotDriverTest {
     assertThat(second.extra()).containsEntry("database", database);
   }
 
-  private static ShellRequest shell(Slot slot, MysqlSlotSpec spec) {
+  private ShellRequest shell(Slot slot, MysqlSlotSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null) {
+      groupMembership.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         MysqlSpecTranslator.toShellSpec(spec),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        requested == null ? null : 1L);
   }
 
   private static ShellRequest shell(Slot slot) {
@@ -1705,7 +1761,14 @@ class MysqlSlotDriverTest {
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        sharedUsername(slot.credentials()) ? 1L : null);
+  }
+
+  private static boolean sharedUsername(SlotCredentials credentials) {
+    return credentials != null && !credentials.username().startsWith("ku_");
   }
 
   private static ShellRequest shellRequest(String slotId, String resourceName, String username) {
@@ -1714,7 +1777,10 @@ class MysqlSlotDriverTest {
         resourceName,
         username,
         new ShellSpec(null, null, null, null, null, null),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        sharedUsername(new SlotCredentials(username, "", null)) ? 1L : null);
   }
 
   private static SeedRequest seedReq(Slot slot) {

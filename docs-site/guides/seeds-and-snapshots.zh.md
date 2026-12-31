@@ -10,8 +10,8 @@ tags: [guide]
 
 ## 主线：seed → snapshot → 批量生成 { #the-main-line-seed-snapshot-stamp-out }
 
-**第 1 步——acquire 时传入 seed。** 将 seed 放在 spec 中；初始化成功后，返回的 slot
-状态为 `PROVISIONED`：
+**第 1 步——acquire 时传入 seed。** 将 seed 放在 spec 中；引擎完成建壳、写回真实资源信息、
+独立 provision 和 finalize 后，返回的 slot 状态为 `PROVISIONED`：
 
 调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
 
@@ -57,16 +57,19 @@ JSON
 ```
 
 响应里是新 `slotId`、新 schema 和新凭证，状态为 `PROVISIONED`，数据来自快照。
+这条路径由 `acquireWithSnapshot` 组合在建壳和 restore 之后调用 provision；引擎不会再单独
+调用一次 `driverProvisionAfterAcquire`。
 下一次运行再发同样的模板请求即可，不必重复写建表和插入数据的步骤。
 
 ## 一次 acquire 同时给快照和 seed { #snapshot-seed-in-one-acquire }
 
-`snapshotId` 和内联 `seed` 可以同时提供。执行顺序固定：**先恢复快照，再执行 seed**。
-seed 不限于追加数据；两步全部成功后，返回的 slot 状态为 `PROVISIONED`。
+`snapshotId` 和请求中的 `seed` 可以同时提供。执行顺序固定：**先恢复快照，再执行 seed**。
+`acquireWithSnapshot` 组合在建壳和 restore 之后调用 provision，引擎不重复调用。seed 不限于
+追加数据；两步全部成功后，返回的 slot 状态为 `PROVISIONED`。
 
 ## seed 请求限额 { #seed-request-limits }
 
-acquire 内联 seed 和 `POST /api/slots/{slotId}/provision` 的独立 seed 都会在状态变更、
+acquire 请求中的 seed 和 `POST /api/slots/{slotId}/provision` 的独立 seed 都会在状态变更、
 driver 调用之前检查。seed 序列化后的 JSON 缺省最多 **64 MiB**，条目总数缺省最多
 **10,000 条**。RabbitMQ 的 exchange、queue、binding 三类合在一起计数。
 

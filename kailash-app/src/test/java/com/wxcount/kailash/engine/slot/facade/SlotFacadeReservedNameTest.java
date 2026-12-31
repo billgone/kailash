@@ -24,6 +24,7 @@ import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.service.CategoryEnablement;
+import com.wxcount.kailash.engine.slot.service.ServiceTestStubs;
 import com.wxcount.kailash.engine.slot.service.SlotService;
 import com.wxcount.kailash.engine.slot.service.SnapshotQuotaGuard;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
@@ -73,6 +74,7 @@ class SlotFacadeReservedNameTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -165,6 +167,7 @@ class SlotFacadeReservedNameTest {
             new SlotTimeoutProperties(),
             mock(InstanceService.class),
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),

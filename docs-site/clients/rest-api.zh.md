@@ -61,7 +61,10 @@ curl -sS -H "Authorization: Bearer $TOKEN" -X POST http://<your-host>:48080/api/
 }
 ```
 
-`spec` 对象是以 `category` 为鉴别键的多态结构——各 category 的字段见 [Categories 章](../categories/redis.zh.md)；acquire 的完整生命周期（seed、快照、过渡态）见[第一个 slot](../getting-started/first-slot.zh.md) 和 [slot 与生命周期](../concepts/slots-lifecycle.zh.md)。本例没带内联 seed，所以 slot 停在 `ALLOCATED`；内联一个 `seed` 对象则同一次调用直达 `PROVISIONED`。
+`slotId`、`resourceName`、`expiresAt` 总是存在；`credentials` 和 `urls` 按 category
+可能缺失。
+
+`spec` 对象是以 `category` 为鉴别键的多态结构——各 category 的字段见 [Categories 章](../categories/redis.zh.md)；acquire 的完整生命周期（seed、快照、过渡态）见[第一个 slot](../getting-started/first-slot.zh.md) 和 [slot 与生命周期](../concepts/slots-lifecycle.zh.md)。本例没带 seed，所以 slot 停在 `ALLOCATED`；在 `spec` 中带上 `seed` 对象，引擎写回真实资源信息后独立 provision，同一次调用返回 `PROVISIONED`。
 
 `spec` 之外，请求体还可以带可选的顶层字段——`snapshotId`、`whenFull`、`clientId` 与 `idempotencyKey`。最后这个让重试变安全：一个 1–128 个 ASCII 可打印字符的字符串，标识一次逻辑获取；键绑定的 slot 还活着时，同键 + 原样 `spec` 重发返回既有 slot 而不是建第二个（[幂等 acquire](../concepts/slots-lifecycle.zh.md#idempotent-acquire)）。
 

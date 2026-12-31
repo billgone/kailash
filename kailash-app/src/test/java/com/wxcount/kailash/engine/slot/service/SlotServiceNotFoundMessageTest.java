@@ -17,6 +17,7 @@ import com.wxcount.kailash.engine.slot.EngineTestSpecModule;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
@@ -73,6 +74,7 @@ class SlotServiceNotFoundMessageTest {
             timeoutProperties,
             instanceService,
             instanceRepository,
+            mock(CredentialGroupRepository.class),
             environment,
             auditService,
             mock(AgentOperationService.class),

@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -15,12 +15,17 @@ pub enum LogoutError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn login(configuration: &configuration::Configuration, login_request: models::LoginRequest) -> Result<models::LoginResult, Error<LoginError>> {
+pub async fn login(
+    configuration: &configuration::Configuration,
+    login_request: models::LoginRequest,
+) -> Result<models::LoginResult, Error<LoginError>> {
 
     let p_body_login_request = login_request;
 
     let uri_str = format!("{}/api/auth/login", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -48,14 +53,21 @@ pub async fn login(configuration: &configuration::Configuration, login_request: 
     } else {
         let content = resp.text().await?;
         let entity: Option<LoginError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn logout(configuration: &configuration::Configuration, ) -> Result<(), Error<LogoutError>> {
-
+pub async fn logout(
+    configuration: &configuration::Configuration,
+) -> Result<(), Error<LogoutError>> {
     let uri_str = format!("{}/api/auth/logout", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -71,6 +83,10 @@ pub async fn logout(configuration: &configuration::Configuration, ) -> Result<()
     } else {
         let content = resp.text().await?;
         let entity: Option<LogoutError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

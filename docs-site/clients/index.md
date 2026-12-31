@@ -198,8 +198,7 @@ full retry rules.
         let slot = slot_controller_api::acquire(&client.configuration, request).await?;
         println!("{:?} {:?}", slot.slot_id, slot.urls);
 
-        let slot_id = slot.slot_id.clone().unwrap_or_default();
-        slot_controller_api::release(&client.configuration, &slot_id).await?;
+        slot_controller_api::release(&client.configuration, &slot.slot_id).await?;
         Ok(())
     }
     ```
@@ -209,11 +208,11 @@ full retry rules.
 | Language | Package | Facade entry | Details |
 | --- | --- | --- | --- |
 | Java | `com.wxcount:kailash-client-java` (Maven) | generated `SlotControllerApi` + `KailashSlot` / `KailashSlotExtension` test fixtures | [Java](java.md) |
-| Python | `kailash-client` (pip) | `KailashClient` | [Python](python.md) |
-| TypeScript | `kailash-client-ts` (npm) | `KailashClient` | [TypeScript](typescript.md) |
-| JavaScript | `kailash-client-js` (npm) | `KailashClient` | [JavaScript](javascript.md) |
-| Go | `github.com/billgone/kailash/clients/kailash-client-go` (go get) | `NewKailashClientBuilder` / `KailashClient` | [Go](go.md) |
-| Rust | `kailash-client` (cargo) | `KailashClient` | [Rust](rust.md) |
+| Python | `kailash-client` (pip) | `KailashClient` / `KailashSlot` | [Python](python.md) |
+| TypeScript | `kailash-client-ts` (npm) | `KailashClient` / `KailashSlot` | [TypeScript](typescript.md) |
+| JavaScript | `kailash-client-js` (npm) | `KailashClient` / `KailashSlot` | [JavaScript](javascript.md) |
+| Go | `github.com/billgone/kailash/clients/kailash-client-go` (go get) | `NewKailashClientBuilder` / `KailashClient` / `KailashSlot` | [Go](go.md) |
+| Rust | `kailash-client` (cargo) | `KailashClient` / `KailashSlot` | [Rust](rust.md) |
 
 The client version tracks the kailash release version — use the release that
 matches your server; every published client is released in lockstep with the
@@ -242,6 +241,10 @@ READMEs for where the current release is published.
   `KailashClient.builder(...).timeout(...)` before `build()`. The other client
   pages document their own builder timeout configuration. None of the clients
   retries automatically.
+- **Slot lifecycle**: `KailashSlot` holds the acquired slot and exposes a
+  three-state `release()` (`ACTIVE` → `RELEASING` → `RELEASED`) with redacted
+  debug output. Server failures return it to `ACTIVE`; repeated calls during
+  releasing or after release fail locally without another server request.
 - **The same polymorphic spec**: the acquire `spec` is keyed by `category` —
   the per-category field shapes are documented under
   [Categories](../categories/redis.md).

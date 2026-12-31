@@ -282,7 +282,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSoc
 | `SLOT-1014` | 404 | 实例不存在（acquire-with-snapshot 钉住的来源实例已不在注册表）。 |
 | `SLOT-1015` | 503 | 有健康实例但候选全部满容。 |
 | `SLOT-1016` | 410 | slot TTL 已过。两个出现面：Chrome CDP relay 握手路径，以及带 `idempotencyKey` 的 acquire 命中已过期的键绑定 slot（回收待执行——等 sweeper 释放键后重试，重试会新建 slot）。sweeper 很快会回收它。幂等面上的响应 `message` 是逐字诊断文案（slotId 与键），**不是 i18n 摘要**——按 `messageKey` + `message` 组合消费。 |
-| `SLOT-1017` | 409 | slot 处于过渡态（`ALLOCATING`/`PROVISIONING`/`RELEASING`/`SNAPSHOTTING`/`RESTORING`）——另一操作的 IO 在途。稍后重试；自愈。带 `idempotencyKey` 的 acquire 命中处于过渡态的键绑定 slot（同键绑定 slot 上的操作正在执行）时也答它——同样是稍后重试语义：键不变、原样重发。幂等面上的响应 `message` 是逐字诊断文案（slotId、键与当前状态），**不是 i18n 摘要**——按 `messageKey` + `message` 组合消费。 |
+| `SLOT-1017` | 409 | slot 处于过渡态（`ALLOCATING`/`PROVISIONING`/`RELEASING`/`SNAPSHOTTING`/`RESTORING`）——另一操作的 IO 在途。稍后重试；自愈。共享凭证组正在创建或回收时也返回同一错误码：acquire 可稍后重试；组处于 `RELEASING` 时 `confirm` 会被拒绝，重试同一个 `confirm` 不会成功。带 `idempotencyKey` 的 acquire 命中处于过渡态的键绑定 slot（同键绑定 slot 上的操作正在执行）时也答它——同样是稍后重试语义：键不变、原样重发。幂等面上的响应 `message` 是逐字诊断文案（slotId、键与当前状态），**不是 i18n 摘要**——按 `messageKey` + `message` 组合消费。 |
 | `SLOT-1018` | 404 | 快照不存在（或不属于你）。 |
 | `SLOT-1019` | 400 | 快照配额超限（per-owner 数量/字节或全局字节）。删旧快照；没有任何自动淘汰。 |
 | `SLOT-1020` | 501 | 该资源类别不支持快照模板分发（acquire 携带 `snapshotId`）——Chrome 与 Hatchet 在设计上声明不支持；其余类别均已支持。 |

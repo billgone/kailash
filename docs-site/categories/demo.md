@@ -60,8 +60,8 @@ API directly: acquire, load a seed, snapshot and restore, probe, then release.
 
 ## Minimal example
 
-Give the slot a label and two strings. A successful inline seed returns it
-at `PROVISIONED`:
+Give the slot a label and two strings. After the seed in the acquire request
+loads successfully, the slot is returned at `PROVISIONED`:
 
 The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
 

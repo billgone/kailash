@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -9,12 +9,17 @@ pub enum RefreshError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn refresh(configuration: &configuration::Configuration, agent_id: Option<&str>) -> Result<models::AgentMetricsRefreshResponse, Error<RefreshError>> {
+pub async fn refresh(
+    configuration: &configuration::Configuration,
+    agent_id: Option<&str>,
+) -> Result<models::AgentMetricsRefreshResponse, Error<RefreshError>> {
 
     let p_query_agent_id = agent_id;
 
     let uri_str = format!("{}/api/agent-metrics/refresh", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref param_value) = p_query_agent_id {
         req_builder = req_builder.query(&[("agentId", &param_value.to_string())]);
@@ -44,6 +49,10 @@ pub async fn refresh(configuration: &configuration::Configuration, agent_id: Opt
     } else {
         let content = resp.text().await?;
         let entity: Option<RefreshError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

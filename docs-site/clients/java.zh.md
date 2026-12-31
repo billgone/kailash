@@ -86,7 +86,14 @@ try {
 
 不想在每个测试类里重复写 acquire/restore/release，就选下面两个 JUnit 5 fixture 之一：
 
-- `KailashSlot`（手动，`AutoCloseable`）——一次调用完成 acquire + 建快照；`restore()` 把 slot 回滚到该快照（每个 test 前）；`close()` 释放。
+- `KailashSlot`（手动，`AutoCloseable`）——一次调用完成 acquire + 建快照。复用已有
+  client 时用 `acquire(client, spec)`；这种路径的 `close()` 不关闭传入的 client。
+  `restore()` 把 slot 回滚到该快照（每个 test 前）。`release()` 只释放 slot：服务端
+  失败后回到 `ACTIVE` 供重试；在 `RELEASING` 或 `RELEASED` 状态再调用，则抛带
+  `SystemErrorCode.ILLEGAL_STATE` 的 `InternalErrorException`，不发请求。`close()`
+  会调 `release()`，并关闭由 fixture 自建的 client，因此自建 client 路径一旦
+  `close()` 失败就不能重试；需要重试时用 `acquire(client, spec)` 再单独调
+  `release()`。acquire 成功后若校验或建快照失败，工厂会释放该 slot，并保留原异常。
 - `KailashSlotExtension`（声明式）——同一套生命周期挂进 JUnit 回调，测试类只需声明：
 
 ```java

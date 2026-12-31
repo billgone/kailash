@@ -9,13 +9,19 @@ pub struct MysqlSlotSpec {
     pub caller_run: String,
     #[serde(rename = "category", skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
-        #[serde(rename = "createSchemaPrivilege", skip_serializing_if = "Option::is_none")]
+        #[serde(
+        rename = "createSchemaPrivilege",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub create_schema_privilege: Option<bool>,
         #[serde(rename = "databaseName", skip_serializing_if = "Option::is_none")]
     pub database_name: Option<String>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
-    #[serde(rename = "requestedCredentials", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "requestedCredentials",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requested_credentials: Option<Box<models::SlotCredentials>>,
     #[serde(rename = "seed", skip_serializing_if = "Option::is_none")]
     pub seed: Option<Box<models::MysqlSeedSpec>>,

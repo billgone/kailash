@@ -19,18 +19,44 @@ The client version tracks the kailash release version — use the release that
 matches your server. See the client README for where the current release is
 published.
 
-A bundler resolves the generated `dist` files normally. Running them directly
-in Node needs one extra step: register a resolve hook for the extensionless
-ESM imports, adding `.js` or resolving `/index.js`. A minimal implementation is
-in `clients/kailash-client-javascript/test/extensionless-loader.mjs`.
-Register it with this `register-loader.mjs`:
+A bundler resolves the generated `dist` files normally. Node's native ESM
+loader does not resolve the extensionless relative imports in `dist/index.js`
+and its dependencies; running the example without a hook fails with
+`ERR_MODULE_NOT_FOUND` before acquisition. Use a bundler, or save the following
+as `extensionless-loader.mjs` next to your script. It is the same resolve hook
+used by the live check: try Node's normal resolution first, then append `.js`
+or resolve `/index.js` for relative imports.
+
+```js
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier.startsWith(".") || specifier.startsWith("/")) {
+    try {
+      return await nextResolve(specifier, context);
+    } catch (err) {
+      const candidates = [`${specifier}.js`, `${specifier}/index.js`];
+      for (const candidate of candidates) {
+        const url = new URL(candidate, context.parentURL).href;
+        if (existsSync(fileURLToPath(url))) {
+          return { url, shortCircuit: true, format: "module" };
+        }
+      }
+      throw err;
+    }
+  }
+  return nextResolve(specifier, context);
+}
+```
+
+Save this as `register-loader.mjs` and run your script with
+`node --import ./register-loader.mjs your-script.mjs`:
 
 ```js
 import { register } from "node:module";
 register("./extensionless-loader.mjs", import.meta.url);
 ```
-
-Then run `node --import ./register-loader.mjs your-script.mjs`.
 
 ## Minimal example
 
@@ -51,9 +77,9 @@ const slot = await client.slots.acquire({
   },
 });
 try {
-  console.log(slot.slotId, slot.urls!.redis);
+  console.log(slot.slotId, slot.urls?.redis);
 } finally {
-  await client.slots.release({ slotId: slot.slotId! });
+  await client.slots.release({ slotId: slot.slotId });
 }
 ```
 
@@ -66,6 +92,46 @@ bound to your key is alive, resending the same key with an unchanged spec
 returns the existing slot instead of creating a second one. One key per
 logical acquisition; semantics and recipes:
 [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
+
+## `KailashSlot`
+
+`KailashSlot.acquire(client, request)` returns the acquired slot and its
+`release()` method. Read `slotId` and `resourceName` directly, or use `slot` for
+the original generated DTO:
+
+```ts
+import { Credentials, KailashClient, KailashSlot } from "kailash-client-ts";
+
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
+
+const resource = await KailashSlot.acquire(client, {
+  spec: { category: "redis", callerApp: "my-app", callerRun: "run-1", timeoutSeconds: 600 },
+  idempotencyKey: "run-1:redis-main",
+});
+try {
+  console.log(resource.slotId, resource.resourceName);
+} finally {
+  await resource.release();
+}
+```
+
+| State when `release()` is called | Result |
+| --- | --- |
+| `ACTIVE` | Atomically change to `RELEASING`, then call the server. Success changes the state to `RELEASED`; failure changes it back to `ACTIVE` and rethrows the original error. |
+| `RELEASING` | Immediately throw `SlotStateError` with `state: "RELEASING"`, without sending a request. |
+| `RELEASED` | Immediately throw `SlotStateError` with `state: "RELEASED"`, without sending a request. |
+
+These are local state errors, not `KailashApiError`. `ACTIVE` only means the
+client permits another request; it does not guarantee the server still has the
+slot. The client neither reconciles automatically nor treats `404` as success.
+`console.log(resource)` uses the redacted debug output: passwords and credentialed
+`Auth` URLs show `***`, while the original DTO is unchanged.
+
+Close every connection using the slot before calling `release()`;
+`credentials` and `urls` may be absent, so check the fields your category needs.
 
 ## The `KailashClient` facade
 

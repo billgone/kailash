@@ -98,15 +98,25 @@ public class AgentBeanConfiguration {
       AgentSpecModules specModules,
       SnapshotStore snapshotStore,
       ObjectMapper objectMapper,
-      AgentStripeExecutor stripes) {
-    return new AgentOperationExecutor(
-        catalog,
-        kernel,
-        specModules,
-        snapshotStore,
-        objectMapper,
-        stripes,
-        AGENT_MAX_MESSAGE_BYTES);
+      AgentStripeExecutor stripes,
+      JsonRpcDispatcher dispatcher,
+      AgentSnapshotReconciler reconciler,
+      AgentMetricsSnapshotter snapshotter) {
+    AgentOperationExecutor executor =
+        new AgentOperationExecutor(
+            catalog,
+            kernel,
+            specModules,
+            snapshotStore,
+            objectMapper,
+            stripes,
+            AGENT_MAX_MESSAGE_BYTES);
+    executor.registerSlotHandlers(dispatcher);
+    executor.registerReconcileHandler(dispatcher);
+    reconciler.registerHandler(dispatcher, executor::busy);
+    stripes.onIdle(() -> reconciler.reconcilePendingIfIdle(executor::busy));
+    snapshotter.registerHandler(dispatcher);
+    return executor;
   }
 
   @Bean
@@ -121,18 +131,8 @@ public class AgentBeanConfiguration {
   }
 
   @Bean
-  JsonRpcDispatcher agentRpcDispatcher(
-      AgentOperationExecutor executor,
-      AgentSnapshotReconciler reconciler,
-      AgentStripeExecutor stripes,
-      AgentMetricsSnapshotter snapshotter) {
-    JsonRpcDispatcher dispatcher = new JsonRpcDispatcher();
-    executor.registerSlotHandlers(dispatcher);
-    executor.registerReconcileHandler(dispatcher);
-    reconciler.registerHandler(dispatcher, executor::busy);
-    stripes.onIdle(() -> reconciler.reconcilePendingIfIdle(executor::busy));
-    snapshotter.registerHandler(dispatcher);
-    return dispatcher;
+  JsonRpcDispatcher agentRpcDispatcher() {
+    return new JsonRpcDispatcher();
   }
 
   @Bean(destroyMethod = "shutdown")

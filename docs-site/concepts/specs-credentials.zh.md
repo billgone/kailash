@@ -47,13 +47,21 @@
 
 ## 凭证组的生命周期
 
-你只需正常申请和释放 slot，不必自己维护组计数。引擎和 driver 按下面的顺序管理账号：
+你只需正常申请和释放 slot，不必自己维护组成员关系。控制面保存每个 slot 指向组的外键、slot 的退组时间，
+以及组状态；driver 按下面的顺序管理账号：
 
-1. **join**——acquire 时引擎在目标实例上查这个 username：查到 → 校验密码、复用；没有 → 以计数 0 建组行（driver 随后在基础设施里真建账号/角色）。
-2. **confirm**——基础设施操作全部成功后计数才 +1；中途失败则放弃这个做了一半的组。
-3. **leave**——release 时计数 -1；归零时组行删除，driver 把账号/角色一并 drop。
+1. **join**——acquire 时 driver 收到 `CREATE`、`REUSE` 或 `IN_PROGRESS`。`CREATE` 表示当前
+   slot 是 `PENDING` 组的创建者；`REUSE` 直接复用已有账号；`IN_PROGRESS` 表示其他 slot
+   正在创建或回收账号，此时不执行 DDL，稍后重新申请。
+2. **confirm**——创建者成功建好账号后调用 `confirm`，组从 `PENDING` 变为 `ACTIVE`。
+3. **leave**——release 时 `leave` 写入 `credential_group_left_at`，不会清空 `credential_group_id`；
+   外键一直保留到 slot 行被删除。末位判断只统计仍指向该组、退组时间为空且状态不是 `FAILED` 的 slot。
+   还有其他成员时保留账号；当前 slot 是最后一个成员时，组进入 `RELEASING`、拒绝新成员加入，driver
+   删除账号或角色后再删除 slot 行与空组。若退组后 release 失败，slot 置为 `FAILED`，组保持
+   `RELEASING`，由 sweeper 重试清理。
 
-所以组凭证的存在期恰好等于"还有活 slot 在用"的期间——不会有孤儿账号，也不会有组内其他 slot 还在用时被提前删掉。
+因此，成功释放最后一个 slot 时会删除共享账号和组。失败路径由 sweeper 重试；
+在失败与成功清理之间不保证绝对没有孤儿账号。
 
 ## 随机资源名与专用凭证 { #随机名-slot-专属凭证范式 }
 

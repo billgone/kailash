@@ -4,11 +4,13 @@
  */
 package com.wxcount.kailash.plugin.redisns;
 
+import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +32,24 @@ class RedisNsSpecModuleTest {
   void seedSpecType_isRedisNsSeedSpec() {
     assertEquals(RedisNsSeedSpec.class, module.seedSpecType());
     assertTrue(SeedSpec.class.isAssignableFrom(module.seedSpecType()));
+  }
+
+  @Test
+  void payloadType_isRedisNsSeedPayload() {
+    assertEquals(RedisNsSeedPayload.class, module.payloadType());
+  }
+
+  @Test
+  void seedPayload_jsonRoundTrip_usesRedisNsDiscriminator() {
+    JsonMapper mapper = JsonMapper.builder().registerSubtypes(module.payloadType()).build();
+    RedisNsSeedPayload payload =
+        new RedisNsSeedPayload(List.of(new RedisNsSeedSpec.SeedEntry("k", new byte[] {1}, null)));
+
+    String json = mapper.writeValueAsString(payload);
+    SeedPayload restored = mapper.readValue(json, SeedPayload.class);
+
+    assertThat(json).contains("\"category\":\"redis-ns\"");
+    assertThat(restored).isInstanceOf(RedisNsSeedPayload.class);
   }
 
   @Test

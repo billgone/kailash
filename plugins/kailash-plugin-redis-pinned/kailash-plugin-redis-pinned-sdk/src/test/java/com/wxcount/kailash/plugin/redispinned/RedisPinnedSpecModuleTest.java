@@ -9,6 +9,7 @@ import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +35,25 @@ class RedisPinnedSpecModuleTest {
   void seedSpecType_isRedisPinnedSeedSpec() {
     assertEquals(RedisPinnedSeedSpec.class, module.seedSpecType());
     assertTrue(SeedSpec.class.isAssignableFrom(module.seedSpecType()));
+  }
+
+  @Test
+  void payloadType_isRedisPinnedSeedPayload() {
+    assertEquals(RedisPinnedSeedPayload.class, module.payloadType());
+  }
+
+  @Test
+  void seedPayload_jsonRoundTrip_usesRedisPinnedDiscriminator() {
+    JsonMapper mapper = JsonMapper.builder().registerSubtypes(module.payloadType()).build();
+    RedisPinnedSeedPayload payload =
+        new RedisPinnedSeedPayload(
+            List.of(new RedisPinnedSeedSpec.SeedEntry("k", new byte[] {1}, null)));
+
+    String json = mapper.writeValueAsString(payload);
+    SeedPayload restored = mapper.readValue(json, SeedPayload.class);
+
+    assertThat(json).contains("\"category\":\"redis-pinned\"");
+    assertThat(restored).isInstanceOf(RedisPinnedSeedPayload.class);
   }
 
   @Test

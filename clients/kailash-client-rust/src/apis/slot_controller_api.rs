@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -27,12 +27,17 @@ pub enum SnapshotError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn acquire(configuration: &configuration::Configuration, acquire_request: models::AcquireRequest) -> Result<models::Slot, Error<AcquireError>> {
+pub async fn acquire(
+    configuration: &configuration::Configuration,
+    acquire_request: models::AcquireRequest,
+) -> Result<models::Slot, Error<AcquireError>> {
 
     let p_body_acquire_request = acquire_request;
 
     let uri_str = format!("{}/api/slots", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -60,17 +65,31 @@ pub async fn acquire(configuration: &configuration::Configuration, acquire_reque
     } else {
         let content = resp.text().await?;
         let entity: Option<AcquireError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn provision(configuration: &configuration::Configuration, slot_id: &str, provision_request: models::ProvisionRequest) -> Result<(), Error<ProvisionError>> {
+pub async fn provision(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+    provision_request: models::ProvisionRequest,
+) -> Result<(), Error<ProvisionError>> {
 
     let p_path_slot_id = slot_id;
     let p_body_provision_request = provision_request;
 
-    let uri_str = format!("{}/api/slots/{slotId}/provision", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/provision",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -87,16 +106,29 @@ pub async fn provision(configuration: &configuration::Configuration, slot_id: &s
     } else {
         let content = resp.text().await?;
         let entity: Option<ProvisionError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn release(configuration: &configuration::Configuration, slot_id: &str) -> Result<(), Error<ReleaseError>> {
+pub async fn release(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+) -> Result<(), Error<ReleaseError>> {
 
     let p_path_slot_id = slot_id;
 
-    let uri_str = format!("{}/api/slots/{slotId}", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
+    let uri_str = format!(
+        "{}/api/slots/{slotId}",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -112,17 +144,31 @@ pub async fn release(configuration: &configuration::Configuration, slot_id: &str
     } else {
         let content = resp.text().await?;
         let entity: Option<ReleaseError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn snapshot(configuration: &configuration::Configuration, slot_id: &str, snapshot_create_request: Option<models::SnapshotCreateRequest>) -> Result<models::Snapshot, Error<SnapshotError>> {
+pub async fn snapshot(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+    snapshot_create_request: Option<models::SnapshotCreateRequest>,
+) -> Result<models::Snapshot, Error<SnapshotError>> {
 
     let p_path_slot_id = slot_id;
     let p_body_snapshot_create_request = snapshot_create_request;
 
-    let uri_str = format!("{}/api/slots/{slotId}/snapshot", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/snapshot",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -150,6 +196,10 @@ pub async fn snapshot(configuration: &configuration::Configuration, slot_id: &st
     } else {
         let content = resp.text().await?;
         let entity: Option<SnapshotError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

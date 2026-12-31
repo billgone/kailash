@@ -6,7 +6,7 @@ package com.wxcount.kailash.plugin.es;
 
 import com.wxcount.kailash.plugin.es.driver.ElasticsearchSlotDriver;
 import com.wxcount.kailash.plugin.es.driver.EsPluginProperties;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import java.util.List;
@@ -21,7 +21,7 @@ class ElasticsearchSlotDriverMetadataTest {
   private ElasticsearchSlotDriver driver() {
     return new ElasticsearchSlotDriver(
         Mockito.mock(InstanceCatalog.class),
-        Mockito.mock(CredentialGroupStore.class),
+        Mockito.mock(CredentialGroupMembership.class),
         new EsPluginProperties(),
         Mockito.mock(SnapshotStore.class),
         h -> null,

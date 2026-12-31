@@ -162,11 +162,13 @@ The four interface defaults (explicit answers, never silent fallbacks):
   the misdeclared bare instance fails fast at acquire time, where the driver requires the
   stack-local admin-plane attributes (`CamelliaInstanceAttributes`) a bare agent host cannot
   provide.
-- `performsInlineSeedProvision()` — default `false` (the in-process form: the engine / embedded
-  kernel consumer follows the bare acquire with an explicit `provision` call). The remote agent
-  dispatcher overrides it to `true`: the agent-side executor seeds inline within the ACQUIRE
-  instruction, so an engine-side follow-up would double-load the seed — the engine skips its
-  follow-up for such implementations.
+- `performsInlineSeedProvision()` — default `false` (the universal first-party form: the engine
+  follows the bare acquire with an explicit `provision` call, after persisting the acquired real
+  resourceName/credentials/connection onto the ALLOCATING row so a crash during provision still
+  leaves a row the sweeper can clean by the real resource name). In-process drivers, the embedded
+  kernel shell, and the remote agent dispatcher all run under this default. Override to `true`
+  only if your own `acquire` seeds inline — the engine then skips its follow-up provision for
+  that acquire, so the seed is not loaded twice.
 - `reconcile(InstanceHandle, Collection<Slot>)` — default throws `InternalErrorException`
   (`sys.illegal_state`)
   ("this category cannot reconcile"). Override to implement instance-level reconciliation: the
@@ -207,9 +209,11 @@ Lifecycle phase 1 (admin, `ShellRequest`):
 Lifecycle phase 2 (slot credentials, `SeedRequest`):
 
 - `provision(SeedRequest, SeedPayload)` — create structures (idempotent) + load the seed; `payload ==
-  null` is a no-op. Engine-guaranteed **at most once per slot**, reachable only via: inline after
-  acquire (when the request carried a seed), the provision endpoint while the slot is ALLOCATED (a
-  repeat is rejected 409 engine-side and never reaches you), or inline after snapshot restore.
+  null` is a no-op. Engine-guaranteed **at most once per slot**, reachable only via: the engine's
+  separate provision after a bare acquire (after the real write-back is persisted; skipped when the
+  driver declares `performsInlineSeedProvision() == true`), the provision endpoint while the slot is
+  ALLOCATED (a repeat is rejected 409 engine-side and never reaches you), or the
+  `acquireWithSnapshot` composition after snapshot restore.
 - `restoreSameNamespace(SeedRequest, ref)` — rollback slot step: rebuild structures + reload data from
   the self-contained snapshot payload. No slot step → explicit empty body with a comment. The engine
   always calls the admin step first, then the slot step.
@@ -246,12 +250,12 @@ contains no container lifecycle code at all.
 - Placement (engine-side, before your `acquire` runs): snapshot-source pinning → credential-group
   affinity → healthy filter → version filter → fewest active slots. No healthy eligible instance → 503
   `NO_AVAILABLE_INSTANCE`, no slot row left behind.
-- Credential groups key on `(category, instanceName, username)` — the same group name on a different
-  instance is a *different* group. Build a per-instance registry
-  `new CredentialGroupRegistry(category, instanceName, store)` (`InMemoryCredentialGroupStore` in
-  tests); never a singleton. Two-phase join: `joinGroup` creates/reuses, `confirmJoin` seals once the
-  account really exists, `leaveGroup` at zero members, `abandonGroup` rolls
-  back a failed creation.
+- Credential groups key on `(category, instanceName, tenantId, username)` — the same group name on a different
+  instance or tenant is a *different* group. Inject `CredentialGroupMembership`; do not keep a driver-side
+  registry. Shared groups call `join(credentialGroupId, slotId, requestedPassword)`, `confirm(...)` only for
+  `CREATE`, and `leave(credentialGroupId, slotId, accountCreated)` after deleting the slot's own resources.
+  `IN_PROGRESS` becomes `ConflictException(SLOT_TRANSITIONAL)`. Derived groups (`credentialGroupId == null`)
+  make none of these calls.
 - Cache clients by the `InstanceHandle` record itself (a value type over all fields — re-registration
   with a new endpoint/credential produces a new handle → the cache rebuilds). Caching by name keeps a
   stale client serving after re-registration: health probes lie and live slots hit the old connection
@@ -273,7 +277,7 @@ public class YourPluginAutoConfiguration {
 
 `@ConditionalOnClass` uses the engine class **name string** (no compile-time engine dependency;
 consumers that only pull your sdk jar skip the auto-configuration naturally). Expose the driver as a
-`@Bean`, never `@Component`. The `InstanceCatalog` / `CredentialGroupStore` beans are provided by the
+`@Bean`, never `@Component`. The `InstanceCatalog` / `CredentialGroupMembership` beans are provided by the
 engine when it is present — no extra wiring.
 
 ## Packaging & loading
@@ -313,7 +317,8 @@ problem.
 ## Testing (four levels)
 
 **Level 1 — driver unit tests.** A driver is a plain class: `new YourSlotDriver(...)` with a Mockito
-`InstanceCatalog` (or a tiny fixed-handle implementation) + `new InMemoryCredentialGroupStore()`. Copy
+`InstanceCatalog` (or a tiny fixed-handle implementation) + `new InMemoryCredentialGroupMembership()` from
+`kailash-test`. Copy
 `DemoSlotDriverTest` and the sdk-module `DemoSlotSpecJsonTest` (the `@JsonTypeName` round-trip through
 the mapper).
 

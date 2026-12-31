@@ -15,6 +15,7 @@ import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
 
 public final class RemoteErrors {
 
@@ -37,11 +38,18 @@ public final class RemoteErrors {
           exception.getHttpStatus(),
           exception.getErrorCode().messageKey(),
           exception.getMessage(),
-          exception.getArgs());
+          exception.getArgs(),
+          exception instanceof CredentialGroupInProgressException ? Boolean.TRUE : null);
     }
-    return new ErrorPayload(500, throwable.getClass().getName(), throwable.getMessage(), null);
+    return new ErrorPayload(
+        500, throwable.getClass().getName(), throwable.getMessage(), null, null);
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record ErrorPayload(int httpStatus, String messageKey, String message, Object[] args) {}
+  public record ErrorPayload(
+      int httpStatus,
+      String messageKey,
+      String message,
+      Object[] args,
+      Boolean credentialGroupInProgress) {}
 }

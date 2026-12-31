@@ -30,12 +30,10 @@ import com.wxcount.kailash.plugin.redisns.driver.RedisNsPluginProperties;
 import com.wxcount.kailash.plugin.redisns.driver.RedisNsSlotDriver;
 import com.wxcount.kailash.plugin.redispinned.driver.RedisPinnedPluginProperties;
 import com.wxcount.kailash.plugin.redispinned.driver.RedisPinnedSlotDriver;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import io.micrometer.core.instrument.MeterRegistry;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -59,28 +57,23 @@ import org.springframework.context.annotation.Configuration;
 public class AgentDriverConfiguration {
 
   @Bean
-  @ConditionalOnMissingBean(CredentialGroupStore.class)
-  CredentialGroupStore agentCredentialGroupStore() {
-    return new InMemoryCredentialGroupStore();
-  }
-
-  @Bean
   PostgresSlotDriver pgSlotDriver(
       InstanceCatalog catalog,
       PgPluginProperties properties,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SnapshotStore snapshotStore,
       MeterRegistry meterRegistry) {
-    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore, meterRegistry);
+    return new PostgresSlotDriver(
+        catalog, groupMembership, properties, snapshotStore, meterRegistry);
   }
 
   @Bean
   ElasticsearchSlotDriver esSlotDriver(
       InstanceCatalog catalog,
       EsPluginProperties properties,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SnapshotStore snapshotStore) {
-    return new ElasticsearchSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new ElasticsearchSlotDriver(catalog, groupMembership, properties, snapshotStore);
   }
 
   @Bean
@@ -107,27 +100,27 @@ public class AgentDriverConfiguration {
   MysqlSlotDriver mysqlSlotDriver(
       InstanceCatalog catalog,
       MysqlPluginProperties properties,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SnapshotStore snapshotStore) {
-    return new MysqlSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new MysqlSlotDriver(catalog, groupMembership, properties, snapshotStore);
   }
 
   @Bean
   MinioSlotDriver minioSlotDriver(
       InstanceCatalog catalog,
       MinioPluginProperties properties,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SnapshotStore snapshotStore) {
-    return new MinioSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new MinioSlotDriver(catalog, groupMembership, properties, snapshotStore);
   }
 
   @Bean
   RabbitmqSlotDriver rabbitmqSlotDriver(
       InstanceCatalog catalog,
       RabbitmqPluginProperties properties,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SnapshotStore snapshotStore) {
-    return new RabbitmqSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new RabbitmqSlotDriver(catalog, groupMembership, properties, snapshotStore);
   }
 
   @Bean(destroyMethod = "close")

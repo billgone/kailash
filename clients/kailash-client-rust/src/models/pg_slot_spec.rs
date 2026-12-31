@@ -9,11 +9,17 @@ pub struct PgSlotSpec {
     pub caller_run: String,
     #[serde(rename = "category", skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
-        #[serde(rename = "createSchemaPrivilege", skip_serializing_if = "Option::is_none")]
+        #[serde(
+        rename = "createSchemaPrivilege",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub create_schema_privilege: Option<bool>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
-    #[serde(rename = "requestedCredentials", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "requestedCredentials",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requested_credentials: Option<Box<models::SlotCredentials>>,
         #[serde(rename = "schemaSuffix")]
     pub schema_suffix: String,
@@ -26,7 +32,12 @@ pub struct PgSlotSpec {
 }
 
 impl PgSlotSpec {
-    pub fn new(caller_app: String, caller_run: String, schema_suffix: String, timeout_seconds: i32) -> PgSlotSpec {
+    pub fn new(
+        caller_app: String,
+        caller_run: String,
+        schema_suffix: String,
+        timeout_seconds: i32,
+    ) -> PgSlotSpec {
         PgSlotSpec {
             caller_app,
             caller_run,

@@ -40,13 +40,22 @@ import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.slot.EngineTestConnection;
+import com.wxcount.kailash.engine.slot.EngineTestSlotSpec;
+import com.wxcount.kailash.engine.slot.repository.SlotEntity;
+import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
+import com.wxcount.kailash.engine.slot.service.AcquireRecoveryException;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
+import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.dto.SlotCredentials;
+import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.AgentErrorCode;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -85,6 +94,7 @@ import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -125,6 +135,7 @@ class AgentOperationServiceTest {
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
 
   private OperationRepository repository;
+  private SlotRepository slotRepository;
   private SnapshotRepository snapshotRepository;
   private AgentOperationProperties properties;
   private AuditService auditService;
@@ -136,6 +147,7 @@ class AgentOperationServiceTest {
   @BeforeEach
   void setUp() {
     repository = mock(OperationRepository.class);
+    slotRepository = mock(SlotRepository.class);
     snapshotRepository = mock(SnapshotRepository.class);
     auditService = mock(AuditService.class);
     auditEventRepository = mock(AuditEventRepository.class);
@@ -206,6 +218,23 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void executeAndAwaitDeprovisionFinalizesUnderCompensationLock() {
+    when(jsonRpcServer.invoke(
+            eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any()))
+        .thenReturn(successResponse("{}"));
+
+    String result =
+        service.executeAndAwait(
+            "deprovision", SLOT_ID, AGENT_A, INSTANCE, deprovisionPayload("kg-real", false));
+
+    assertThat(result).isEqualTo("{}");
+    OperationEntity operation = onlyOperation();
+    assertThat(operation.getOp()).isEqualTo(OperationType.DEPROVISION);
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.SUCCEEDED);
+    verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
+  }
+
+  @Test
   void journalFailureRecordsFailedDispatchWithoutResultTiming() {
     IllegalStateException databaseDown = new IllegalStateException("database-down");
     when(repository.save(any(OperationEntity.class))).thenThrow(databaseDown);
@@ -261,6 +290,39 @@ class AgentOperationServiceTest {
         .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
     verify(metrics)
         .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("failure"), elapsedPhaseMillis());
+  }
+
+  @Test
+  void executeAndAwaitRebuildsMarkedCredentialGroupInProgress() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(credentialGroupInProgressResponse());
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOfSatisfying(
+            CredentialGroupInProgressException.class,
+            failure -> {
+              assertThat(failure.getErrorCode()).isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL);
+              assertThat(failure.getMessage())
+                  .isEqualTo("credential group 17 is creating or releasing");
+            });
+    assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.FAILED);
+  }
+
+  @Test
+  void executeAndAwaitKeepsLegacyUnmarkedTransitionalAsOrdinaryConflict() {
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(failureResponse(409, "kailash.slot.transitional", "legacy conflict"));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(ConflictException.class)
+        .isNotInstanceOf(CredentialGroupInProgressException.class)
+        .hasMessage("legacy conflict");
   }
 
   @Test
@@ -748,6 +810,50 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void failedRecoveryResponseAfterExternalCancelCompensates() throws Exception {
+    AtomicReference<CompletableFuture<JsonRpcResponse>> pending = new AtomicReference<>();
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenAnswer(
+            invocation -> {
+              pending.set(new CompletableFuture<>());
+              return pending.get();
+            });
+    Future<?> waiter =
+        executor.submit(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)));
+
+    String operationId = awaitFirstOperationId();
+    repository.updateStatus(
+        operationId, List.of(OperationStatus.SENT), OperationStatus.CANCELLED, Instant.now());
+    pending
+        .get()
+        .complete(
+            JsonRpcResponse.failure(
+                1L,
+                new JsonRpcError(
+                    -32000,
+                    "peer error",
+                    JSON.readTree(
+                        """
+                        {"httpStatus":500,"messageKey":"java.lang.IllegalStateException",
+                         "message":"acquire result serialization failed",
+                         "acquireRecovery":{"resourceName":"kg-cancelled-recovery",
+                           "credentials":{"username":"real-user","password":"real-pass","token":null}}}
+                        """))));
+
+    assertThatThrownBy(() -> waiter.get(5, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class)
+        .hasCauseInstanceOf(ServiceUnavailableException.class);
+
+    OperationEntity compensation = onlyDeprovision();
+    JsonNode payload = JSON.readTree(compensation.getPayload());
+    assertThat(payload.get("resourceName").asString()).isEqualTo("kg-cancelled-recovery");
+    assertThat(payload.get("slotUsername").asString()).isEqualTo("real-user");
+  }
+
+  @Test
   void failureResponseWithMalformedErrorDataFailsFast() {
     when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
         .thenReturn(
@@ -1070,6 +1176,57 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void remoteFailureRestoresAcquireRecoveryFromWire() {
+    ObjectNode error = JSON.createObjectNode();
+    error.put("httpStatus", 500);
+    error.put("messageKey", "java.lang.IllegalStateException");
+    error.put("message", "acquire result serialization failed");
+    ObjectNode recovery = error.putObject("acquireRecovery");
+    recovery.put("resourceName", "real-resource");
+    recovery.set(
+        "credentials", JSON.valueToTree(new SlotCredentials("real-user", "real-pass", null)));
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(InternalErrorException.class)
+        .satisfies(
+            exception -> {
+              AcquireRecoveryException marker =
+                  Arrays.stream(exception.getSuppressed())
+                      .filter(AcquireRecoveryException.class::isInstance)
+                      .map(AcquireRecoveryException.class::cast)
+                      .findFirst()
+                      .orElseThrow();
+              assertThat(marker.acquireResult().resourceName()).isEqualTo("real-resource");
+              assertThat(marker.acquireResult().credentials().username()).isEqualTo("real-user");
+            });
+  }
+
+  @Test
+  void remoteUnsupportedOperationWithoutMessageUsesContractFallback() {
+    ObjectNode error = JSON.createObjectNode();
+    error.put("httpStatus", 500);
+    error.put("messageKey", UnsupportedOperationException.class.getName());
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(UnsupportedOperationException.class)
+        .hasMessage("agent operation unsupported (driver contract)");
+  }
+
+  @Test
   void lateResponseTooLargeUsesSame502MappingAsWaitingPath() {
     OperationEntity operation =
         saveOperation(OperationType.PROBE_LOGS, AGENT_A, OperationStatus.CANCELLED);
@@ -1235,6 +1392,23 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void compensationCopiesCredentialGroupIdAndKeepsOriginalSlotId() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(
+        "{\"category\":\"postgresql\",\"spec\":{\"category\":\"postgresql\"},"
+            + "\"credentialGroupId\":91}");
+
+    service.recordLateResult(
+        AGENT_A, operation.getId(), true, acquireResult("kg-acquire-group", "slot-user-1"));
+
+    OperationEntity compensation = onlyDeprovision();
+    JsonNode payload = JSON.readTree(compensation.getPayload());
+    assertThat(payload.get("credentialGroupId").asLong()).isEqualTo(91L);
+    assertThat(compensation.getSlotId()).isEqualTo(operation.getSlotId());
+  }
+
+  @Test
   void lateAcquireWithoutSlotUsernameStillCompensates() {
     OperationEntity operation =
         saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
@@ -1307,7 +1481,7 @@ class AgentOperationServiceTest {
   }
 
   @Test
-  void noCompensationForNonAcquire() {
+  void noCompensationForLateProvisionWithoutAllocatingSlot() {
     OperationEntity operation =
         saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.CANCELLED);
 
@@ -1316,6 +1490,75 @@ class AgentOperationServiceTest {
 
     assertThat(operations).hasSize(1);
     assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    verify(slotRepository).findById(SLOT_ID);
+    verify(jsonRpcServer, never()).invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any());
+  }
+
+  @Test
+  void lateAcquirePhaseProvisionSuccessTriggersCompensation() {
+    OperationEntity operation =
+        saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.CANCELLED);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+
+    OperationEntity compensation = onlyDeprovision();
+    JsonNode payload = JSON.readTree(compensation.getPayload());
+    assertThat(payload.get("category").asString()).isEqualTo("engine-test");
+    assertThat(payload.get("spec").get("resourceName").asString()).isEqualTo("kg-spec");
+    assertThat(payload.get("credentialGroupId").asLong()).isEqualTo(91L);
+    assertThat(payload.get("tenantId").asString()).isEqualTo("tenant-a");
+    assertThat(payload.get("resourceName").asString()).isEqualTo("kg-real");
+    assertThat(payload.get("slotUsername").asString()).isEqualTo("slot-user");
+    assertThat(payload.get("compensation").asBoolean()).isTrue();
+    assertThat(payload.has("credentials")).isFalse();
+    verify(jsonRpcServer, times(1))
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
+  void lateAcquirePhaseProvisionSuccessWithoutCredentialsOrGroupStillCompensates() {
+    OperationEntity operation =
+        saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.CANCELLED);
+    SlotEntity slot = allocatingSlot();
+    slot.setCredentials(null);
+    slot.setCredentialGroupId(null);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(slot));
+
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+
+    JsonNode payload = JSON.readTree(onlyDeprovision().getPayload());
+    assertThat(payload.get("resourceName").asString()).isEqualTo("kg-real");
+    assertThat(payload.get("slotUsername").isNull()).isTrue();
+    assertThat(payload.get("credentialGroupId").isNull()).isTrue();
+  }
+
+  @Test
+  void lateAcquirePhaseProvisionSuccessDoesNotDuplicateActiveDeprovision() {
+    OperationEntity operation =
+        saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.CANCELLED);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+    saveDeprovision("kg-real", OperationStatus.SENT);
+
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+
+    assertThat(deprovisions()).hasSize(1);
+    verify(jsonRpcServer, never())
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
+  void lateProvisionSuccessForTerminalSlotDoesNotCompensate() {
+    OperationEntity operation =
+        saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.CANCELLED);
+    SlotEntity slot = allocatingSlot();
+    slot.setStatus(SlotStatus.ALLOCATED);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(slot));
+
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+
+    assertThat(operations).hasSize(1);
     verify(jsonRpcServer, never()).invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any());
   }
 
@@ -1330,6 +1573,32 @@ class AgentOperationServiceTest {
     assertThat(operations).hasSize(1);
     assertThat(operation.getResult()).isEqualTo("{\"error\":{\"httpStatus\":500}}");
     verify(jsonRpcServer, never()).invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any());
+  }
+
+  @Test
+  void lateAcquireCleanupFailureWithRecoveryTriggersCompensation() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(acquirePayload(null));
+    String failedResult =
+        """
+        {"httpStatus":500,"messageKey":"java.lang.IllegalStateException",
+         "message":"acquire result serialization failed",
+         "acquireRecovery":{"resourceName":"kg-recovery",
+           "credentials":{"username":"real-user","password":"real-pass","token":null}}}
+        """;
+
+    service.recordLateResult(AGENT_A, operation.getId(), false, failedResult);
+    service.recordLateResult(AGENT_A, operation.getId(), false, failedResult);
+
+    assertThat(deprovisions()).hasSize(1);
+    OperationEntity compensation = onlyDeprovision();
+    JsonNode payload = JSON.readTree(compensation.getPayload());
+    assertThat(payload.get("resourceName").asString()).isEqualTo("kg-recovery");
+    assertThat(payload.get("slotUsername").asString()).isEqualTo("real-user");
+    assertThat(payload.get("compensation").asBoolean()).isTrue();
+    verify(jsonRpcServer)
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
   }
 
   @Test
@@ -1626,6 +1895,107 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void reconcileNotReceivedAbortDeprovisionRetriesAllocatingSlot() {
+    OperationEntity operation =
+        saveOperation(OperationType.DEPROVISION, AGENT_A, OperationStatus.DISCONNECTED);
+    operation.setPayload(
+        """
+        {"category":"engine-test","spec":{"category":"engine-test","resourceName":"kg-spec"},
+         "credentialGroupId":91,"tenantId":"tenant-a","resourceName":"kg-real",
+         "slotUsername":"slot-user"}
+        """);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+
+    service.reconcileOps(
+        AGENT_A, List.of(new AgentMessages.OpReport(operation.getId(), "notReceived", null, null)));
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    List<OperationEntity> deprovisions = deprovisions();
+    assertThat(deprovisions).hasSize(2);
+    OperationEntity retry =
+        deprovisions.stream()
+            .filter(
+                candidate -> JSON.readTree(candidate.getPayload()).path("compensation").asBoolean())
+            .findFirst()
+            .orElseThrow();
+    JsonNode payload = JSON.readTree(retry.getPayload());
+    assertThat(retry.getStatus()).isEqualTo(OperationStatus.SENT);
+    assertThat(payload.get("compensation").asBoolean()).isTrue();
+    assertThat(payload.get("resourceName").asString()).isEqualTo("kg-real");
+    assertThat(payload.get("slotUsername").asString()).isEqualTo("slot-user");
+    verify(jsonRpcServer, times(1))
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
+  void reconcileNotReceivedAbortDeprovisionSkipsActiveCompensation() {
+    OperationEntity operation =
+        saveOperation(OperationType.DEPROVISION, AGENT_A, OperationStatus.DISCONNECTED);
+    operation.setPayload(
+        """
+        {"category":"engine-test","spec":{"category":"engine-test","resourceName":"kg-spec"},
+         "credentialGroupId":91,"tenantId":"tenant-a","resourceName":"kg-real",
+         "slotUsername":"slot-user"}
+        """);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+    saveDeprovision("kg-real", OperationStatus.SENT);
+
+    service.reconcileOps(
+        AGENT_A, List.of(new AgentMessages.OpReport(operation.getId(), "notReceived", null, null)));
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    assertThat(deprovisions()).hasSize(2);
+    verify(jsonRpcServer, never())
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
+  void reconcileNotReceivedAbortDeprovisionForTerminalSlotDoesNotRetry() {
+    OperationEntity operation =
+        saveOperation(OperationType.DEPROVISION, AGENT_A, OperationStatus.DISCONNECTED);
+    operation.setPayload(
+        """
+        {"category":"engine-test","spec":{"category":"engine-test","resourceName":"kg-spec"},
+         "credentialGroupId":91,"tenantId":"tenant-a","resourceName":"kg-real",
+         "slotUsername":"slot-user"}
+        """);
+    SlotEntity slot = allocatingSlot();
+    slot.setStatus(SlotStatus.ALLOCATED);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(slot));
+
+    service.reconcileOps(
+        AGENT_A, List.of(new AgentMessages.OpReport(operation.getId(), "notReceived", null, null)));
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    assertThat(operations).hasSize(1);
+    verify(jsonRpcServer, never())
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
+  void reconcileNotReceivedAbortDeprovisionRetriesWithoutSlotUsername() {
+    OperationEntity operation =
+        saveOperation(OperationType.DEPROVISION, AGENT_A, OperationStatus.DISCONNECTED);
+    operation.setPayload(
+        """
+        {"category":"engine-test","spec":{"category":"engine-test","resourceName":"kg-spec"},
+         "credentialGroupId":91,"tenantId":"tenant-a","resourceName":"kg-real"}
+        """);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+
+    service.reconcileOps(
+        AGENT_A, List.of(new AgentMessages.OpReport(operation.getId(), "notReceived", null, null)));
+
+    OperationEntity retry =
+        deprovisions().stream()
+            .filter(
+                candidate -> JSON.readTree(candidate.getPayload()).path("compensation").asBoolean())
+            .findFirst()
+            .orElseThrow();
+    assertThat(JSON.readTree(retry.getPayload()).get("slotUsername").isNull()).isTrue();
+  }
+
+  @Test
   void reconcileInflightKeepsUnresolvedRow() {
     OperationEntity displaced =
         saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.DISCONNECTED);
@@ -1699,6 +2069,23 @@ class AgentOperationServiceTest {
 
     assertThat(displaced.getStatus()).isEqualTo(OperationStatus.SUCCEEDED);
     assertThat(operations).hasSize(1);
+  }
+
+  @Test
+  void reconcileCompletedProvisionSuccessCompensatesAllocatingSlotOnlyOnce() {
+    OperationEntity displaced =
+        saveOperation(OperationType.PROVISION, AGENT_A, OperationStatus.DISCONNECTED);
+    when(slotRepository.findById(SLOT_ID)).thenReturn(Optional.of(allocatingSlot()));
+    AgentMessages.OpReport report =
+        new AgentMessages.OpReport(displaced.getId(), "completed", "SUCCEEDED", "{}");
+
+    service.reconcileOps(AGENT_A, List.of(report));
+    service.reconcileOps(AGENT_A, List.of(report));
+
+    assertThat(displaced.getStatus()).isEqualTo(OperationStatus.SUCCEEDED);
+    assertThat(deprovisions()).hasSize(1);
+    verify(jsonRpcServer, times(1))
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
   }
 
   @Test
@@ -2637,6 +3024,339 @@ class AgentOperationServiceTest {
     assertThat(service.snapshotSizeBytes(SLOT_ID, "ref-new")).isNull();
   }
 
+  private static final String ACQUIRE_RESULT_REAL =
+      "{\"credentials\":{\"username\":\"kg_shared\",\"password\":\"pw\"},"
+          + "\"resourceName\":\"kg_12345678_real\",\"connection\":{\"category\":\"engine-test\"}}";
+
+  private OperationEntity saveAcquire(OperationStatus status, String result, Instant finishedAt) {
+    OperationEntity row = saveOperation(OperationType.ACQUIRE, AGENT_A, status);
+    row.setResult(result);
+    row.setFinishedAt(finishedAt);
+    return row;
+  }
+
+  @Test
+  void latestSucceededAcquireResult_returnsNewestSucceededRow() {
+    newServiceWithAcquireResultMapper();
+    saveAcquire(
+        OperationStatus.SUCCEEDED,
+        "{\"credentials\":{\"username\":\"old\"},\"resourceName\":\"kg_old\"}",
+        Instant.parse("2026-01-01T00:00:10Z"));
+    saveAcquire(
+        OperationStatus.SUCCEEDED, ACQUIRE_RESULT_REAL, Instant.parse("2026-01-01T00:00:30Z"));
+
+    Optional<AcquireResult> out = service.latestSucceededAcquireResult(SLOT_ID);
+
+    assertThat(out).isPresent();
+    assertThat(out.get().resourceName()).isEqualTo("kg_12345678_real");
+    assertThat(out.get().credentials().username()).isEqualTo("kg_shared");
+    assertThat(out.get().credentials().password()).isEqualTo("pw");
+    assertThat(out.get().connection()).isInstanceOf(EngineTestConnection.class);
+  }
+
+  @Test
+  void latestSucceededAcquireResult_ignoresFailedAndCancelledRows() {
+    newServiceWithAcquireResultMapper();
+    saveAcquire(
+        OperationStatus.SUCCEEDED,
+        "{\"resourceName\":\"kg_succeeded\"}",
+        Instant.parse("2026-01-01T00:00:10Z"));
+    saveAcquire(OperationStatus.FAILED, "{\"error\":{}}", Instant.parse("2026-01-01T00:00:20Z"));
+    saveAcquire(
+        OperationStatus.CANCELLED,
+        "{\"resourceName\":\"kg_late_success\"}",
+        Instant.parse("2026-01-01T00:00:40Z"));
+
+    assertThat(service.latestSucceededAcquireResult(SLOT_ID))
+        .hasValueSatisfying(out -> assertThat(out.resourceName()).isEqualTo("kg_succeeded"));
+
+    operations.clear();
+    saveAcquire(
+        OperationStatus.CANCELLED, ACQUIRE_RESULT_REAL, Instant.parse("2026-01-01T00:00:40Z"));
+    assertThat(service.latestSucceededAcquireResult(SLOT_ID)).isEmpty();
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_readsRealWriteBack() {
+    newServiceWithAcquireResultMapper();
+    saveAcquire(
+        OperationStatus.FAILED,
+        """
+        {"error":{"httpStatus":500,"acquireRecovery":{
+          "resourceName":"kg_failed_real",
+          "credentials":{"username":"failed-user","password":"failed-pw","token":null}}}}
+        """,
+        Instant.parse("2026-01-01T00:00:30Z"));
+
+    Optional<AcquireResult> out = service.latestFailedAcquireRecovery(SLOT_ID);
+
+    assertThat(out).isPresent();
+    assertThat(out.get().resourceName()).isEqualTo("kg_failed_real");
+    assertThat(out.get().credentials().username()).isEqualTo("failed-user");
+    assertThat(out.get().credentials().password()).isEqualTo("failed-pw");
+    assertThat(out.get().connection()).isNull();
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_withoutRecoveryReturnsEmpty() {
+    saveAcquire(
+        OperationStatus.FAILED,
+        "{\"error\":{\"httpStatus\":500,\"messageKey\":\"driver failed\"}}",
+        Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThat(service.latestFailedAcquireRecovery(SLOT_ID)).isEmpty();
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_nullResultReturnsEmpty() {
+    saveAcquire(OperationStatus.FAILED, null, Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThat(service.latestFailedAcquireRecovery(SLOT_ID)).isEmpty();
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_malformedJsonFailsFastWithoutLeakingResult() {
+    saveAcquire(OperationStatus.FAILED, "secret-not-json", Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThatThrownBy(() -> service.latestFailedAcquireRecovery(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("corrupt FAILED ACQUIRE acquireRecovery")
+        .hasMessageNotContaining("secret-not-json");
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_malformedResourceNameFailsFast() {
+    saveAcquire(
+        OperationStatus.FAILED,
+        "{\"error\":{\"acquireRecovery\":{\"resourceName\":\" \",\"credentials\":null}}}",
+        Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThatThrownBy(() -> service.latestFailedAcquireRecovery(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("resourceName");
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_unreadableCredentialsFailsFast() {
+    saveAcquire(
+        OperationStatus.FAILED,
+        "{\"error\":{\"acquireRecovery\":{\"resourceName\":\"kg-real\",\"credentials\":\"bad\"}}}",
+        Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThatThrownBy(() -> service.latestFailedAcquireRecovery(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("credentials");
+  }
+
+  @Test
+  void latestFailedAcquireRecovery_acceptsBareErrorAndNullCredentials() {
+    saveAcquire(
+        OperationStatus.FAILED,
+        "{\"acquireRecovery\":{\"resourceName\":\"kg-bare\",\"credentials\":null}}",
+        Instant.parse("2026-01-01T00:00:30Z"));
+
+    assertThat(service.latestFailedAcquireRecovery(SLOT_ID))
+        .hasValueSatisfying(
+            out -> {
+              assertThat(out.resourceName()).isEqualTo("kg-bare");
+              assertThat(out.credentials()).isNull();
+            });
+  }
+
+  @Test
+  void lateAcquireCleanupFailureWithMalformedRecoveryDoesNotCompensate() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(acquirePayload(null));
+
+    service.recordLateResult(
+        AGENT_A,
+        operation.getId(),
+        false,
+        "{\"error\":{\"httpStatus\":500,\"acquireRecovery\":{\"resourceName\":\" \",\"credentials\":null}}}");
+
+    assertThat(deprovisions()).isEmpty();
+    verify(jsonRpcServer, never()).invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any());
+  }
+
+  @Test
+  void lateAcquireCleanupFailureWithActiveDeprovisionDoesNotDuplicateCompensation() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload(acquirePayload(null));
+    saveDeprovision("kg-active", OperationStatus.SENT);
+
+    service.recordLateResult(
+        AGENT_A,
+        operation.getId(),
+        false,
+        """
+        {"error":{"httpStatus":500,"acquireRecovery":{
+          "resourceName":"kg-active","credentials":{"username":"u1","password":"p1","token":null}}}}
+        """);
+
+    assertThat(deprovisions()).hasSize(1);
+  }
+
+  @Test
+  void remoteFailureWithMalformedAcquireRecoveryKeepsOriginalFailure() {
+    ObjectNode error = JSON.createObjectNode();
+    error.put("httpStatus", 500);
+    error.put("messageKey", "java.lang.IllegalStateException");
+    error.put("message", "original failure");
+    error.putObject("acquireRecovery").putNull("resourceName");
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("original failure")
+        .satisfies(
+            exception ->
+                assertThat(exception.getSuppressed())
+                    .noneMatch(AcquireRecoveryException.class::isInstance));
+  }
+
+  @Test
+  void remoteFailureWithNullRecoveryCredentialsAttachesMarker() {
+    ObjectNode error = JSON.createObjectNode();
+    error.put("httpStatus", 500);
+    error.put("messageKey", "java.lang.IllegalStateException");
+    error.put("message", "original failure");
+    ObjectNode recovery = error.putObject("acquireRecovery");
+    recovery.put("resourceName", "kg-no-credentials");
+    recovery.putNull("credentials");
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenReturn(
+            CompletableFuture.completedFuture(
+                JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error))));
+
+    assertThatThrownBy(
+            () ->
+                service.executeAndAwait(
+                    "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)))
+        .isInstanceOf(InternalErrorException.class)
+        .satisfies(
+            exception -> {
+              AcquireRecoveryException marker =
+                  Arrays.stream(exception.getSuppressed())
+                      .filter(AcquireRecoveryException.class::isInstance)
+                      .map(AcquireRecoveryException.class::cast)
+                      .findFirst()
+                      .orElseThrow();
+              assertThat(marker.acquireResult().resourceName()).isEqualTo("kg-no-credentials");
+              assertThat(marker.acquireResult().credentials()).isNull();
+            });
+  }
+
+  @Test
+  void latestSucceededAcquireResult_noRows_returnsEmpty() {
+    newServiceWithAcquireResultMapper();
+
+    assertThat(service.latestSucceededAcquireResult(SLOT_ID)).isEmpty();
+  }
+
+  @Test
+  void latestSucceededAcquireResult_corruptResult_failsFast() {
+    newServiceWithAcquireResultMapper();
+
+    saveAcquire(
+        OperationStatus.SUCCEEDED, "{\"resourceName\":", Instant.parse("2026-01-01T00:00:10Z"));
+    assertThatThrownBy(() -> service.latestSucceededAcquireResult(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("SUCCEEDED ACQUIRE")
+        .hasMessageContaining("test-op-1");
+
+    operations.clear();
+    saveAcquire(OperationStatus.SUCCEEDED, null, Instant.parse("2026-01-01T00:00:10Z"));
+    assertThatThrownBy(() -> service.latestSucceededAcquireResult(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("no result");
+
+    operations.clear();
+    saveAcquire(
+        OperationStatus.SUCCEEDED,
+        "{\"resourceName\":\"kg_x\",\"connection\":{\"category\":\"unregistered-cat\"}}",
+        Instant.parse("2026-01-01T00:00:10Z"));
+    assertThatThrownBy(() -> service.latestSucceededAcquireResult(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("SUCCEEDED ACQUIRE");
+  }
+
+  @Test
+  void latestSucceededAcquireResult_unusableResult_failsFast() {
+    newServiceWithAcquireResultMapper();
+    for (String unusable :
+        List.of(
+            "null",
+            "{}",
+            "{\"resourceName\":\" \"}",
+            "{\"credentials\":{\"username\":\"kg_shared\",\"password\":\"pw\"}}")) {
+      operations.clear();
+      OperationEntity row =
+          saveAcquire(OperationStatus.SUCCEEDED, unusable, Instant.parse("2026-01-01T00:00:10Z"));
+
+      assertThatThrownBy(() -> service.latestSucceededAcquireResult(SLOT_ID))
+          .as("unusable result must fail fast: %s", unusable)
+          .isInstanceOf(InternalErrorException.class)
+          .satisfies(
+              error ->
+                  assertThat(((InternalErrorException) error).getErrorCode())
+                      .isEqualTo(SystemErrorCode.ILLEGAL_STATE))
+          .hasMessageContaining("SUCCEEDED ACQUIRE")
+          .hasMessageContaining(SLOT_ID)
+          .hasMessageContaining(row.getId())
+          .satisfies(error -> assertThat(error.getCause()).as("无异常链").isNull());
+    }
+  }
+
+  @Test
+  void latestSucceededAcquireResult_parseFailure_leaksNoResultContent() {
+    newServiceWithAcquireResultMapper();
+    String secret = "SECRET-PW-" + Integer.toHexString(0x9f3a7c);
+    String passwordKey = "\"password\"";
+    String malformed =
+        "{\"credentials\":{\"username\":\"kg_shared\","
+            + passwordKey
+            + "\""
+            + secret
+            + "\"},\"resourceName\":}";
+    OperationEntity row =
+        saveAcquire(OperationStatus.SUCCEEDED, malformed, Instant.parse("2026-01-01T00:00:10Z"));
+
+    assertThatThrownBy(() -> service.latestSucceededAcquireResult(SLOT_ID))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("SUCCEEDED ACQUIRE")
+        .hasMessageContaining(SLOT_ID)
+        .hasMessageContaining(row.getId())
+
+        .hasMessageMatching(
+            "(?s).*tools\\.jackson\\.[A-Za-z.]+Exception at line 1, column [0-9]+.*")
+        .hasMessageNotContaining(secret)
+        .hasMessageNotContaining(passwordKey)
+        .hasMessageNotContaining("kg_shared")
+        .hasMessageNotContaining(malformed)
+        .satisfies(error -> assertThat(error.getCause()).as("原始 JacksonException 不得进异常链").isNull())
+        .satisfies(error -> assertThat(error.getSuppressed()).as("无 suppressed").isEmpty());
+  }
+
+  private static SlotEntity allocatingSlot() {
+    SlotEntity slot = new SlotEntity();
+    slot.setCategory("engine-test");
+    slot.setSpec(new EngineTestSlotSpec("kg-spec", null));
+    slot.setStatus(SlotStatus.ALLOCATING);
+    slot.setResourceName("kg-real");
+    slot.setCredentials(new SlotCredentials("slot-user", "slot-pass", null));
+    slot.setTenantId("tenant-a");
+    slot.setCredentialGroupId(91L);
+    return slot;
+  }
+
   private void newService() {
     newServiceWith(new EmbeddedAgentProperties(), null, null);
   }
@@ -2649,19 +3369,36 @@ class AgentOperationServiceTest {
       EmbeddedAgentProperties embeddedProperties,
       AgentSnapshotReconciler reconciler,
       AgentStripeExecutor stripes) {
+    newServiceWith(embeddedProperties, JSON, reconciler, stripes);
+  }
+
+  private void newServiceWith(
+      EmbeddedAgentProperties embeddedProperties,
+      ObjectMapper mapper,
+      AgentSnapshotReconciler reconciler,
+      AgentStripeExecutor stripes) {
     service =
         new AgentOperationService(
             repository,
+            slotRepository,
             snapshotRepository,
             properties,
             embeddedProperties,
-            JSON,
+            mapper,
             auditService,
             auditEventRepository,
             jsonRpcServer,
             metrics,
             reconciler == null ? emptyProvider() : providerOf(reconciler),
             stripes == null ? emptyProvider() : providerOf(stripes));
+  }
+
+  private void newServiceWithAcquireResultMapper() {
+    newServiceWith(
+        new EmbeddedAgentProperties(),
+        JsonMapper.builder().registerSubtypes(EngineTestConnection.class).build(),
+        null,
+        null);
   }
 
   private static <T> ObjectProvider<T> providerOf(T value) {
@@ -2724,6 +3461,16 @@ class AgentOperationServiceTest {
     error.put("messageKey", messageKey);
     error.put("message", message);
     error.set("args", JSON.valueToTree(args));
+    return CompletableFuture.completedFuture(
+        JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error)));
+  }
+
+  private static CompletableFuture<JsonRpcResponse> credentialGroupInProgressResponse() {
+    ObjectNode error = JSON.createObjectNode();
+    error.put("httpStatus", 409);
+    error.put("messageKey", "kailash.slot.transitional");
+    error.put("message", "credential group 17 is creating or releasing");
+    error.put("credentialGroupInProgress", true);
     return CompletableFuture.completedFuture(
         JsonRpcResponse.failure(1L, new JsonRpcError(-32000, "peer error", error)));
   }

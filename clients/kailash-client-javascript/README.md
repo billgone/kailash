@@ -52,7 +52,54 @@ await new Promise((resolve, reject) => {
 });
 ```
 
-The generated api methods are callback-style. `KailashClient.builder()` is
+## `KailashSlot`
+
+`KailashSlot.acquire(client, request)` returns an object holding the acquired
+`Slot` and exposes `slotId`, `resourceName`, `expiresAt`, and `release()`:
+
+```js
+import { KailashClient, Credentials } from "kailash-client-js/wrapper";
+import { KailashSlot } from "kailash-client-js/slot";
+
+const client = await KailashClient.builder(
+  "http://localhost:18080",
+  Credentials.password("user", "password"),
+).build();
+const slot = await KailashSlot.acquire(client, {
+  spec: {
+    category: "demo",
+    callerApp: "my-app",
+    callerRun: "run-1",
+    timeoutSeconds: 600,
+  },
+});
+console.log(slot.slotId, slot.resourceName, slot.expiresAt);
+
+try {
+  console.log(slot);
+} finally {
+  await slot.release();
+}
+```
+
+Close every connection using the slot before calling `release()`. The
+`release()` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and rethrows
+the original error, so the same instance can retry. A call while `RELEASING`
+or after `RELEASED` throws `SlotStateError` with `state` set to `"RELEASING"`
+or `"RELEASED"`, without sending another request. `ACTIVE` only means the
+client allows another request: the server may already have released the slot,
+and 404/409 are not treated as success.
+
+`console.log(slot)` uses redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `***`, while `slot.slot` remains the
+unchanged response DTO. `urls` and `credentials` can be absent; validate the
+fields your category needs after acquiring, and call `release()` if validation
+fails. The generated `client.slots.acquire` / `client.slots.release` APIs
+remain available for one-shot acquire/release without local state tracking.
+
+The generated api methods are callback-style. `KailashSlot` wraps them in
+promises, so acquisition and release use `await`. `KailashClient.builder()` is
 synchronous and sends no requests; `await builder.build()` logs in when password
 credentials are supplied and returns the facade. The `spec` object is a
 polymorphic payload keyed by `category` — every category has its own shape.

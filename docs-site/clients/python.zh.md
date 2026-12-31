@@ -47,6 +47,48 @@ finally:
 
 `AcquireRequest` 还接受可选的 `idempotency_key`。Python 和 Rust 的本地字段均使用这个名称，JSON 字段名为 `idempotencyKey`。键绑定的 slot 仍有效时，用同一个键和未修改的 spec 重发会返回既有 slot，不会再创建一个。每次独立获取使用一个键；语义与用法见[幂等 acquire](../concepts/slots-lifecycle.zh.md#idempotent-acquire)。
 
+## `KailashSlot`
+
+`KailashSlot.acquire(client, acquire_request)` 返回已申请的 slot，并提供 `release()`
+方法。可以直接读 `slot_id` 和 `resource_name`，也可以用 `slot` 取原始生成层 DTO：
+
+```python
+from kailash_client import AcquireRequest, Credentials, KailashClient, KailashSlot, RedisSlotSpec, SlotSpec
+
+client = KailashClient.builder(
+    "http://localhost:48080",
+    Credentials.password("<user>", "<password>"),
+).build()
+
+resource = KailashSlot.acquire(
+    client,
+    AcquireRequest(
+        spec=SlotSpec(
+            RedisSlotSpec(caller_app="my-app", caller_run="run-1", timeout_seconds=600)
+        ),
+        idempotency_key="run-1:redis-main",
+    ),
+)
+try:
+    print(resource.slot_id, resource.resource_name)
+finally:
+    resource.release()
+```
+
+| 调 `release()` 时的状态 | 结果 |
+| --- | --- |
+| `ACTIVE` | 原子改成 `RELEASING`，再请求服务端；成功改成 `RELEASED`，失败改回 `ACTIVE` 并原样抛出错误。 |
+| `RELEASING` | 立即抛 `.state == "RELEASING"` 的 `SlotStateError`，不发请求。 |
+| `RELEASED` | 立即抛 `.state == "RELEASED"` 的 `SlotStateError`，不发请求。 |
+
+`SlotStateError` 继承 `RuntimeError`，是本地状态错误，不是 `ApiException`。`ACTIVE`
+只表示客户端允许再次发起请求，不保证服务端还留着该 slot；client 不自动查询对账，
+也不把 `404` 当成功。`print(resource)` 使用脱敏后的调试输出：密码和带凭证的 `Auth`
+URL 显示 `***`，原始 DTO 不变。
+
+调用 `release()` 前先关闭所有使用该 slot 的连接；`credentials` 和 `urls` 可能缺失，
+按你的 category 检查需要的字段。
+
 ## `KailashClient` 门面 { #the-kailashclient-facade }
 
 门面组装生成层的 `Configuration` / `ApiClient`，并把每个生成 api 挂成属性：`client.slots`、`client.snapshots`、`client.categories`、`client.instances`、`client.users`、`client.auth`、`client.slot_list`、`client.probes`、`client.audit`、`client.cdp`。不传 `base_url` 时缺省 `http://localhost:18080`。

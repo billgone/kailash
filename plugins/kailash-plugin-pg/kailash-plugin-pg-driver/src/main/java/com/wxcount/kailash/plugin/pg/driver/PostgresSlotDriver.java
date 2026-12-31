@@ -7,10 +7,12 @@ package com.wxcount.kailash.plugin.pg.driver;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.pg.PgConnection;
 import com.wxcount.kailash.plugin.pg.PgIdentifierValidator;
 import com.wxcount.kailash.plugin.pg.PgSeedPayload;
+import com.wxcount.kailash.plugin.pg.PgSlotSpec;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.driver.SlotDrivers;
@@ -25,14 +27,18 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -49,9 +55,8 @@ import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -107,16 +112,13 @@ public class PostgresSlotDriver implements SlotDriver {
     return null;
   }
 
-  private final CredentialGroupStore groupStore;
+  private final CredentialGroupMembership groupMembership;
 
   private final PgPluginProperties properties;
 
   private final MeterRegistry meterRegistry;
 
   private final InstanceCatalog catalog;
-
-  private final ConcurrentMap<String, CredentialGroupRegistry> groupsByInstance =
-      new ConcurrentHashMap<>();
 
   private final PgInstanceConnections connections;
 
@@ -139,13 +141,13 @@ public class PostgresSlotDriver implements SlotDriver {
 
   public PostgresSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       MeterRegistry meterRegistry) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         instance -> PgInstanceConnections.adminJdbcTemplate(instance, properties.getPoolSize()),
@@ -157,14 +159,14 @@ public class PostgresSlotDriver implements SlotDriver {
 
   public PostgresSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       MeterRegistry meterRegistry) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         jdbcFactory,
@@ -176,7 +178,7 @@ public class PostgresSlotDriver implements SlotDriver {
 
   public PostgresSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
@@ -184,7 +186,7 @@ public class PostgresSlotDriver implements SlotDriver {
       MeterRegistry meterRegistry) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         jdbcFactory,
@@ -196,7 +198,7 @@ public class PostgresSlotDriver implements SlotDriver {
 
   public PostgresSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
@@ -204,7 +206,7 @@ public class PostgresSlotDriver implements SlotDriver {
       SchemaDdlSource schemaDdlSource,
       MeterRegistry meterRegistry) {
     this.catalog = catalog;
-    this.groupStore = groupStore;
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.properties = properties;
     this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, jdbcFactory);
@@ -215,7 +217,7 @@ public class PostgresSlotDriver implements SlotDriver {
 
   public PostgresSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       PgPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
@@ -224,7 +226,7 @@ public class PostgresSlotDriver implements SlotDriver {
       SchemaDdlSource schemaDdlSource,
       MeterRegistry meterRegistry) {
     this.catalog = catalog;
-    this.groupStore = groupStore;
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.properties = properties;
     this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
     this.connections = new PgInstanceConnections(jdbcFactory, probeJdbcFactory);
@@ -234,13 +236,34 @@ public class PostgresSlotDriver implements SlotDriver {
   }
 
   private <T> T timeDriverPhase(String operation, String phase, Supplier<T> action) {
+    return timeDriverPhase(operation, phase, action, true);
+  }
+
+  private <T> T timeDriverPhase(
+      String operation, String phase, Supplier<T> action, boolean timerFailureFatal) {
     long startNanos = System.nanoTime();
     String outcome = "failure";
+    RuntimeException actionFailure = null;
     try {
       T result = action.get();
       outcome = "success";
       return result;
+    } catch (RuntimeException e) {
+      actionFailure = e;
+      throw e;
     } finally {
+      recordDriverPhase(operation, phase, outcome, startNanos, actionFailure, timerFailureFatal);
+    }
+  }
+
+  private void recordDriverPhase(
+      String operation,
+      String phase,
+      String outcome,
+      long startNanos,
+      RuntimeException actionFailure,
+      boolean timerFailureFatal) {
+    try {
       Timer.builder("kailash.postgresql.driver")
           .tag("operation", operation)
           .tag("phase", phase)
@@ -248,6 +271,21 @@ public class PostgresSlotDriver implements SlotDriver {
           .register(meterRegistry)
           .record(
               TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), TimeUnit.MILLISECONDS);
+    } catch (RuntimeException timerFailure) {
+      if (actionFailure != null) {
+
+        suppressSecondary(actionFailure, timerFailure);
+      } else if (timerFailureFatal) {
+
+        throw timerFailure;
+      } else {
+
+        log.error(
+            "[pg-driver] phase timer failed after successful action, continuing: operation={}, phase={}",
+            operation,
+            phase,
+            timerFailure);
+      }
     }
   }
 
@@ -474,12 +512,6 @@ public class PostgresSlotDriver implements SlotDriver {
     return connections.forInstance(catalog.require(CATEGORY_ID, instance.name()));
   }
 
-  private CredentialGroupRegistry groupsFor(InstanceHandle instance) {
-    String instanceName = instance.name();
-    return groupsByInstance.computeIfAbsent(
-        instanceName, k -> new CredentialGroupRegistry(CATEGORY_ID, k, groupStore));
-  }
-
   @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public AcquireResult acquire(ShellRequest req) {
@@ -491,10 +523,13 @@ public class PostgresSlotDriver implements SlotDriver {
           "postgresql driver does not support precreateResource=false (acquire always creates an empty schema resource)");
     }
 
+    if (spec.requestedCredentials() != null && spec.requestedCredentials().username() != null) {
+      validateRoleNameLength(spec.requestedCredentials().username());
+    }
+
     String suffix =
         spec.suffix() == null ? null : PgIdentifierValidator.validate(spec.suffix(), "suffix");
     JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
-    CredentialGroupRegistry groups = groupsFor(req.instance());
 
     String tenantId = req.tenantId();
     boolean requestedCreds = spec.requestedCredentials() != null;
@@ -517,51 +552,48 @@ public class PostgresSlotDriver implements SlotDriver {
                       .replace('-', '_'));
       PgIdentifierValidator.validate(schema, "schema");
 
-      CredentialGroupRegistry.GroupMembership membership =
-          timeDriverPhase(
-              "acquire",
-              "credentials",
-              () ->
-                  groups.joinGroup(
-                      spec.requestedCredentials(),
-                      () -> {
-
-                        String probe =
-                            SlotNameDeriver.derive(
-                                req.slotId(), null, c -> roleExistsByCandidate(jdbc, c));
-                        return new SlotCredentials(
-                            ROLE_PREFIX + SlotNameDeriver.hexOf(probe),
-                            UUID.randomUUID().toString().replace("-", ""),
-                            null);
-                      },
-                      tenantId));
-      boolean newGroup = membership.newGroup();
+      AtomicReference<GroupMembership> membershipRef = new AtomicReference<>();
+      try {
+        timeDriverPhase(
+            "acquire",
+            "credentials",
+            () -> {
+              GroupMembership joined = joinGroup(req, jdbc);
+              membershipRef.set(joined);
+              return joined;
+            });
+      } catch (RuntimeException e) {
+        GroupMembership joined = membershipRef.get();
+        if (joined != null) {
+          leaveGroupAfterFailure(req, joined, !joined.createAccount(), e);
+        }
+        throw e;
+      }
+      GroupMembership membership = membershipRef.get();
+      boolean newGroup = membership.createAccount();
 
       PgInstanceAddress address;
       try {
         address = PgInstanceAddress.parse(req.instance().endpoint());
-      } catch (BadRequestException endpointReject) {
-        if (newGroup) {
-          groups.abandonGroup(membership.username(), tenantId);
+
+        if (newGroup
+            && spec.requestedCredentials() != null
+            && roleAccountExists(jdbc, spec.requestedCredentials().username())) {
+          throw new BadRequestException(
+              SlotErrorCode.SPEC_FIELD_INVALID,
+              "requestedCredentials.username already exists on the instance (foreign or infrastructure"
+                  + " account): "
+                  + spec.requestedCredentials().username());
         }
-        throw endpointReject;
-      }
-
-      if (newGroup
-          && spec.requestedCredentials() != null
-          && roleAccountExists(jdbc, spec.requestedCredentials().username())) {
-
-        groups.abandonGroup(membership.username(), tenantId);
-        throw new BadRequestException(
-            SlotErrorCode.SPEC_FIELD_INVALID,
-            "requestedCredentials.username already exists on the instance (foreign or infrastructure"
-                + " account): "
-                + spec.requestedCredentials().username());
+      } catch (RuntimeException e) {
+        leaveGroupAfterFailure(req, membership, !newGroup, e);
+        throw e;
       }
 
       boolean csp = Boolean.TRUE.equals(spec.createSchemaPrivilege());
-      java.util.concurrent.atomic.AtomicReference<String> schemaRef =
-          new java.util.concurrent.atomic.AtomicReference<>(schema);
+
+      AcquireProgress progress = new AcquireProgress();
+      progress.schema = schema;
       try {
         timeDriverPhase(
             "acquire",
@@ -575,7 +607,7 @@ public class PostgresSlotDriver implements SlotDriver {
                     SlotNameDeriver.derive(req.slotId(), suffix, triedCandidates::contains);
                 String candidate = hyphenCandidate.replace('-', '_');
                 PgIdentifierValidator.validate(candidate, "schema");
-                schemaRef.set(candidate);
+                progress.schema = candidate;
                 List<String> ddl = new ArrayList<>();
                 ddl.add("CREATE SCHEMA \"" + candidate + "\"");
                 if (newGroup) {
@@ -628,6 +660,11 @@ public class PostgresSlotDriver implements SlotDriver {
                               try (Statement st = conn.createStatement()) {
 
                                 st.execute(String.join(";\n", ddl));
+
+                                progress.schemaCreated = true;
+                                if (newGroup) {
+                                  progress.roleCreated = true;
+                                }
                                 if (csp) {
 
                                   verifyDatabaseCreatePrivilege(conn, membership.username());
@@ -657,30 +694,46 @@ public class PostgresSlotDriver implements SlotDriver {
               }
             });
       } catch (DataAccessException e) {
-        rollbackAcquire(jdbc, groups, schemaRef.get(), membership, tenantId, req.instance(), e);
+        rollbackAcquire(jdbc, progress, membership, req, e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
-      }
-      timeDriverPhase(
-          "acquire", "credentials", () -> groups.confirmJoin(membership.username(), tenantId));
-      log.info(
-          "[pg-driver] acquire ok: slotId={}, instance={}, role={}, schema={}",
-          req.slotId(),
-          req.instance().name(),
-          membership.username(),
-          schemaRef.get());
+      } catch (RuntimeException e) {
 
-      PgConnection connection =
-          new PgConnection(
-              "postgresql",
-              address.host(),
-              address.port(),
-              address.database(),
-              schemaRef.get() + ",public",
-              address.parameters());
-      return new AcquireResult(
-          new SlotCredentials(membership.username(), membership.password(), null),
-          schemaRef.get(),
-          connection);
+        rollbackAcquire(jdbc, progress, membership, req, e);
+        throw e;
+      }
+
+      try {
+        timeDriverPhase(
+            "acquire",
+            "credentials",
+            () -> {
+              if (membership.shared() && membership.createAccount()) {
+                groupMembership.confirm(
+                    req.credentialGroupId(), req.slotId(), membership.password(), null);
+              }
+            });
+        log.info(
+            "[pg-driver] acquire ok: slotId={}, instance={}, role={}, schema={}",
+            req.slotId(),
+            req.instance().name(),
+            membership.username(),
+            progress.schema);
+        PgConnection connection =
+            new PgConnection(
+                "postgresql",
+                address.host(),
+                address.port(),
+                address.database(),
+                progress.schema + ",public",
+                address.parameters());
+        return new AcquireResult(
+            new SlotCredentials(membership.username(), membership.password(), null),
+            progress.schema,
+            connection);
+      } catch (RuntimeException e) {
+        rollbackAcquire(jdbc, progress, membership, req, e);
+        throw e;
+      }
     } finally {
       if (groupLock != null) {
         groupLock.unlock();
@@ -745,10 +798,25 @@ public class PostgresSlotDriver implements SlotDriver {
   @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public void deprovision(ShellRequest req) {
-    String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    String resourceName = req.resourceName();
+    String slotId = req.slotId();
+
+    if (slotId != null
+        && !slotId.isEmpty()
+        && PgSlotSpec.pendingResourceName(slotId).equals(resourceName)) {
+      if (req.credentialGroupId() != null) {
+        groupMembership.leave(req.credentialGroupId(), slotId, false);
+      } else {
+        log.info(
+            "[pg-driver] deprovision skipped: request carries only the acquire placeholder; no addressable resource in this request, slotId={}, resourceName={}",
+            slotId,
+            resourceName);
+      }
+      return;
+    }
+    String schema = PgIdentifierValidator.validate(resourceName, "resourceName");
     String username = requireSlotUsername(req);
     JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
-    CredentialGroupRegistry groups = groupsFor(req.instance());
     try {
       timeDriverPhase(
           "deprovision",
@@ -764,13 +832,20 @@ public class PostgresSlotDriver implements SlotDriver {
     try {
       boolean groupEmpty;
       try {
-        groupEmpty =
+        CredentialGroupLeaveResult result =
             timeDriverPhase(
-                "deprovision", "credentials", () -> groups.leaveGroup(username, req.tenantId()));
-      } catch (SystemException groupMissing) {
+                "deprovision",
+                "credentials",
+                () ->
+                    req.credentialGroupId() == null
+                        ? new CredentialGroupLeaveResult(true, List.of())
+                        : groupMembership.leave(req.credentialGroupId(), req.slotId(), true),
+                false);
+        groupEmpty = result.last();
+      } catch (NotFoundException groupMissing) {
 
         log.info(
-            "[pg-driver] deprovision group-row-missing recovery: group {} not in store (e.g. meta DB rebuilt while broker role remains), idempotent DROP ROLE IF EXISTS",
+            "[pg-driver] deprovision group-row-missing recovery: role={}, idempotent DROP ROLE IF EXISTS",
             username);
         try {
           timeDriverPhase(
@@ -779,16 +854,11 @@ public class PostgresSlotDriver implements SlotDriver {
               () -> dropRoleIdempotently(jdbc, username, req.instance()));
         } catch (DataAccessException e) {
           log.error(
-              "[pg-driver] deprovision group-row-missing recovery DROP ROLE failed (orphan role may remain, manual cleanup needed): role={}",
+              "[pg-driver] deprovision group-row-missing recovery DROP ROLE failed: role={}",
               username,
               e);
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
         }
-        log.info(
-            "[pg-driver] deprovision ok (group-row-missing recovery path): slotId={}, role={}, schema={}",
-            req.slotId(),
-            username,
-            schema);
         return;
       }
       if (groupEmpty) {
@@ -999,12 +1069,17 @@ public class PostgresSlotDriver implements SlotDriver {
   }
 
   private static String roleLiteral(String username) {
-    if (username.length() > 63) {
+    validateRoleNameLength(username);
+    return "\"" + username.replace("\"", "\"\"") + "\"";
+  }
+
+  private static void validateRoleNameLength(String username) {
+    int utf8Length = username.getBytes(StandardCharsets.UTF_8).length;
+    if (utf8Length > 63) {
       throw new BadRequestException(
           SlotErrorCode.SPEC_FIELD_INVALID,
-          "role name too long (PG identifier <= 63 chars): length=" + username.length());
+          "role name too long (PG identifier <= 63 UTF-8 bytes): utf8Length=" + utf8Length);
     }
-    return "\"" + username.replace("\"", "\"\"") + "\"";
   }
 
   private static String passwordLiteral(String password) {
@@ -1019,39 +1094,147 @@ public class PostgresSlotDriver implements SlotDriver {
             + role);
   }
 
-  private static void rollbackAcquire(
-      JdbcTemplate jdbc,
-      CredentialGroupRegistry groups,
-      String schema,
-      CredentialGroupRegistry.GroupMembership membership,
-      String tenantId,
-      InstanceHandle instance,
-      DataAccessException cause) {
-    log.error(
-        "[pg-driver] acquire failed, rolling back: role={}, schema={}, newGroup={}",
-        membership.username(),
-        schema,
-        membership.newGroup(),
-        cause);
-    try {
-      jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
-    } catch (DataAccessException cleanupFailure) {
-      log.error(
-          "[pg-driver] acquire rollback delete schema failed (orphan schema may remain, manual cleanup needed): schema={}",
-          schema,
-          cleanupFailure);
-    }
-    if (membership.newGroup()) {
-      try {
+  private record GroupMembership(
+      boolean createAccount, String username, String password, boolean shared) {}
 
-        dropRoleIdempotently(jdbc, membership.username(), instance);
-      } catch (DataAccessException cleanupFailure) {
+  private GroupMembership joinGroup(ShellRequest req, JdbcTemplate jdbc) {
+    SlotCredentials requested = req.spec().requestedCredentials();
+    if (req.credentialGroupId() == null) {
+      SlotCredentials credentials =
+          requested != null
+              ? requested
+              : new SlotCredentials(
+                  ROLE_PREFIX
+                      + SlotNameDeriver.hexOf(
+                          SlotNameDeriver.derive(
+                              req.slotId(), null, c -> roleExistsByCandidate(jdbc, c))),
+                  UUID.randomUUID().toString().replace("-", ""),
+                  null);
+      return new GroupMembership(true, credentials.username(), credentials.password(), false);
+    }
+    CredentialGroupJoinResult result =
+        groupMembership.join(
+            req.credentialGroupId(),
+            req.slotId(),
+            requested == null
+                ? UUID.randomUUID().toString().replace("-", "")
+                : requested.password());
+    if (result.decision() == CredentialGroupJoinDecision.IN_PROGRESS) {
+      throw new CredentialGroupInProgressException(req.credentialGroupId(), req.slotId());
+    }
+    return new GroupMembership(
+        result.decision() == CredentialGroupJoinDecision.CREATE,
+        result.username(),
+        result.password(),
+        true);
+  }
+
+  private static final class AcquireProgress {
+
+    private String schema;
+
+    private boolean schemaCreated;
+
+    private boolean roleCreated;
+  }
+
+  private void rollbackAcquire(
+      JdbcTemplate jdbc,
+      AcquireProgress progress,
+      GroupMembership membership,
+      ShellRequest req,
+      RuntimeException cause) {
+    boolean accountCreated = progress.roleCreated || !membership.createAccount();
+    if (progress.schemaCreated || progress.roleCreated || membership.shared()) {
+      log.error(
+          "[pg-driver] acquire failed, rolling back: role={}, schema={}, createAccount={}, schemaCreated={}, roleCreated={}",
+          membership.username(),
+          progress.schema,
+          membership.createAccount(),
+          progress.schemaCreated,
+          progress.roleCreated,
+          cause);
+    } else if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] acquire failed with nothing to roll back (derived group, schema never"
+              + " created): role={}, schema={}",
+          membership.username(),
+          progress.schema,
+          cause);
+    }
+    if (progress.schemaCreated) {
+      try {
+        jdbc.execute("DROP SCHEMA IF EXISTS \"" + progress.schema + "\" CASCADE");
+      } catch (RuntimeException cleanupFailure) {
         log.error(
-            "[pg-driver] acquire rollback delete role failed (orphan role may remain, manual cleanup needed): role={}",
-            membership.username(),
+            "[pg-driver] acquire rollback delete schema failed (orphan schema may remain, manual cleanup needed): schema={}",
+            progress.schema,
             cleanupFailure);
+        suppressSecondary(cause, cleanupFailure);
       }
-      groups.abandonGroup(membership.username(), tenantId);
+    }
+    if (!membership.shared()) {
+      if (progress.roleCreated) {
+        dropRoleAfterRollback(jdbc, membership.username(), req.instance(), cause);
+      }
+      return;
+    }
+    boolean last;
+    try {
+      last = groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated).last();
+    } catch (NotFoundException missingGroup) {
+      last = true;
+    } catch (RuntimeException leaveFailure) {
+      log.error(
+          "[pg-driver] acquire rollback leave failed (slot count may remain elevated, manual cleanup needed): slotId={}, credentialGroupId={}",
+          req.slotId(),
+          req.credentialGroupId(),
+          leaveFailure);
+      suppressSecondary(cause, leaveFailure);
+      return;
+    }
+    if (last && accountCreated) {
+      dropRoleAfterRollback(jdbc, membership.username(), req.instance(), cause);
+    }
+  }
+
+  private void leaveGroupAfterFailure(
+      ShellRequest req,
+      GroupMembership membership,
+      boolean accountCreated,
+      RuntimeException cause) {
+    if (!membership.shared()) {
+      return;
+    }
+    try {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
+    } catch (RuntimeException cleanupFailure) {
+      log.error(
+          "[pg-driver] acquire leave after failure failed: slotId={}, credentialGroupId={}",
+          req.slotId(),
+          req.credentialGroupId(),
+          cleanupFailure);
+      suppressSecondary(cause, cleanupFailure);
+    }
+  }
+
+  private static void dropRoleAfterRollback(
+      JdbcTemplate jdbc, String role, InstanceHandle instance, RuntimeException cause) {
+    try {
+      dropRoleIdempotently(jdbc, role, instance);
+    } catch (RuntimeException cleanupFailure) {
+      log.error(
+          "[pg-driver] acquire rollback delete role failed (orphan role may remain, manual cleanup needed): role={}",
+          role,
+          cleanupFailure);
+      suppressSecondary(cause, cleanupFailure);
+    }
+  }
+
+  @SuppressWarnings("PMD.CompareObjectsWithEquals")
+  private static void suppressSecondary(RuntimeException cause, RuntimeException secondary) {
+    if (cause != secondary) {
+      cause.addSuppressed(secondary);
     }
   }
 }

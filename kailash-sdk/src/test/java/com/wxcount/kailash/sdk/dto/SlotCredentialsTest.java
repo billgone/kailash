@@ -47,6 +47,33 @@ class SlotCredentialsTest {
   }
 
   @Test
+  void toString_masksBothCredentialGroups() {
+    assertEquals(
+        "SlotCredentials(username=***, password=***, token=null)",
+        new SlotCredentials("elastic", "s3cret", null).toString());
+    assertEquals(
+        "SlotCredentials(username=null, password=null, token=***)",
+        new SlotCredentials(null, null, "eyJabc").toString());
+  }
+
+  @Test
+  void emptyUserPassGroup_remainsValidAndRendersNull() {
+    SlotCredentials c = new SlotCredentials("", "", null);
+    assertEquals("SlotCredentials(username=null, password=null, token=null)", c.toString());
+  }
+
+  @Test
+  void emptyTokenGroup_remainsValidAndRendersNull() {
+    SlotCredentials c = new SlotCredentials(null, null, "");
+    assertEquals("SlotCredentials(username=null, password=null, token=null)", c.toString());
+  }
+
+  @Test
+  void emptyStrings_doNotBypassExactlyOneGroupValidation() {
+    assertThrows(BadRequestException.class, () -> new SlotCredentials("", "", ""));
+  }
+
+  @Test
   void toString_maskedNoPlaintext() {
     String s = new SlotCredentials("elastic", "s3cret", null).toString();
     assertTrue(

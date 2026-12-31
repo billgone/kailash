@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -15,7 +15,18 @@ pub enum ListSnapshotsError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn list_slots(configuration: &configuration::Configuration, category: Option<&str>, status: Option<&str>, owner_username: Option<&str>, caller_app: Option<&str>, caller_run: Option<&str>, q: Option<&str>, page: Option<i32>, size: Option<i32>, sort: Option<&str>) -> Result<models::PagedModelSlotView, Error<ListSlotsError>> {
+pub async fn list_slots(
+    configuration: &configuration::Configuration,
+    category: Option<&str>,
+    status: Option<&str>,
+    owner_username: Option<&str>,
+    caller_app: Option<&str>,
+    caller_run: Option<&str>,
+    q: Option<&str>,
+    page: Option<i32>,
+    size: Option<i32>,
+    sort: Option<&str>,
+) -> Result<models::PagedModelSlotView, Error<ListSlotsError>> {
 
     let p_query_category = category;
     let p_query_status = status;
@@ -82,11 +93,22 @@ pub async fn list_slots(configuration: &configuration::Configuration, category: 
     } else {
         let content = resp.text().await?;
         let entity: Option<ListSlotsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn list_snapshots(configuration: &configuration::Configuration, slot_id: Option<&str>, q: Option<&str>, page: Option<i32>, size: Option<i32>, sort: Option<&str>) -> Result<models::PagedModelSnapshot, Error<ListSnapshotsError>> {
+pub async fn list_snapshots(
+    configuration: &configuration::Configuration,
+    slot_id: Option<&str>,
+    q: Option<&str>,
+    page: Option<i32>,
+    size: Option<i32>,
+    sort: Option<&str>,
+) -> Result<models::PagedModelSnapshot, Error<ListSnapshotsError>> {
 
     let p_query_slot_id = slot_id;
     let p_query_q = q;
@@ -137,6 +159,10 @@ pub async fn list_snapshots(configuration: &configuration::Configuration, slot_i
     } else {
         let content = resp.text().await?;
         let entity: Option<ListSnapshotsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

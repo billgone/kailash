@@ -137,6 +137,7 @@ class SlotServiceAuditTest {
             timeoutProperties,
             instanceService,
             instanceRepository,
+            ServiceTestStubs.credentialGroupRepository(),
             environment,
             auditService,
             mock(AgentOperationService.class),
@@ -446,6 +447,7 @@ class SlotServiceAuditTest {
 
   @Test
   void acquire_driverRuntimeException_recordsFailureWithResultingStatus() {
+    stubPersistedRowFeedback();
     when(driver.acquire(any(ShellRequest.class))).thenThrow(new IllegalStateException("boom"));
     EngineTestSlotSpec spec = new EngineTestSlotSpec("idx-1", null);
     spec.setTimeoutSeconds(600);
@@ -470,6 +472,7 @@ class SlotServiceAuditTest {
 
   @Test
   void acquire_driverBadRequest_recordsFailureWithoutSlotRow() {
+    stubPersistedRowFeedback();
     when(driver.acquire(any(ShellRequest.class)))
         .thenThrow(new BadRequestException(SlotErrorCode.SPEC_FIELD_INVALID, "bad spec"));
     EngineTestSlotSpec spec = new EngineTestSlotSpec("idx-1", null);
@@ -505,6 +508,7 @@ class SlotServiceAuditTest {
             timeoutProperties,
             instanceService,
             instanceRepository,
+            ServiceTestStubs.credentialGroupRepository(),
             environment,
             auditService,
             mock(AgentOperationService.class),
@@ -597,6 +601,7 @@ class SlotServiceAuditTest {
     verify(snapshotRepository, never()).deleteById( anyString());
 
     verify(slotRepository).deleteById("slot-1");
+    verify(slotRepository).flush();
     AuditEventRecord rec = captureSingleRecord();
     assertThat(rec.eventType()).isEqualTo(AuditEventType.RELEASE);
     assertThat(rec.outcome()).isEqualTo(AuditEventRecord.OUTCOME_SUCCESS);
@@ -932,7 +937,7 @@ class SlotServiceAuditTest {
           System.currentTimeMillis(),
           PlacementIdentity.PLATFORM);
     } catch (RuntimeException e) {
-      service.abortAcquire(slot, e, System.currentTimeMillis());
+      service.abortAcquire(slot, e, System.currentTimeMillis(), true);
       throw e;
     }
   }

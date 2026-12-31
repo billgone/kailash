@@ -409,7 +409,7 @@ def test_11_inflight_disconnect_reconcile_compensates(topology: Topology) -> Non
     assert response.status_code == 503, response_summary(response)
     assert_error_body(response, "kailash.agent.disconnected")
 
-    assert topology.acquire_operation_statuses(journal_marker) == ["DISCONNECTED"]
+    assert topology.acquire_operation_statuses(journal_marker, op="PROVISION") == ["DISCONNECTED"]
 
     wait_log(topology, "agent-b", agent_marker, " succeeded", timeout=60)
     assert len(topology.pg_schemas("postgres-b", suffix)) == 1
@@ -422,7 +422,7 @@ def test_11_inflight_disconnect_reconcile_compensates(topology: Topology) -> Non
     wait_log(topology, "control", control_marker, "reconnect reconcile finished", timeout=60)
     wait_log(topology, "control", control_marker, "compensation created", timeout=30)
     wait_schema_count(topology, "postgres-b", suffix, 0, timeout=60)
-    assert topology.acquire_operation_statuses(journal_marker) == ["SUCCEEDED"]
+    assert topology.acquire_operation_statuses(journal_marker, op="PROVISION") == ["SUCCEEDED"]
 
 def test_12_cross_slot_parallelism(topology: Topology) -> None:
 
@@ -480,14 +480,14 @@ def test_13_late_result_on_live_connection_compensates(topology: Topology) -> No
     assert response.status_code == 503, response_summary(response)
     assert_error_body(response, "kailash.agent.operation_timeout")
     assert 13 <= elapsed < 30, f"timeout should come from the 15s operation window, got {elapsed:.1f}s"
-    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker, op="PROVISION") == ["CANCELLED"]
     assert "wait timed out" in topology.logs("control")[marker:]
 
     wait_log(topology, "control", marker, "late result recorded", timeout=60)
     wait_log(topology, "control", marker, "compensation created", timeout=30)
     wait_schema_count(topology, "postgres-b", suffix, 0, timeout=60)
 
-    assert topology.acquire_operation_statuses(journal_marker) == ["CANCELLED"]
+    assert topology.acquire_operation_statuses(journal_marker, op="PROVISION") == ["CANCELLED"]
 
 def test_14_snapshot_delete_push_cleans_agent_local(topology: Topology) -> None:
 
@@ -605,3 +605,45 @@ def test_15_agent_register_routing_categories_and_validation_surface(topology: T
 
     assert topology.instance("postgresql", "pg-provider")["healthy"] is True
     assert topology.instance("redis", "redis-provider")["healthy"] is True
+
+def test_16_bad_seed_cleans_real_schema_before_abort(topology: Topology) -> None:
+
+    topology.set_policy(["site-b"], False)
+    suffix = f"badseed{uniq()}"
+
+    def slot_roles() -> set[str]:
+        result = topology.compose(
+            "exec",
+            "-T",
+            "postgres-b",
+            "psql",
+            "-U",
+            topology.values["MIXED_PG_ADMIN_USERNAME"],
+            "-d",
+            "mixed",
+            "-tAc",
+            "SELECT rolname FROM pg_roles WHERE rolname LIKE 'ku_%' ORDER BY rolname",
+        )
+        return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+    roles_before = slot_roles()
+    agent_marker = len(topology.logs("agent-b"))
+    control_marker = len(topology.logs("control"))
+    response = topology.acquire(
+        pg_payload(suffix, ["SELECT 1", "THIS IS NOT VALID SQL"], 300)
+    )
+
+    assert response.status_code == 500, response_summary(response)
+    assert_error_body(response, "kailash.slot.provision_failed")
+
+    wait_log(topology, "control", control_marker, "acquire failed", timeout=60)
+    wait_schema_count(topology, "postgres-b", suffix, 0, timeout=60)
+    assert slot_roles() == roles_before
+
+    wait_log(topology, "agent-b", agent_marker, "deprovision ok", timeout=60)
+    control_logs = topology.logs("control")[control_marker:]
+    agent_logs = topology.logs("agent-b")[agent_marker:]
+    assert "deprovision skipped" not in agent_logs
+    assert "httpStatus=400" not in agent_logs
+    assert not re.search(r"operation deprovision on slot[^\n]*failed", agent_logs)
+    assert "acquire abort deprovision failed" not in control_logs

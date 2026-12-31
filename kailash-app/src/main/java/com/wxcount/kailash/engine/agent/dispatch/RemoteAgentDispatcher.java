@@ -62,7 +62,7 @@ public class RemoteAgentDispatcher implements SlotDriver {
 
   @Override
   public boolean performsInlineSeedProvision() {
-    return true;
+    return false;
   }
 
   @Override
@@ -260,6 +260,11 @@ public class RemoteAgentDispatcher implements SlotDriver {
       node.set("spec", mapper.valueToTree(req.consumerSpec()));
     }
     node.put("resourceName", req.resourceName());
+    if (req.credentialGroupId() == null) {
+      node.putNull("credentialGroupId");
+    } else {
+      node.put("credentialGroupId", req.credentialGroupId());
+    }
     if (req.slotUsername() != null) {
       node.put("slotUsername", req.slotUsername());
     }

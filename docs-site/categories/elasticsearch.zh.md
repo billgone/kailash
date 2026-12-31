@@ -50,7 +50,7 @@ tags: [category]
 - **provision**——seed 非空时先创建不存在的索引（使用 `indexConfig`，未提供时用默认配置），再写入文档并执行 refresh；seed 为空时不操作。
 - **snapshot**——索引不存在时产出空快照（正常引用、零文档、不报错）。
 - **restore**——有后缀时删除索引并**按快照的映射与设置**重建，再写入文档；无后缀时是 no-op——kailash 没有属主索引可恢复。
-- **release**——按 `resourceName` 精确名删索引（幂等）。纯命名空间 slot 的名字是裸前缀、永远不是真实索引，所以什么都不删；**你自己在前缀下建的索引不在 kailash 的清理范围内**。
+- **release**——按 `resourceName` 精确名删索引（幂等）。纯命名空间 slot 的名字是裸前缀，不会选中某个具体索引；但**组内最后一个 slot 释放时**，kailash 会删除所有匹配 `kg-<组hex>-*` 的索引，包括你自己在前缀下建的索引，并删除共享 user、role 和组模板。
 
 ## seed 字段 { #seed-fields }
 
@@ -71,7 +71,7 @@ acquire 响应里有：
   ```text
   http://<your-host>:49200
   ```
-- `credentials`——slot 用户的 `username` + `password`（独立 slot 是 `ku_<8hex>`，组内 slot 是你的组 username）。背后的角色（`kr_<8hex>`）把索引权限授到 `kg-<8hex>-*`——同一个 8 位 hex 组标识同时出现在用户名、角色名和索引前缀里。
+- `credentials`——slot 用户的 `username` + `password`。自动派生的独立 slot 使用 `ku_<8hex>` 和生成的密码，角色名是 `kr_<8hex>`，索引前缀是 `kg-<8hex>-*`，同一个 hex 会出现在三处。共享组则使用你指定的组 username（例如 `alice`），角色名是 `kr_alice`，索引前缀使用组独立的 hex（`kg-deadbeef-*`）；这个 hex 不在用户名或角色名里。
 - `status`、`expiresAt`——常规的 slot 账目字段。
 
 用 basic auth 走普通 HTTP 连 `urls.http` 即可。

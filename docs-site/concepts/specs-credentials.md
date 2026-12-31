@@ -79,21 +79,31 @@ See [Instances & Placement](instances-placement.md) for the full selection rules
 
 ## Credential group lifecycle
 
-Acquire and release slots as usual; you don't need to maintain the group
-counter yourself. The engine and driver manage the account in this order:
+Acquire and release slots as usual; you don't need to maintain group membership
+yourself. The control plane stores each slot's foreign key to its group, the
+slot's leave timestamp, and the group state; the driver manages the account in
+this order:
 
-1. **join** — at acquire, the engine looks up the username on the target
-   instance: found → verify password, reuse; absent → create the group row
-   with count 0 (the driver then creates the real account/role in the
-   infrastructure).
-2. **confirm** — only after all infrastructure operations succeed is the
-   counter incremented; a failure in between abandons the half-made group.
-3. **leave** — at release, the counter is decremented; when it returns to
-   zero the group row is removed and the driver drops the account/role.
+1. **join** — at acquire, the driver receives `CREATE`, `REUSE`, or
+   `IN_PROGRESS`. `CREATE` makes this slot the creator of a `PENDING` group;
+   `REUSE` uses the existing account; `IN_PROGRESS` means another slot is
+   creating or releasing the account, so no DDL runs and the acquire is retried
+   later.
+2. **confirm** — after the creator successfully creates the account, `confirm`
+   changes the group from `PENDING` to `ACTIVE`.
+3. **leave** — at release, `leave` writes `credential_group_left_at`; it does
+   not clear the slot's `credential_group_id`, which remains until the slot row
+   is deleted. The last-member check counts only linked slots whose leave
+   timestamp is null and whose status is not `FAILED`. If other members remain,
+   the account stays. If this was the last member, the group enters `RELEASING`,
+   rejects new joins, and the driver removes the account or role before the slot
+   row and empty group are deleted. If release fails after leaving the group,
+   the slot becomes `FAILED`, the group remains `RELEASING`, and the sweeper
+   retries cleanup.
 
-So group credentials exist exactly as long as some live slot needs them — no
-orphaned accounts, no premature deletion while another group slot is still using
-them.
+Successfully releasing the final slot therefore removes the shared account and
+group. Failed releases are retried by the sweeper; this is not an absolute
+guarantee that no orphan can exist between a failure and successful cleanup.
 
 ## Random resource names and dedicated credentials { #the-random-name-per-slot-credential-paradigm }
 

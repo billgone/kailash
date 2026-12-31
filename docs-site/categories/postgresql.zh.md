@@ -21,7 +21,7 @@ schema 名为 `kg_<8hex>_<后缀>`，其中八个十六进制字符随机生成�
 
 基类 spec 字段同样适用：`callerApp`、`callerRun`、`timeoutSeconds` 是所有 category 必填；可选的引擎级字段 `requestedCredentials`、`precreateResource`、`version` 的通用语义见 [spec 与凭证](../concepts/specs-credentials.zh.md)。这三个字段在 PostgreSQL 下的具体行为：
 
-- `requestedCredentials`——支持。同一凭证组的 slot 共享一个角色（你指定的组 username，或新组的 `ku_<8hex>`），且全部钉在一台实例上。
+- `requestedCredentials`——支持。同一凭证组的 slot 共享一个角色（你指定的组 username，或新组的 `ku_<8hex>`），且全部钉在一台实例上。你指定的 username 在创建任何资源之前按 UTF-8 字节数校验长度（上限 63 字节，PostgreSQL 标识符上限）；超长返回 `400`。
 - `precreateResource`——`null` 和 `true` 都会创建空 schema，供应用直接使用；`false` 不支持，返回 `400`。
 - `version`——driver 声明的合法取值是 `["18"]`；`null` 表示不按版本过滤。
 
@@ -35,7 +35,11 @@ schema 名为 `kg_<8hex>_<后缀>`，其中八个十六进制字符随机生成�
 
 Kailash 使用新 JDBC 连接的默认自动提交设置，逐条执行 SQL，**不自动为整个列表创建统一事务**。用户仍可在 SQL 中显式使用 `BEGIN`/`COMMIT`。没有显式事务控制时，语句失败前的成功语句可能已经提交；不能将此归因于 PostgreSQL DDL 隐式提交。
 
-独立 provision 失败后，引擎会尝试删除已创建的资源，并保留 `FAILED` 的 slot 记录。调用 `release` 清理记录，并重试可能失败的资源清理。acquire 内联 seed 失败时也执行资源清理，但会删除 slot 记录。
+第一方 driver 的裸 acquire 只创建 schema 和角色；引擎写回并持久化真实的 `resourceName`、凭证和连接信息后，才单独调用 provision 加载 seed，最后将 slot 置为 `PROVISIONED`。
+
+独立 provision 失败时，引擎先尝试 deprovision：清理成功则资源拆净，清理失败可能留下残骸；两种情况都会把 slot 标为 `FAILED`。之后调用 `release` 会幂等重试资源清理并删除记录。
+
+如果是 acquire 请求中的 seed 导致失败，处理方式不同：引擎先在事务外 deprovision；清理成功后，才用短事务删除 slot 行并清空凭证组。deprovision 失败时保留 slot 行与组行给 sweeper，不会直接删行。
 
 ## 凭证与连接
 

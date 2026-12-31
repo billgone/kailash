@@ -7,6 +7,7 @@ package com.wxcount.kailash.plugin.mysql.driver;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.common.jdbc.JdbcUrl;
 import com.wxcount.common.jdbc.JdbcUrlParseException;
@@ -23,8 +24,11 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -32,6 +36,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,35 +88,43 @@ final class MysqlSlotLifecycle {
 
   static final String USER_PREFIX = "ku_";
 
-  private final Object lock = new Object();
+  private static final int LOCK_STRIPE_COUNT = 256;
+
+  private static final ReentrantLock[] GROUP_LOCKS = new ReentrantLock[LOCK_STRIPE_COUNT];
+
+  static {
+    for (int i = 0; i < GROUP_LOCKS.length; i++) {
+      GROUP_LOCKS[i] = new ReentrantLock();
+    }
+  }
+
+  static ReentrantLock groupLockFor(InstanceHandle instance) {
+    return lockForName(instance.name());
+  }
+
+  private static ReentrantLock lockForName(String instanceName) {
+    return GROUP_LOCKS[Math.floorMod(instanceName.hashCode(), LOCK_STRIPE_COUNT)];
+  }
+
+  record DatabaseKey(String instanceName, String slotId) {}
 
   private final MysqlConnectionRegistry connections;
 
-  private final CredentialGroupStore groupStore;
+  private final CredentialGroupMembership groupMembership;
 
   private final SeedConnectionFactory seedConnections;
 
-  private final ConcurrentMap<String, CredentialGroupRegistry> groupsByInstance =
-      new ConcurrentHashMap<>();
-
-  private final ConcurrentMap<String, String> slotToDatabase = new ConcurrentHashMap<>();
+  private final ConcurrentMap<DatabaseKey, String> slotToDatabase = new ConcurrentHashMap<>();
 
   MysqlSlotLifecycle(
       MysqlConnectionRegistry connections,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       SeedConnectionFactory seedConnections) {
     this.connections = Objects.requireNonNull(connections, "connections");
-    this.groupStore = Objects.requireNonNull(groupStore, "groupStore");
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.seedConnections = Objects.requireNonNull(seedConnections, "seedConnections");
   }
 
-  CredentialGroupRegistry groupsFor(InstanceHandle instance) {
-    String instanceName = instance.name();
-    return groupsByInstance.computeIfAbsent(
-        instanceName, k -> new CredentialGroupRegistry(MysqlSlotDriver.CATEGORY_ID, k, groupStore));
-  }
-
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   public AcquireResult acquire(ShellRequest req) {
     ShellSpec spec = req.spec();
 
@@ -129,24 +142,13 @@ final class MysqlSlotLifecycle {
     JdbcTemplate jdbc = connections.jdbcFor(connections.requireShellInstance(req));
 
     InstanceAddress address = InstanceAddress.parse(req.instance().endpoint());
-    CredentialGroupRegistry groups = groupsFor(req.instance());
+    ReentrantLock lock = groupLockFor(req.instance());
+    lock.lock();
+    try {
 
-    synchronized (lock) {
-
-      String tenantId = req.tenantId();
-      CredentialGroupRegistry.GroupMembership membership =
-          groups.joinGroup(
-              spec.requestedCredentials(),
-              () -> {
-
-                String userName =
-                    USER_PREFIX
-                        + SlotNameDeriver.hexOf(
-                            SlotNameDeriver.derive(req.slotId(), null, c -> userExists(jdbc, c)));
-                return new SlotCredentials(
-                    userName, UUID.randomUUID().toString().replace("-", ""), null);
-              },
-              tenantId);
+      GroupMembership membership = joinGroup(req, jdbc);
+      java.util.concurrent.atomic.AtomicBoolean accountCreated =
+          new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
 
       String database = null;
       try {
@@ -156,10 +158,11 @@ final class MysqlSlotLifecycle {
                 req.slotId(),
                 hasSuffix ? suffix : null,
                 candidate ->
-                    databaseExists(jdbc, candidate) || slotToDatabase.containsValue(candidate));
+                    databaseExists(jdbc, candidate)
+                        || databaseNameReserved(req.instance().name(), candidate));
         jdbc.execute("DROP DATABASE IF EXISTS `" + database + "`");
         jdbc.execute("CREATE DATABASE `" + database + "`");
-        if (membership.newGroup()) {
+        if (membership.createAccount()) {
 
           if (spec.requestedCredentials() != null
               && userAccountExists(jdbc, spec.requestedCredentials().username())) {
@@ -175,6 +178,11 @@ final class MysqlSlotLifecycle {
                   + userLiteral(membership.username())
                   + " IDENTIFIED BY "
                   + passwordLiteral(membership.password()));
+          accountCreated.set(true);
+          if (membership.shared()) {
+            groupMembership.confirm(
+                req.credentialGroupId(), req.slotId(), membership.password(), null);
+          }
         }
 
         jdbc.execute("GRANT ALL ON `" + database + "`.* TO " + userLiteral(membership.username()));
@@ -187,20 +195,17 @@ final class MysqlSlotLifecycle {
                   + "`.* TO "
                   + userLiteral(membership.username()));
         }
-
-        groups.confirmJoin(membership.username(), tenantId);
       } catch (BadRequestException e) {
 
         dropDatabaseQuietly(jdbc, database);
-        if (membership.newGroup()) {
-          groups.abandonGroup(membership.username(), tenantId);
-        }
+        leaveGroup(req, membership, accountCreated.get());
         throw e;
       } catch (RuntimeException e) {
-        rollbackAcquire(jdbc, groups, req.slotId(), database, membership, tenantId, e);
+        rollbackAcquire(jdbc, req, database, membership, accountCreated.get(), e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
-      slotToDatabase.put(req.slotId(), database);
+      DatabaseKey key = new DatabaseKey(req.instance().name(), req.slotId());
+      slotToDatabase.put(key, database);
       log.info(
           "[mysql-driver] acquire ok: slotId={}, instance={}, user={}, database={}",
           req.slotId(),
@@ -214,6 +219,8 @@ final class MysqlSlotLifecycle {
           new SlotCredentials(membership.username(), membership.password(), null),
           database,
           connection);
+    } finally {
+      lock.unlock();
     }
   }
 
@@ -272,13 +279,16 @@ final class MysqlSlotLifecycle {
     }
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   public void deprovision(ShellRequest req) {
+    if (req.credentialGroupId() != null
+        && ("mysql-pending-" + req.slotId()).equals(req.resourceName())) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      return;
+    }
     String database =
         MysqlIdentifierValidator.validateIdentifier(req.resourceName(), "resourceName");
     String username = requireSlotUsername(req);
     JdbcTemplate jdbc = connections.jdbcFor(connections.requireShellInstance(req));
-    CredentialGroupRegistry groups = groupsFor(req.instance());
     try {
       jdbc.execute("DROP DATABASE IF EXISTS `" + database + "`");
     } catch (DataAccessException e) {
@@ -288,30 +298,30 @@ final class MysqlSlotLifecycle {
     }
     sweepConsumerCreatedDatabases(jdbc, req.slotId(), database);
 
-    synchronized (lock) {
+    ReentrantLock lock = groupLockFor(req.instance());
+    lock.lock();
+    try {
       boolean groupEmpty;
       try {
-        groupEmpty = groups.leaveGroup(username, req.tenantId());
-      } catch (SystemException groupMissing) {
-
+        CredentialGroupLeaveResult result =
+            req.credentialGroupId() == null
+                ? new CredentialGroupLeaveResult(true, List.of())
+                : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
+        groupEmpty = result.last();
+      } catch (NotFoundException groupMissing) {
         log.info(
-            "[mysql-driver] deprovision group-row-missing recovery: group {} not in store (e.g. meta DB rebuilt while broker user remains), idempotent DROP USER IF EXISTS",
+            "[mysql-driver] deprovision group-row-missing recovery: user={}, idempotent DROP USER IF EXISTS",
             username);
         try {
           jdbc.execute("DROP USER IF EXISTS " + userLiteral(username));
         } catch (DataAccessException e) {
           log.error(
-              "[mysql-driver] deprovision group-row-missing recovery DROP USER failed (orphan user may remain, manual cleanup required): user={}",
+              "[mysql-driver] deprovision group-row-missing recovery DROP USER failed: user={}",
               username,
               e);
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
         }
-        slotToDatabase.remove(req.slotId());
-        log.info(
-            "[mysql-driver] deprovision ok (group-row-missing recovery path): slotId={}, user={}, database={}",
-            req.slotId(),
-            username,
-            database);
+        slotToDatabase.remove(new DatabaseKey(req.instance().name(), req.slotId()));
         return;
       }
       if (groupEmpty) {
@@ -327,13 +337,23 @@ final class MysqlSlotLifecycle {
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
         }
       }
-      slotToDatabase.remove(req.slotId());
+      slotToDatabase.remove(new DatabaseKey(req.instance().name(), req.slotId()));
+    } finally {
+      lock.unlock();
     }
     log.info(
         "[mysql-driver] deprovision ok: slotId={}, user={}, database={}",
         req.slotId(),
         username,
         database);
+  }
+
+  private boolean databaseNameReserved(String instanceName, String candidate) {
+    return slotToDatabase.entrySet().stream()
+        .anyMatch(
+            entry ->
+                entry.getKey().instanceName().equals(instanceName)
+                    && candidate.equals(entry.getValue()));
   }
 
   static boolean databaseExists(JdbcTemplate jdbc, String name) {
@@ -408,21 +428,28 @@ final class MysqlSlotLifecycle {
   }
 
   String lookupDatabase(Slot slot) {
-    String database = slotToDatabase.get(slot.slotId());
-    if (database != null) {
-      return database;
+    ReentrantLock lock = lockForName(slot.instance().name());
+    lock.lock();
+    try {
+      DatabaseKey key = new DatabaseKey(slot.instance().name(), slot.slotId());
+      String database = slotToDatabase.get(key);
+      if (database != null) {
+        return database;
+      }
+      String resourceName = slot.resourceName();
+      if (resourceName == null) {
+        throw new SystemException(
+            SystemErrorCode.ILLEGAL_STATE,
+            "mysql slot has no database name mapping to look up, slotId="
+                + slot.slotId()
+                + " (possibly already released by deprovision or initial acquire failed, please retry).");
+      }
+      String resolved = MysqlIdentifierValidator.validateIdentifier(resourceName, "resourceName");
+      slotToDatabase.put(key, resolved);
+      return resolved;
+    } finally {
+      lock.unlock();
     }
-    String resourceName = slot.resourceName();
-    if (resourceName == null) {
-      throw new SystemException(
-          SystemErrorCode.ILLEGAL_STATE,
-          "mysql slot has no database name mapping to look up, slotId="
-              + slot.slotId()
-              + " (possibly already released by deprovision or initial acquire failed, please retry).");
-    }
-    String resolved = MysqlIdentifierValidator.validateIdentifier(resourceName, "resourceName");
-    slotToDatabase.put(slot.slotId(), resolved);
-    return resolved;
   }
 
   static String requireSlotUsername(ShellRequest req) {
@@ -449,32 +476,94 @@ final class MysqlSlotLifecycle {
     return raw.replace("\\", "\\\\").replace("'", "''");
   }
 
-  static void rollbackAcquire(
+  private record GroupMembership(
+      boolean createAccount, boolean reuse, boolean shared, String username, String password) {}
+
+  private GroupMembership joinGroup(ShellRequest req, JdbcTemplate jdbc) {
+    SlotCredentials requested = req.spec().requestedCredentials();
+    if (req.credentialGroupId() == null) {
+      SlotCredentials credentials =
+          requested != null
+              ? requested
+              : new SlotCredentials(
+                  USER_PREFIX
+                      + SlotNameDeriver.hexOf(
+                          SlotNameDeriver.derive(req.slotId(), null, c -> userExists(jdbc, c))),
+                  UUID.randomUUID().toString().replace("-", ""),
+                  null);
+      return new GroupMembership(
+          true, false, false, credentials.username(), credentials.password());
+    }
+    CredentialGroupJoinResult result =
+        groupMembership.join(
+            req.credentialGroupId(),
+            req.slotId(),
+            requested == null
+                ? UUID.randomUUID().toString().replace("-", "")
+                : requested.password());
+    if (result.decision() == CredentialGroupJoinDecision.IN_PROGRESS) {
+      throw new CredentialGroupInProgressException(req.credentialGroupId(), req.slotId());
+    }
+    boolean create = result.decision() == CredentialGroupJoinDecision.CREATE;
+    return new GroupMembership(
+        create,
+        result.decision() == CredentialGroupJoinDecision.REUSE,
+        true,
+        result.username(),
+        result.password());
+  }
+
+  private void leaveGroup(ShellRequest req, GroupMembership membership, boolean accountCreated) {
+    if (membership.shared()) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
+    }
+  }
+
+  private void rollbackAcquire(
       JdbcTemplate jdbc,
-      CredentialGroupRegistry groups,
-      String slotId,
+      ShellRequest req,
       String database,
-      CredentialGroupRegistry.GroupMembership membership,
-      String tenantId,
+      GroupMembership membership,
+      boolean accountCreated,
       RuntimeException cause) {
     log.error(
-        "[mysql-driver] acquire failed, rolling back: slotId={}, user={}, database={}, newGroup={}",
-        slotId,
+        "[mysql-driver] acquire failed, rolling back: slotId={}, user={}, database={}, createAccount={}",
+        req.slotId(),
         membership.username(),
         database,
-        membership.newGroup(),
+        membership.createAccount(),
         cause);
     dropDatabaseQuietly(jdbc, database);
-    if (membership.newGroup()) {
-      try {
-        jdbc.execute("DROP USER IF EXISTS " + userLiteral(membership.username()));
-      } catch (DataAccessException cleanupFailure) {
-        log.error(
-            "[mysql-driver] acquire rollback failed to drop user (orphan user may remain, manual cleanup required): user={}",
-            membership.username(),
-            cleanupFailure);
-      }
-      groups.abandonGroup(membership.username(), tenantId);
+    if (!membership.shared()) {
+      dropUserAfterFailedDerivedAcquire(jdbc, membership.username());
+      return;
+    }
+    boolean last;
+    try {
+      CredentialGroupLeaveResult result =
+          groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
+      last = result.last();
+    } catch (NotFoundException missingGroup) {
+      last = true;
+    } catch (RuntimeException leaveFailure) {
+      log.error(
+          "[mysql-driver] acquire rollback leave failed: slotId={}, credentialGroupId={}",
+          req.slotId(),
+          req.credentialGroupId(),
+          leaveFailure);
+      last = false;
+    }
+    if (last) {
+      dropUserAfterFailedDerivedAcquire(jdbc, membership.username());
+    }
+  }
+
+  private void dropUserAfterFailedDerivedAcquire(JdbcTemplate jdbc, String username) {
+    try {
+      jdbc.execute("DROP USER IF EXISTS " + userLiteral(username));
+    } catch (DataAccessException cleanupFailure) {
+      log.error(
+          "[mysql-driver] acquire rollback failed to drop user: user={}", username, cleanupFailure);
     }
   }
 

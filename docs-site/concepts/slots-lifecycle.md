@@ -25,7 +25,7 @@ and five are **transitional** (a lifecycle operation is running):
 The transitions:
 
 - **acquire** → `ALLOCATING` → `ALLOCATED` (no seed given) or `PROVISIONED`
-  (seed given inline)
+  (seed given; a separate provision succeeds after write-back)
 - **provision** → `ALLOCATED` → `PROVISIONING` → `PROVISIONED`, or `FAILED`
   on driver error
 - **release** → any steady state → `RELEASING` → the row
@@ -91,7 +91,11 @@ state on its own. It is deliberately a different code from
 not allow the operation (e.g. provisioning an already-`PROVISIONED` slot) and
 will *never* heal by waiting. Acquire callers can make such retries safe
 against double-creation with an `idempotencyKey` — see
-[Idempotent acquire](#idempotent-acquire).
+[Idempotent acquire](#idempotent-acquire). Acquire with `whenFull: "WAIT"`
+also retries `SLOT_TRANSITIONAL`, including a shared credential group whose
+creator has not confirmed yet, until the wait deadline. Other `409` errors
+are not retried. After the deadline the response is `503 NO_CAPACITY`, with
+the last retryable error (`NO_CAPACITY` or `SLOT_TRANSITIONAL`) in `cause`.
 
 ## Idempotent acquire: safe retries with `idempotencyKey` { #idempotent-acquire }
 
@@ -177,6 +181,28 @@ transaction. Running driver I/O outside the metadata transaction avoids holding
 transaction row locks while waiting for resource operations. This does not imply
 that no other locks or waits exist, or guarantee that other slots' API calls
 cannot block.
+
+For a first-party driver, a bare acquire runs in this order: `driverAcquire`
+creates only the shell and returns the real `resourceName`, `credentials`, and
+`connection` → `acquireWriteBackInTransaction` persists those values in a short
+transaction → `driverProvisionAfterAcquire` runs the request's seed separately →
+`finalize` records the final state. With `snapshotId`, `acquireWithSnapshot`
+calls provision after acquiring the shell and restoring the snapshot; the engine
+does not call `driverProvisionAfterAcquire` again. A plugin may still declare
+that its own acquire performs seed/provision through
+`performsInlineSeedProvision()`; that is a driver capability exception, not the
+first-party bare-acquire order.
+
+Failure handling has two paths:
+
+- **Acquire failure**, including a request seed that fails during the separate
+  provision: deprovision runs first, outside the transaction. Only successful
+  cleanup lets a short transaction delete the slot row and clear the credential
+  group. If deprovision fails, the slot and group rows remain for the sweeper.
+- **Separate provision endpoint failure**: the engine first attempts
+  deprovision. Successful cleanup removes the resources; failed cleanup may leave
+  residue. Both cases mark the slot `FAILED`. A later `release` retries resource
+  cleanup idempotently and removes the record.
 
 ## Connecting: `connection` and `urls`
 

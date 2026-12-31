@@ -23,7 +23,10 @@ pub struct JsonNode {
     pub empty: Option<bool>,
     #[serde(rename = "float", skip_serializing_if = "Option::is_none")]
     pub float: Option<bool>,
-    #[serde(rename = "floatingPointNumber", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "floatingPointNumber",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub floating_point_number: Option<bool>,
     #[serde(rename = "int", skip_serializing_if = "Option::is_none")]
     pub int: Option<bool>,

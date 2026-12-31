@@ -206,7 +206,12 @@ class SlotFacadeOrchestrationPitTest {
             });
 
     verify(slotService).driverDeprovision(claimed);
-    verify(self).acquireAbortInTransaction(eq(claimed), any(RuntimeException.class), anyLong());
+    verify(self)
+        .acquireAbortInTransaction(
+            eq(claimed),
+            any(RuntimeException.class),
+            anyLong(),
+            org.mockito.ArgumentMatchers.anyBoolean());
   }
 
   @Test
@@ -229,7 +234,9 @@ class SlotFacadeOrchestrationPitTest {
             });
 
     verify(slotService, never()).driverDeprovision(any());
-    verify(self, never()).acquireAbortInTransaction(any(), any(), anyLong());
+    verify(self, never())
+        .acquireAbortInTransaction(
+            any(), any(), anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
   }
 
   @Test

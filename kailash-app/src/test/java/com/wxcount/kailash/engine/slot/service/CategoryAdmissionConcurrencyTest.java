@@ -35,7 +35,6 @@ import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.SpecModule;
 import java.time.Instant;
 import java.util.List;
@@ -98,7 +97,7 @@ class CategoryAdmissionConcurrencyTest {
             instanceStore,
             engineTestSpecModules(),
             slotStore,
-            new InMemoryCredentialGroupStore(),
+            ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),
             StubPlacementInputs.lenientTenantRegistry());
@@ -112,6 +111,7 @@ class CategoryAdmissionConcurrencyTest {
             new SlotTimeoutProperties(),
             instanceService,
             instanceStore,
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -313,11 +313,12 @@ class CategoryAdmissionConcurrencyTest {
             store,
             engineTestSpecModules(),
             slotStore,
-            new InMemoryCredentialGroupStore(),
+            ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),
             StubPlacementInputs.lenientTenantRegistry()),
         store,
+        ServiceTestStubs.credentialGroupRepository(),
         new MockEnvironment(),
         mock(AuditService.class),
         mock(AgentOperationService.class),
@@ -347,7 +348,7 @@ class CategoryAdmissionConcurrencyTest {
           System.currentTimeMillis(),
           PlacementIdentity.PLATFORM);
     } catch (RuntimeException e) {
-      svc.abortAcquire(slot, e, System.currentTimeMillis());
+      svc.abortAcquire(slot, e, System.currentTimeMillis(), true);
       throw e;
     }
   }

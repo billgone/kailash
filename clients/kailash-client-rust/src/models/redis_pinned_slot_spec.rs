@@ -11,7 +11,10 @@ pub struct RedisPinnedSlotSpec {
     pub category: Option<String>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
-    #[serde(rename = "requestedCredentials", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "requestedCredentials",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requested_credentials: Option<Box<models::SlotCredentials>>,
     #[serde(rename = "seed", skip_serializing_if = "Option::is_none")]
     pub seed: Option<Box<models::RedisPinnedSeedSpec>>,
@@ -22,7 +25,11 @@ pub struct RedisPinnedSlotSpec {
 }
 
 impl RedisPinnedSlotSpec {
-    pub fn new(caller_app: String, caller_run: String, timeout_seconds: i32) -> RedisPinnedSlotSpec {
+    pub fn new(
+        caller_app: String,
+        caller_run: String,
+        timeout_seconds: i32,
+    ) -> RedisPinnedSlotSpec {
         RedisPinnedSlotSpec {
             caller_app,
             caller_run,

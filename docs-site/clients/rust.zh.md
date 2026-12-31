@@ -49,8 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let slot = slot_controller_api::acquire(&client.configuration, request).await?;
     println!("{:?} {:?}", slot.slot_id, slot.urls);
 
-    let slot_id = slot.slot_id.clone().unwrap_or_default();
-    slot_controller_api::release(&client.configuration, &slot_id).await?;
+    slot_controller_api::release(&client.configuration, &slot.slot_id).await?;
     Ok(())
 }
 ```
@@ -58,6 +57,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 `SlotSpec` 是 tagged enum（`SlotSpec::Demo`、`SlotSpec::Postgresql`、`SlotSpec::Redis` 等）——每个 category 有自己的 spec 结构体。各 category 的字段形态见 [Categories 章](../categories/redis.zh.md)。
 
 `AcquireRequest` 还带可选的 `idempotency_key`。Rust 和 Python 的本地字段均使用这个名称，JSON 字段名为 `idempotencyKey`。键绑定的 slot 仍有效时，用同一个键和未修改的 spec 重发会返回既有 slot，不会再创建一个。每次独立获取使用一个键；语义与用法见[幂等 acquire](../concepts/slots-lifecycle.zh.md#idempotent-acquire)。
+
+## `KailashSlot`
+
+`KailashSlot::acquire(&client, request).await` 返回已申请的 slot，并提供 `release()`
+方法。可以读 `slot.slot_id` 和 `slot.resource_name`，也可以用公开的 `slot` 字段取
+原始生成层 DTO：
+
+```rust
+use kailash_client::models::{AcquireRequest, RedisSlotSpec, SlotSpec};
+use kailash_client::{Credentials, KailashClient, KailashSlot};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = KailashClient::builder(
+        "http://<your-host>:48080",
+        Credentials::Password {
+            username: "<user>".to_string(),
+            password: "<password>".to_string(),
+        },
+    )
+    .build()
+    .await?;
+
+    let mut request = AcquireRequest::new(SlotSpec::Redis(Box::new(RedisSlotSpec::new(
+        "my-app".to_string(),
+        "run-1".to_string(),
+        600,
+    ))));
+    request.idempotency_key = Some("run-1:redis-main".to_string());
+    let resource = KailashSlot::acquire(&client, request).await?;
+    println!("{:?} {:?}", resource.slot.slot_id, resource.slot.resource_name);
+
+    resource.release().await?;
+    Ok(())
+}
+```
+
+| 调 `release()` 时的状态 | 结果 |
+| --- | --- |
+| `ACTIVE` | 原子改成 `RELEASING`，再请求服务端；成功改成 `RELEASED`，失败改回 `ACTIVE` 并返回装有原错误的 `SlotReleaseError::Api`。 |
+| `RELEASING` | 立即返回 `SlotReleaseError::State(SlotStateError::Releasing)`，不发请求。 |
+| `RELEASED` | 立即返回 `SlotReleaseError::State(SlotStateError::Released)`，不发请求。 |
+
+`SlotStateError` 是本地状态错误，不是服务端 API 错误。释放 future 被取消时，状态会
+回到 `ACTIVE`，但已经发出的请求仍可能在服务端执行完。`ACTIVE` 只表示客户端允许
+再次发起请求，不保证服务端还留着该 slot；client 不自动查询对账，也不把 `404`
+当成功。`println!("{:?}", resource)` 使用脱敏后的调试输出：密码和带凭证的 `Auth`
+URL 显示 `***`，原始 DTO 不变。
+
+调用 `release()` 前先关闭所有使用该 slot 的连接；`slot.credentials` 和 `slot.urls`
+可能是 `None`，按你的 category 检查需要的字段。
 
 ## `KailashClient` 门面 { #the-kailashclient-facade }
 

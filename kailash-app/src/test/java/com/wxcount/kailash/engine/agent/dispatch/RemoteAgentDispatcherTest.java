@@ -145,9 +145,34 @@ class RemoteAgentDispatcherTest {
     assertThat(payload.path("spec").path("category").asString()).isEqualTo("postgresql");
     assertThat(payload.path("spec").path("schemaSuffix").asString()).isEqualTo("kg-abcd1234-0");
     assertThat(payload.path("spec").path("suffix").isMissingNode()).isTrue();
+    assertThat(payload.has("credentialGroupId")).isTrue();
+    assertThat(payload.get("credentialGroupId").isNull()).isTrue();
     assertThat(payload.path("snapshotRef").isMissingNode()).isTrue();
     assertThat(out.resourceName()).isEqualTo("kg-abcd1234-0");
     assertThat(out.credentials().username()).isEqualTo("kg_abcd1234");
+  }
+
+  @Test
+  void acquireSerializesNonNullCredentialGroupId() {
+    when(operations.executeAndAwait(
+            anyString(), anyString(), anyString(), anyString(), anyString()))
+        .thenReturn("{\"resourceName\":\"kg-abcd1234-0\"}");
+    ShellRequest base = shellRequest();
+    ShellRequest req =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            null,
+            77L);
+
+    dispatcher.acquire(req);
+
+    JsonNode payload = capturedPayload();
+    assertThat(payload.get("credentialGroupId").asLong()).isEqualTo(77L);
   }
 
   @Test
@@ -168,10 +193,10 @@ class RemoteAgentDispatcherTest {
   }
 
   @Test
-  void remoteDispatcherDeclaresInlineSeedProvision() {
+  void remoteDispatcherDoesNotDeclareInlineSeedProvision() {
     assertThat(dispatcher.performsInlineSeedProvision())
-        .as("the agent executor replicates the inline provision inside the ACQUIRE instruction")
-        .isTrue();
+        .as("the engine sends a separate PROVISION after persisting the acquired resource name")
+        .isFalse();
   }
 
   @Test

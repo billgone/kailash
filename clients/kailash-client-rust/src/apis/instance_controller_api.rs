@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -9,11 +9,18 @@ pub enum ListInstancesError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn list_instances(configuration: &configuration::Configuration, category: &str) -> Result<Vec<models::InstanceDescriptor>, Error<ListInstancesError>> {
+pub async fn list_instances(
+    configuration: &configuration::Configuration,
+    category: &str,
+) -> Result<Vec<models::InstanceDescriptor>, Error<ListInstancesError>> {
 
     let p_path_category = category;
 
-    let uri_str = format!("{}/api/categories/{category}/instances", configuration.base_path, category=crate::apis::urlencode(p_path_category));
+    let uri_str = format!(
+        "{}/api/categories/{category}/instances",
+        configuration.base_path,
+        category = crate::apis::urlencode(p_path_category)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -41,6 +48,10 @@ pub async fn list_instances(configuration: &configuration::Configuration, catego
     } else {
         let content = resp.text().await?;
         let entity: Option<ListInstancesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

@@ -79,6 +79,47 @@ returns the existing slot instead of creating a second one. One key per
 logical acquisition; semantics and recipes:
 [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
 
+## `KailashSlot`
+
+`KailashSlot.acquire(client, request)` returns the acquired slot and its
+`release()` method. Read `slotId` and `resourceName` directly, or use `slot` for
+the original generated DTO:
+
+```js
+import { Credentials, KailashClient } from "kailash-client-js/wrapper";
+import { KailashSlot } from "kailash-client-js/slot";
+
+const client = await KailashClient.builder(
+  "http://localhost:48080",
+  Credentials.password("<user>", "<password>"),
+).build();
+
+const resource = await KailashSlot.acquire(client, {
+  spec: { category: "redis", callerApp: "my-app", callerRun: "run-1", timeoutSeconds: 600 },
+  idempotencyKey: "run-1:redis-main",
+});
+try {
+  console.log(resource.slotId, resource.resourceName);
+} finally {
+  await resource.release();
+}
+```
+
+| State when `release()` is called | Result |
+| --- | --- |
+| `ACTIVE` | Atomically change to `RELEASING`, then call the server. Success changes the state to `RELEASED`; failure changes it back to `ACTIVE` and rethrows the original error. |
+| `RELEASING` | Immediately throw `SlotStateError` with `state: "RELEASING"`, without sending a request. |
+| `RELEASED` | Immediately throw `SlotStateError` with `state: "RELEASED"`, without sending a request. |
+
+These are local state errors, not server API errors. `ACTIVE` only means the
+client permits another request; it does not guarantee the server still has the
+slot. The client neither reconciles automatically nor treats `404` as success.
+`console.log(resource)` uses the redacted debug output: passwords and credentialed
+`Auth` URLs show `***`, while the original DTO is unchanged.
+
+Close every connection using the slot before calling `release()`;
+`credentials` and `urls` may be absent, so check the fields your category needs.
+
 ## The `KailashClient` facade
 
 The facade builds a generated `ApiClient`, sets its `basePath`, and exposes

@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 pub struct Snapshot {
     #[serde(rename = "agentId", skip_serializing_if = "Option::is_none")]
     pub agent_id: Option<String>,
-    #[serde(rename = "autoDeleteOnRelease", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "autoDeleteOnRelease",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub auto_delete_on_release: Option<bool>,
     #[serde(rename = "category", skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,

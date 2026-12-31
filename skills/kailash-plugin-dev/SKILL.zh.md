@@ -135,9 +135,10 @@ connection 子类是值对象：`equals`/`hashCode` 必须**全字段**实现（
   及其管理面）。该覆写如今只是声明性的：注册闸门不再读它（agent-only 拓扑下 `agent.register` 是唯一
   注册通道），注册照样成功——申报错的裸实例会在 acquire 时 fail-fast，因为 driver 在那里要求栈内
   管理面属性（`CamelliaInstanceAttributes`），裸 agent 宿主给不出来。
-- `performsInlineSeedProvision()`——default `false`（进程内形态：裸 acquire 后由引擎/内嵌 kernel 续调
-  显式 `provision`）。远端 agent dispatcher 覆写为 `true`：agent 侧执行器在 ACQUIRE 指令内联完成 seed
-  灌入，引擎侧再续调会双灌——引擎对该实现跳过续调（防双灌）。
+- `performsInlineSeedProvision()`——default `false`，第一方全量契约（进程内 driver、内嵌 kernel、远端 agent
+  dispatcher 都按它运行）：裸 acquire 后由引擎续调显式 `provision`。远程 ACQUIRE 只建壳并回报真实写回，引擎先把
+  真实 resourceName/credentials/connection 持久化到 ALLOCATING 行，再派发独立 PROVISION——PROVISION 在飞时崩溃
+  sweeper 仍能按真实资源名清理。只有 acquire 自身内联灌数的 driver 才覆写 `true`，引擎对该实现跳过续调（防双灌）。
 - `reconcile(InstanceHandle, Collection<Slot>)`——default 抛 `InternalErrorException`
   （`sys.illegal_state`，"本 category 不支持对账"）。覆写它来实现实例级对账：引擎**启动时跑一次、
   之后周期性跑**，把该实例全部未删的 slot 行交给你。你检查基础设施侧，把事实装进 `ReconcileResult`
@@ -169,8 +170,9 @@ connection 子类是值对象：`equals`/`hashCode` 必须**全字段**实现（
 生命周期第二阶段（slot 凭证，`SeedRequest`）：
 
 - `provision(SeedRequest, SeedPayload)`——建结构（幂等）+ 灌种子；`payload == null` 是无操作。引擎保证
-  每个 slot **最多一次**，只经由三条互斥路径：acquire 后内联（请求带了 seed）、slot 处于 ALLOCATED 时
-  经 provision 端点（重复调用被引擎 409 拒，根本到不了你）、snapshot restore 后内联。
+  每个 slot **最多一次**，只经由三条互斥路径：裸 acquire 后由引擎独立调用（真实写回已持久化；driver 声明
+  `performsInlineSeedProvision() == true` 时跳过）、slot 处于 ALLOCATED 时经 provision 端点（重复调用被引擎
+  409 拒，根本到不了你）、或 `acquireWithSnapshot` 组合在快照恢复后调用。
 - `restoreSameNamespace(SeedRequest, ref)`——回滚的 slot 步：从自包含的快照载荷重建结构 + 重载数据。
   没有 slot 步 → 带注释的空方法体。引擎总是先调管理员步，再调 slot 步。
 - `restoreCrossNamespace(ShellRequest, ref)` / `restoreCrossNamespace(SeedRequest, ref)`——分发两步，
@@ -200,10 +202,11 @@ connection 子类是值对象：`equals`/`hashCode` 必须**全字段**实现（
   `list(category)` 枚举一个 category 的全部注册。
 - 放置（引擎侧，你的 `acquire` 之前跑）：快照源钉住 → 凭证组亲和 → 健康过滤 → 版本过滤 → 活跃 slot
   最少。没有健康的合格实例 → 503 `NO_AVAILABLE_INSTANCE`，不留 slot 行。
-- 凭证组按 `(category, instanceName, username)` 三维键——同名组在不同实例上是*不同*的组。建按实例的
-  注册表 `new CredentialGroupRegistry(category, instanceName, store)`（测试用
-  `InMemoryCredentialGroupStore`）；绝不要单例。两阶段 join：`joinGroup` 创建/复用，`confirmJoin` 在账号
-  真的建好后封口，成员归零时 `leaveGroup`，创建失败 `abandonGroup` 回滚。
+- 凭证组按 `(category, instanceName, tenantId, username)` 四维键——同名组在不同实例或租户上是*不同*的组。
+  注入 `CredentialGroupMembership`，不要在 driver 内建注册表。共享组调用
+  `join(credentialGroupId, slotId, requestedPassword)`；只有 `CREATE` 分支调 `confirm(...)`；删净本 slot
+  资源后调 `leave(credentialGroupId, slotId, accountCreated)`。`IN_PROGRESS` 转成
+  `ConflictException(SLOT_TRANSITIONAL)`。派生组（`credentialGroupId == null`）三次都不调。
 - client 缓存按 `InstanceHandle` 记录本身键（它是全字段值类型——用新 endpoint/凭证重新注册会产生新
   handle → 缓存自愈）。按名字缓存会在重新注册后继续用旧 client：健康探测撒谎、活 slot 一直打旧连接直到
   重启。连接池 `minimumIdle = 0` + 短 `idleTimeout`（第一方插件用 60s），让被换出的条目真释放连接。
@@ -222,7 +225,7 @@ public class YourPluginAutoConfiguration {
 ```
 
 `@ConditionalOnClass` 用引擎类的**名字符串**（无编译期引擎依赖；只拉你 sdk jar 的消费方自然跳过自动
-配置）。driver 暴露为 `@Bean`，绝不 `@Component`。`InstanceCatalog` / `CredentialGroupStore` bean 由
+配置）。driver 暴露为 `@Bean`，绝不 `@Component`。`InstanceCatalog` / `CredentialGroupMembership` bean 由
 引擎在时提供——无需额外接线。
 
 ## 打包与加载
@@ -257,7 +260,8 @@ public class YourPluginAutoConfiguration {
 ## 测试（四级）
 
 **第一级——driver 单元测试。** driver 就是普通类：`new YourSlotDriver(...)` 配 Mockito 的
-`InstanceCatalog`（或一个小小的固定 handle 实现）+ `new InMemoryCredentialGroupStore()`。照抄
+`InstanceCatalog`（或一个小小的固定 handle 实现）+ `new InMemoryCredentialGroupMembership()`（来自
+`kailash-test`）。照抄
 `DemoSlotDriverTest` 和 sdk 模块的 `DemoSlotSpecJsonTest`（`@JsonTypeName` 过 mapper 的往返）。
 
 **第二级——sdk harness 的 driver 契约 IT。** 纯 JUnit 5 + 真 Testcontainers，零 Spring 注解：

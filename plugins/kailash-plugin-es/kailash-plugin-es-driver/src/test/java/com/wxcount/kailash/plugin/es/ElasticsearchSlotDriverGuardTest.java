@@ -44,8 +44,11 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,6 +101,7 @@ class ElasticsearchSlotDriverGuardTest {
   private InstanceHandle instanceHandle;
   private InstanceDescriptor instance;
   private ElasticsearchSlotDriver driver;
+  private CredentialGroupMembership shellMembership;
   private HttpServer mockEs;
 
   private final List<String> requests = new CopyOnWriteArrayList<>();
@@ -217,10 +221,11 @@ class ElasticsearchSlotDriverGuardTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("elasticsearch", INSTANCE_NAME)).thenReturn(instanceHandle);
 
+    shellMembership = new InMemoryCredentialGroupMembership();
     driver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            shellMembership,
             new EsPluginProperties(),
             new InMemorySnapshotStore(),
             h -> esClient,
@@ -235,7 +240,8 @@ class ElasticsearchSlotDriverGuardTest {
   }
 
   private ElasticsearchSlotDriver newDriver(
-      com.wxcount.kailash.sdk.slot.CredentialGroupStore store) {
+      com.wxcount.kailash.sdk.slot.CredentialGroupMembership store) {
+    shellMembership = store;
     return new ElasticsearchSlotDriver(
         catalog,
         store,
@@ -365,7 +371,7 @@ class ElasticsearchSlotDriverGuardTest {
 
   @Test
   void acquire_reusedGroupMissingInMemoryHex_backFillsFromStore() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
+    InMemoryCredentialGroupMembership sharedStore = new InMemoryCredentialGroupMembership();
     ElasticsearchSlotDriver first = newDriver(sharedStore);
     ElasticsearchSlotDriver second = newDriver(sharedStore);
     SlotCredentials group = new SlotCredentials("u_shared", "p1", null);
@@ -385,9 +391,11 @@ class ElasticsearchSlotDriverGuardTest {
 
   @Test
   void acquire_legacyGroupWithoutHexAnywhere_throwsSystemException() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
-
-    sharedStore.create("elasticsearch", INSTANCE_NAME, null, "u_legacy", "p1");
+    CredentialGroupMembership sharedStore = mock(CredentialGroupMembership.class);
+    when(sharedStore.join(1L, SLOT_ID, "p1"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "u_legacy", "p1", null, List.of()));
     ElasticsearchSlotDriver driver = newDriver(sharedStore);
     EsSlotSpec spec = new EsSlotSpec("it_a", null, null);
     spec.setRequestedCredentials(new SlotCredentials("u_legacy", "p1", null));
@@ -450,7 +458,7 @@ class ElasticsearchSlotDriverGuardTest {
     ElasticsearchSlotDriver corruptDriver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             corruptStore,
             h -> esClient,
@@ -845,12 +853,19 @@ class ElasticsearchSlotDriverGuardTest {
   }
 
   private ShellRequest shell(Slot slot, EsSlotSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null && shellMembership instanceof InMemoryCredentialGroupMembership fake) {
+      fake.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         EsSpecTranslator.toShellSpec(spec),
-        instanceHandle);
+        instanceHandle,
+        null,
+        null,
+        requested == null ? null : 1L);
   }
 
   private ShellRequest shell(Slot slot) {
@@ -859,7 +874,10 @@ class ElasticsearchSlotDriverGuardTest {
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        instanceHandle);
+        instanceHandle,
+        null,
+        null,
+        slot.credentials() != null && !slot.credentials().username().startsWith("ku_") ? 1L : null);
   }
 
   private SeedRequest seedReq(Slot slot) {

@@ -6,10 +6,10 @@ package com.wxcount.kailash.plugin.pg.driver;
 
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.pg.InMemorySnapshotStore;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
@@ -26,8 +26,8 @@ class PgPluginAutoConfigurationTest {
   void pgSlotDriver_missingGroupStore_throws() {
     PgPluginAutoConfiguration config = new PgPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(null);
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(null);
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
@@ -36,11 +36,11 @@ class PgPluginAutoConfigurationTest {
                 config.pgSlotDriver(
                     catalog,
                     new PgPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider,
                     new SimpleMeterRegistry()))
         .isInstanceOf(InternalErrorException.class)
-        .hasMessageContaining("CredentialGroupStore bean missing");
+        .hasMessageContaining("host-provided CredentialGroupMembership bean missing");
   }
 
   @Test
@@ -48,8 +48,8 @@ class PgPluginAutoConfigurationTest {
   void pgSlotDriver_missingSnapshotStore_throws() {
     PgPluginAutoConfiguration config = new PgPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(null);
 
@@ -58,7 +58,7 @@ class PgPluginAutoConfigurationTest {
                 config.pgSlotDriver(
                     catalog,
                     new PgPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider,
                     new SimpleMeterRegistry()))
         .isInstanceOf(InternalErrorException.class)
@@ -70,8 +70,8 @@ class PgPluginAutoConfigurationTest {
   void pgSlotDriver_storesPresent_buildsDriver() {
     PgPluginAutoConfiguration config = new PgPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
@@ -79,7 +79,7 @@ class PgPluginAutoConfigurationTest {
         config.pgSlotDriver(
             catalog,
             new PgPluginProperties(),
-            groupStoreProvider,
+            membershipProvider,
             snapshotStoreProvider,
             new SimpleMeterRegistry());
 

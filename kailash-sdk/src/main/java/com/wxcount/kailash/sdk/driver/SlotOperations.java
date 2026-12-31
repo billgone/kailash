@@ -95,14 +95,16 @@ public interface SlotOperations {
    * translator produces null for empty seeds).
    *
    * <p><b>Invocation-count contract (guaranteed by the engine)</b>: this method is called at most
-   * once per slot, and only three mutually exclusive paths can reach it — ① inline in acquire: when
-   * the acquire request carries a non-empty seed, it is called right after the shell is built (or
-   * the snapshot restore succeeds), ending in PROVISIONED; ② the provision endpoint: called
-   * separately by the consumer while the slot is in ALLOCATED (the payload is re-translated from
-   * the persisted spec), flipping to PROVISIONED on success; ③ inline acquire-with-snapshot
-   * (2026-10-08 design D4): when the request carries a snapshotId and the seed is non-empty, it is
-   * called right after the snapshot restore completes (snapshot as the base + seed on top, order
-   * fixed). A slot whose acquire carried a non-empty seed is already PROVISIONED, while the
+   * once per slot, and only three mutually exclusive paths can reach it — ① the engine's follow-up
+   * provision after a bare acquire: the driver first returns the built shell, the engine persists
+   * the real resourceName/credentials/connection onto the ALLOCATING row, and then calls this
+   * method unless the driver declares {@link SlotDriver#performsInlineSeedProvision()}; ② the
+   * provision endpoint: called separately by the consumer while the slot is in ALLOCATED (the
+   * payload is re-translated from the persisted spec), flipping to PROVISIONED on success; ③ the
+   * acquire-with-snapshot composition (2026-10-08 design D4): when the request carries a snapshotId
+   * and the seed is non-empty, the composition calls this method right after the snapshot restore
+   * completes (snapshot as the base + seed on top, order fixed), and the engine does not call it a
+   * second time. A slot whose acquire carried a non-empty seed is already PROVISIONED, while the
    * provision endpoint accepts only ALLOCATED — calling again on PROVISIONED is rejected with 409
    * {@code SLOT_STATE_CONFLICT} on the engine side and never reaches this method.
    *

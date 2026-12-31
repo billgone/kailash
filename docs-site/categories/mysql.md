@@ -56,10 +56,17 @@ Three things to know:
   database scope. Admin operations such as `CREATE USER` and `GRANT`, and
   cross-database writes outside granted permissions, fail with a permission error.
 - The driver does not automatically wrap the SQL list in one transaction;
-  MySQL DDL can also commit implicitly. After a separate provision fails, the
-  engine attempts resource cleanup and retains a `FAILED` record. Call release
-  to remove the record and retry failed cleanup. Failure during acquire with
-  an inline seed runs resource cleanup and deletes the slot record.
+  MySQL DDL can also commit implicitly. A first-party driver's bare acquire only
+  creates the database and user. After the engine writes back and persists the
+  real `resourceName`, credentials, and connection details, it calls provision
+  separately to run the seed and finalizes the slot as `PROVISIONED`.
+- If a separate provision fails, the engine first attempts deprovision.
+  Successful cleanup removes the resources; failed cleanup may leave residue.
+  Both cases mark the slot `FAILED`. A later release retries resource cleanup
+  idempotently and removes the record. For a seed failure in an acquire request,
+  the engine first deprovisions outside the transaction. Only after successful
+  cleanup does a short transaction delete the slot row and clear the credential
+  group. If deprovision fails, the slot and group rows remain for the sweeper.
 
 ## Credentials and connecting
 

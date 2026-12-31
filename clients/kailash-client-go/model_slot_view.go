@@ -1,7 +1,9 @@
 package kailashclient
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -14,20 +16,25 @@ type SlotView struct {
 	Connection    *ResourceConnection `json:"connection,omitempty"`
 	CreatedAt     *time.Time          `json:"createdAt,omitempty"`
 	Credentials   *SlotCredentials    `json:"credentials,omitempty"`
-	ExpiresAt     *time.Time          `json:"expiresAt,omitempty"`
+	ExpiresAt     time.Time           `json:"expiresAt"`
 	OwnerNickName *string             `json:"ownerNickName,omitempty"`
 	OwnerUsername *string             `json:"ownerUsername,omitempty"`
 	Provider      *bool               `json:"provider,omitempty"`
-	ResourceName  *string             `json:"resourceName,omitempty"`
+	ResourceName  string              `json:"resourceName"`
 	Site          *string             `json:"site,omitempty"`
-	SlotId        *string             `json:"slotId,omitempty"`
+	SlotId        string              `json:"slotId"`
 	Status        *string             `json:"status,omitempty"`
 	TenantId      *string             `json:"tenantId,omitempty"`
 	Urls          map[string]string   `json:"urls,omitempty"`
 }
 
-func NewSlotView() *SlotView {
+type _SlotView SlotView
+
+func NewSlotView(expiresAt time.Time, resourceName string, slotId string) *SlotView {
 	this := SlotView{}
+	this.ExpiresAt = expiresAt
+	this.ResourceName = resourceName
+	this.SlotId = slotId
 	return &this
 }
 
@@ -199,30 +206,23 @@ func (o *SlotView) SetCredentials(v SlotCredentials) {
 }
 
 func (o *SlotView) GetExpiresAt() time.Time {
-	if o == nil || IsNil(o.ExpiresAt) {
+	if o == nil {
 		var ret time.Time
 		return ret
 	}
-	return *o.ExpiresAt
+
+	return o.ExpiresAt
 }
 
 func (o *SlotView) GetExpiresAtOk() (*time.Time, bool) {
-	if o == nil || IsNil(o.ExpiresAt) {
+	if o == nil {
 		return nil, false
 	}
-	return o.ExpiresAt, true
-}
-
-func (o *SlotView) HasExpiresAt() bool {
-	if o != nil && !IsNil(o.ExpiresAt) {
-		return true
-	}
-
-	return false
+	return &o.ExpiresAt, true
 }
 
 func (o *SlotView) SetExpiresAt(v time.Time) {
-	o.ExpiresAt = &v
+	o.ExpiresAt = v
 }
 
 func (o *SlotView) GetOwnerNickName() string {
@@ -307,30 +307,23 @@ func (o *SlotView) SetProvider(v bool) {
 }
 
 func (o *SlotView) GetResourceName() string {
-	if o == nil || IsNil(o.ResourceName) {
+	if o == nil {
 		var ret string
 		return ret
 	}
-	return *o.ResourceName
+
+	return o.ResourceName
 }
 
 func (o *SlotView) GetResourceNameOk() (*string, bool) {
-	if o == nil || IsNil(o.ResourceName) {
+	if o == nil {
 		return nil, false
 	}
-	return o.ResourceName, true
-}
-
-func (o *SlotView) HasResourceName() bool {
-	if o != nil && !IsNil(o.ResourceName) {
-		return true
-	}
-
-	return false
+	return &o.ResourceName, true
 }
 
 func (o *SlotView) SetResourceName(v string) {
-	o.ResourceName = &v
+	o.ResourceName = v
 }
 
 func (o *SlotView) GetSite() string {
@@ -361,30 +354,23 @@ func (o *SlotView) SetSite(v string) {
 }
 
 func (o *SlotView) GetSlotId() string {
-	if o == nil || IsNil(o.SlotId) {
+	if o == nil {
 		var ret string
 		return ret
 	}
-	return *o.SlotId
+
+	return o.SlotId
 }
 
 func (o *SlotView) GetSlotIdOk() (*string, bool) {
-	if o == nil || IsNil(o.SlotId) {
+	if o == nil {
 		return nil, false
 	}
-	return o.SlotId, true
-}
-
-func (o *SlotView) HasSlotId() bool {
-	if o != nil && !IsNil(o.SlotId) {
-		return true
-	}
-
-	return false
+	return &o.SlotId, true
 }
 
 func (o *SlotView) SetSlotId(v string) {
-	o.SlotId = &v
+	o.SlotId = v
 }
 
 func (o *SlotView) GetStatus() string {
@@ -496,9 +482,7 @@ func (o SlotView) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.Credentials) {
 		toSerialize["credentials"] = o.Credentials
 	}
-	if !IsNil(o.ExpiresAt) {
-		toSerialize["expiresAt"] = o.ExpiresAt
-	}
+	toSerialize["expiresAt"] = o.ExpiresAt
 	if !IsNil(o.OwnerNickName) {
 		toSerialize["ownerNickName"] = o.OwnerNickName
 	}
@@ -508,15 +492,11 @@ func (o SlotView) ToMap() (map[string]interface{}, error) {
 	if !IsNil(o.Provider) {
 		toSerialize["provider"] = o.Provider
 	}
-	if !IsNil(o.ResourceName) {
-		toSerialize["resourceName"] = o.ResourceName
-	}
+	toSerialize["resourceName"] = o.ResourceName
 	if !IsNil(o.Site) {
 		toSerialize["site"] = o.Site
 	}
-	if !IsNil(o.SlotId) {
-		toSerialize["slotId"] = o.SlotId
-	}
+	toSerialize["slotId"] = o.SlotId
 	if !IsNil(o.Status) {
 		toSerialize["status"] = o.Status
 	}
@@ -527,6 +507,42 @@ func (o SlotView) ToMap() (map[string]interface{}, error) {
 		toSerialize["urls"] = o.Urls
 	}
 	return toSerialize, nil
+}
+
+func (o *SlotView) UnmarshalJSON(data []byte) (err error) {
+	requiredProperties := []string{
+		"expiresAt",
+		"resourceName",
+		"slotId",
+	}
+
+	allProperties := make(map[string]interface{})
+
+	err = json.Unmarshal(data, &allProperties)
+
+	if err != nil {
+		return err
+	}
+
+	for _, requiredProperty := range requiredProperties {
+		if _, exists := allProperties[requiredProperty]; !exists {
+			return fmt.Errorf("no value given for required property %v", requiredProperty)
+		}
+	}
+
+	varSlotView := _SlotView{}
+
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	err = decoder.Decode(&varSlotView)
+
+	if err != nil {
+		return err
+	}
+
+	*o = SlotView(varSlotView)
+
+	return err
 }
 
 type NullableSlotView struct {

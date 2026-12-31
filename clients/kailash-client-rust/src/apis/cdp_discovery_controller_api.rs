@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -15,12 +15,20 @@ pub enum VersionError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn list(configuration: &configuration::Configuration, slot_id: &str, host: &str) -> Result<models::JsonNode, Error<ListError>> {
+pub async fn list(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+    host: &str,
+) -> Result<models::JsonNode, Error<ListError>> {
 
     let p_path_slot_id = slot_id;
     let p_header_host = host;
 
-    let uri_str = format!("{}/api/slots/{slotId}/cdp/json/list", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/cdp/json/list",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -49,16 +57,28 @@ pub async fn list(configuration: &configuration::Configuration, slot_id: &str, h
     } else {
         let content = resp.text().await?;
         let entity: Option<ListError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn version(configuration: &configuration::Configuration, slot_id: &str, host: &str) -> Result<models::JsonNode, Error<VersionError>> {
+pub async fn version(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+    host: &str,
+) -> Result<models::JsonNode, Error<VersionError>> {
 
     let p_path_slot_id = slot_id;
     let p_header_host = host;
 
-    let uri_str = format!("{}/api/slots/{slotId}/cdp/json/version", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/cdp/json/version",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -87,6 +107,10 @@ pub async fn version(configuration: &configuration::Configuration, slot_id: &str
     } else {
         let content = resp.text().await?;
         let entity: Option<VersionError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

@@ -71,7 +71,8 @@ class ContractClosureTest {
             "spec",
             "instance",
             "consumerSpec",
-            "tenantId");
+            "tenantId",
+            "credentialGroupId");
     Set<String> actual =
         Arrays.stream(ShellRequest.class.getRecordComponents())
             .map(java.lang.reflect.RecordComponent::getName)

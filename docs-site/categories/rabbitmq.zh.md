@@ -68,9 +68,13 @@ tags: [category]
 两条行为须知：
 
 - 声明是**幂等**的——同参重复声明在 RabbitMQ 里本就是 no-op（参数不一致 broker 才报错），所以 driver 不自造判重逻辑。
-- 声明按 `exchanges → queues → bindings` 顺序执行。独立 provision 失败时，引擎尝试
-  调用 deprovision 删除 vhost 及其中拓扑，并保留 `FAILED` 记录；用 release 清理记录并
-  重试可能失败的资源清理。acquire 内联 seed 失败时执行资源清理并删除 slot 记录。
+- 声明按 `exchanges → queues → bindings` 顺序执行。第一方 driver 的裸 acquire 只创建 vhost
+  并准备用户授权；引擎写回并持久化真实的 `resourceName`、凭证和连接信息后，才单独调用
+  provision 声明拓扑，最后将 slot 置为 `PROVISIONED`。
+- 独立 provision 失败时，引擎先尝试 deprovision 删除 vhost 及其中拓扑：清理成功则资源拆净，
+  清理失败可能留下残骸；两种情况都会把 slot 标为 `FAILED`。之后用 release 幂等重试资源清理
+  并删除记录。如果是 acquire 请求中的 seed 导致失败，引擎先在事务外 deprovision；清理成功后
+  才用短事务删除 slot 行并清空凭证组，deprovision 失败则保留 slot 行与组行给 sweeper。
 
 ## 凭证与连接
 

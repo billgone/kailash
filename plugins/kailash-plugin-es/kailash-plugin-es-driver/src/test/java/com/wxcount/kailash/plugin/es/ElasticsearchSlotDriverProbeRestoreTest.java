@@ -32,8 +32,8 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -152,7 +152,7 @@ class ElasticsearchSlotDriverProbeRestoreTest {
     driver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             (snapshotStore = new InMemorySnapshotStore()),
             h -> esClient,

@@ -32,6 +32,8 @@ import com.wxcount.kailash.engine.slot.facade.Sleeper;
 import com.wxcount.kailash.engine.slot.facade.SlotFacade;
 import com.wxcount.kailash.sdk.relay.CdpRelayHooks;
 import com.wxcount.kailash.sdk.relay.CdpRelayHooksCatalog;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
 import jakarta.servlet.DispatcherType;
@@ -116,6 +118,32 @@ public class KailashEngineAutoConfiguration {
           return thread;
         },
         new ThreadPoolExecutor.AbortPolicy());
+  }
+
+  @Bean(destroyMethod = "shutdown")
+  public ExecutorService credentialGroupCallExecutor(MeterRegistry meterRegistry) {
+    AtomicInteger threadCounter = new AtomicInteger();
+    ThreadPoolExecutor executor =
+        new ThreadPoolExecutor(
+            4,
+            4,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(64),
+            runnable -> {
+              Thread thread =
+                  new Thread(runnable, "credential-group-call-" + threadCounter.getAndIncrement());
+              thread.setDaemon(true);
+              return thread;
+            },
+            new ThreadPoolExecutor.AbortPolicy());
+    Gauge.builder(
+            "kailash.agent.credential-group.call.queue.depth",
+            executor,
+            threadPool -> threadPool.getQueue().size())
+        .description("凭证组回调执行器当前排队任务数")
+        .register(meterRegistry);
+    return executor;
   }
 
   @Bean

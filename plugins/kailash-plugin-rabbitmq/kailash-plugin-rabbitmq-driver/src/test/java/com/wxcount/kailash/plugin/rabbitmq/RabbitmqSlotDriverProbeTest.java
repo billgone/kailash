@@ -21,8 +21,8 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -72,7 +72,7 @@ class RabbitmqSlotDriverProbeTest {
     driver =
         new RabbitmqSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> {
@@ -208,7 +208,7 @@ class RabbitmqSlotDriverProbeTest {
     RabbitmqSlotDriver broken =
         new RabbitmqSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> {

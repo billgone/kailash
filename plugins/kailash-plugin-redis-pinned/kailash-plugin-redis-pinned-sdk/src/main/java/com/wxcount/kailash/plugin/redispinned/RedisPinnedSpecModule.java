@@ -48,6 +48,11 @@ public class RedisPinnedSpecModule implements SpecModule {
     return RedisPinnedSeedSpec.class;
   }
 
+  @Override
+  public Class<? extends SeedPayload> payloadType() {
+    return RedisPinnedSeedPayload.class;
+  }
+
   /**
    * Slotted-resource domain size (registration added in the 2026-11-24 merge): 0-15, a
    * protocol-fixed number, same shape as {@code RedisSpecModule} — the engine placement side's

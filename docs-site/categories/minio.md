@@ -29,8 +29,10 @@ those three:
 - `requestedCredentials` — supported. Slots in one credential group share a
   single AK/SK pair (the group username you pass, or `ku-<8hex>` for a fresh
   group), one canned policy (`kp-<8hex>`) and one bucket prefix
-  (`kg-<8hex>-`). The policy is rewritten on every acquire/release to
-  enumerate the group's current buckets. **Multi-bucket topologies = several
+  (`kg-<8hex>-`). The policy is rewritten on acquire and on non-final
+  releases when at least one bucket remains; if no buckets remain it is kept
+  until the final release removes it together with the shared account.
+  **Multi-bucket topologies = several
   acquires with the same `requestedCredentials`.** A group username that
   already exists on the instance as a foreign account is rejected with `400`.
 - `precreateResource` — with the default (`null`) the bucket is **not** created: acquire
@@ -59,11 +61,19 @@ Entry shape:
 | `contentType` | string | no | `null` | Object content type; `null` lets the client library default apply (`application/octet-stream`). |
 
 Seeding uses **the slot's group credentials**: the policy allows `s3:*` on the
-group's buckets, and object writes do not use admin credentials. A separate
-provision failure triggers resource-cleanup attempts and retains a `FAILED`
-record. Call release to remove the record and retry failed resource cleanup.
-Failure during acquire with an inline seed runs resource cleanup and deletes
-the slot record.
+group's buckets, and object writes do not use admin credentials. A first-party
+driver's bare acquire prepares the group credentials and, when
+`precreateResource=true`, creates the bucket. After the engine writes back and
+persists the real `resourceName`, credentials, and connection details, it calls
+provision separately to write the seed and finalizes the slot as `PROVISIONED`.
+
+A separate provision failure first triggers a deprovision attempt. Successful
+cleanup removes the resources; failed cleanup may leave residue. Both cases mark
+the slot `FAILED`. A later release retries resource cleanup idempotently and
+removes the record. For a seed failure in an acquire request, the engine first
+deprovisions outside the transaction. Only after successful cleanup does a short
+transaction delete the slot row and clear the credential group. If deprovision
+fails, the slot and group rows remain for the sweeper.
 
 ## Credentials and connecting
 

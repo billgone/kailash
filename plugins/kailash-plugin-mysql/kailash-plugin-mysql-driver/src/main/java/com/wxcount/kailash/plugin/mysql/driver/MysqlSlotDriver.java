@@ -14,7 +14,7 @@ import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import java.util.Collection;
@@ -47,12 +47,12 @@ public class MysqlSlotDriver implements SlotDriver {
 
   public MysqlSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MysqlPluginProperties properties,
       SnapshotStore snapshotStore) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         MysqlConnectionRegistry::adminJdbcTemplate,
@@ -63,13 +63,13 @@ public class MysqlSlotDriver implements SlotDriver {
 
   public MysqlSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MysqlPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         jdbcFactory,
@@ -80,14 +80,14 @@ public class MysqlSlotDriver implements SlotDriver {
 
   public MysqlSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MysqlPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
       SeedConnectionFactory seedConnections) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         jdbcFactory,
@@ -98,7 +98,7 @@ public class MysqlSlotDriver implements SlotDriver {
 
   public MysqlSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MysqlPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
@@ -106,7 +106,7 @@ public class MysqlSlotDriver implements SlotDriver {
       MysqldumpRunner dumpRunner) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         jdbcFactory,
@@ -117,7 +117,7 @@ public class MysqlSlotDriver implements SlotDriver {
 
   public MysqlSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MysqlPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, JdbcTemplate> jdbcFactory,
@@ -126,7 +126,7 @@ public class MysqlSlotDriver implements SlotDriver {
       MysqldumpRunner dumpRunner) {
     this.properties = properties;
     this.connections = new MysqlConnectionRegistry(jdbcFactory, probeJdbcFactory);
-    this.lifecycle = new MysqlSlotLifecycle(connections, groupStore, seedConnections);
+    this.lifecycle = new MysqlSlotLifecycle(connections, groupMembership, seedConnections);
     this.snapshots =
         new MysqlSnapshotManager(
             snapshotStore, dumpRunner, properties, seedConnections, connections);

@@ -13,8 +13,8 @@ import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import io.minio.MinioClient;
 import io.minio.RemoveObjectsArgs;
 import io.minio.admin.MinioAdminClient;
@@ -81,7 +81,7 @@ class MinioSlotDriverSpiExplicitTest {
     driver =
         new MinioSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MinioPluginProperties(),
             snapshotStore,
             h -> dataClient,

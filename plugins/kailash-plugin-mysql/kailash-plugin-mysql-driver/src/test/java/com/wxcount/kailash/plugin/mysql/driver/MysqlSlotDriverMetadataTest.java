@@ -4,7 +4,7 @@
  */
 package com.wxcount.kailash.plugin.mysql.driver;
 
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import java.util.List;
@@ -17,7 +17,7 @@ class MysqlSlotDriverMetadataTest {
   private MysqlSlotDriver driver() {
     return new MysqlSlotDriver(
         org.mockito.Mockito.mock(InstanceCatalog.class),
-        org.mockito.Mockito.mock(CredentialGroupStore.class),
+        org.mockito.Mockito.mock(CredentialGroupMembership.class),
         new MysqlPluginProperties(),
         org.mockito.Mockito.mock(SnapshotStore.class));
   }

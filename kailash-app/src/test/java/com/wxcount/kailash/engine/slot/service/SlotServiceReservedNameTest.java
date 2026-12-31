@@ -27,7 +27,6 @@ import com.wxcount.kailash.sdk.auth.UserRole;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -75,11 +74,12 @@ class SlotServiceReservedNameTest {
                 instanceStore,
                 new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
                 slotStore,
-                new InMemoryCredentialGroupStore(),
+                ServiceTestStubs.credentialGroupRepository(),
                 enablement,
                 StubPlacementInputs.over(slotStore),
                 StubPlacementInputs.lenientTenantRegistry()),
             instanceStore,
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),

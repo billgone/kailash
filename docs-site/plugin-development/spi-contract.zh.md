@@ -27,6 +27,11 @@ tags: [plugin-dev]
   `restoreSameNamespace(ShellRequest, ref)` 和 `probeLogs` 等管理操作。其 `ShellSpec spec`
   只描述资源创建参数；另一个 `consumerSpec` 字段携带完整消费方 spec，用于调度传输。
   不得因为它可读就用 admin 身份直接执行其中的 SQL、文档等内容。
+  `credentialGroupId == null` 表示派生组，不调用任何凭证组成员操作；只有非 null 的 id 才会
+  启用 `CredentialGroupMembership`。`credentialGroupId` 与 `slotId` 是两个独立标识，
+  不能互相推导。5、6、7 参构造器保持原有参数，并把 `credentialGroupId` 默认为 `null`；
+  规范构造器是 8 参，在 `tenantId` 之后增加该字段。共享组且 `tenantId == null` 时，
+  显式使用 8 参构造器同时传入这两个值。
 - `SeedRequest` + `SeedPayload` 用于 `provision` 和恢复的 slot 步，消费方内容用
   `slotCredentials` 执行。`SeedRequest.instance` 也可以包含完整实例句柄，供 driver
   执行经过校验的管理代办操作，例如 Elasticsearch 先校验 index template，再用管理连接安装；
@@ -238,6 +243,7 @@ no-op。default 同样必须给出明确答复：`supportsAgent()` 缺省 `true`
 @Override
 public AcquireResult acquire(ShellRequest req) {
   // req.slotId() / req.resourceName()  — 占位资源名（来自 YourSlotSpec.resourceName）
+  // req.credentialGroupId()            — 共享组 id；派生组为 null
   // req.spec()                          — ShellSpec（precreateResource、requestedCredentials、version 等）
   // req.instance()                      — InstanceHandle：endpoint + adminCredentials（engine 已解析）
   ...
@@ -283,10 +289,13 @@ AcquireResult acquireWithSnapshot(ShellRequest req, SeedPayload payload, String 
 
 调用次数契约（engine 保证）：**每个 slot 至多一次**，只有三条互斥路径能到达——
 
-1. `acquire` 内联：acquire 请求带非空 seed 时，创建资源成功后紧接着调；
+1. 裸 `acquire` 后的引擎独立 `provision`：driver 先返回建好的壳，engine 把真实
+   `resourceName`/`credentials`/`connection` 持久化到 `ALLOCATING` 行，再调用 `provision`；
+   若 driver 声明 `performsInlineSeedProvision() == true`，则跳过这一步；
 2. provision 端点：消费方在 slot 处 `ALLOCATED` 态时单独调（之后 slot 翻
    `PROVISIONED`；重复调在 engine 侧被 409 `SLOT_STATE_CONFLICT` 拦下，到不了 driver）；
-3. `acquireWithSnapshot` 内联：快照恢复完成后紧接着调。
+3. `acquireWithSnapshot` 组合：快照恢复完成后，由组合调用 `provision` 加载 seed 增量，
+   engine 不再重复调用。
 
 ### `deprovision(ShellRequest)`——拆除，必须幂等 { #deprovision-shellrequest-teardown-must-be-idempotent }
 
@@ -362,9 +371,11 @@ release、超时回收、sweeper 对账、provision 失败清理都会调用。�
 每个 default 都是明确答复，绝不是静默兜底：
 
 - **`supportsAgent()`**（default `true`）——本 category 是否接受经 BYOC 数据面 agent 注册的实例。「没覆写」等于「接受」，存量 driver 零改动；只有 slot 交付确实无法在 agent 注册的裸实例上完成的 category 才覆写 `false`。覆写只是声明——注册门已不读它（agent-only 拓扑后注册唯一通道 = `agent.register`、引擎镜像零 driver，注册面答 `400` 会把栈内 agent 的合法申报一起堵死）：注册会成功，误申报的裸实例在 acquire 期由 driver 缺管理面属性键（`CamelliaInstanceAttributes`）fail-fast——裸 agent 宿主机拿不出这些键。经 proxy 的两个 redis category 覆写为 `false`：它们的交付依赖 proxy 及其管理面，而那两样住在 kailash 栈里、不在 agent 宿主机上。
-- **`performsInlineSeedProvision()`**（default `false`）——进程内契约是裸 acquire 后续调一次
-  显式 `provision`。远端 agent dispatcher 覆写为 `true`，因为 agent 执行器在 `ACQUIRE`
-  指令中执行 seed；引擎据此跳过后续 provision，避免重复执行。
+- **`performsInlineSeedProvision()`**（default `false`）——裸 acquire 后由调用方（引擎）续调一次
+  显式 `provision`；这是第一方全量契约（进程内 driver、内嵌内核、远端 agent dispatcher 都按它运行）。
+  引擎先把 acquire 写回的真实 resourceName/credentials/connection 持久化到 ALLOCATING 行，再派发独立
+  PROVISION——PROVISION 期间崩溃时 sweeper 仍能按真实资源名清理。只有 acquire 自身就内联灌数的 driver
+  才覆写 `true`，引擎据此跳过后续 provision，避免重复灌数。
 - **`validateInstanceDeclaration(InstanceHandle)`**（default 只校验 instance 非 null，无 category 额外规则）——按 category 校验实例
   申报。agent 启动时、首次 register 前在本地调用它；坏申报必须抛 `BadRequestException` 并
   fail-fast，不进入重连循环。MinIO 覆写它，要求 endpoint 是裸 `http(s)://host:port`：scheme 必须小写、
@@ -422,18 +433,31 @@ driver 侧约定：
    宿主未装配等内部状态错误则可能是 `InternalErrorException`（`ILLEGAL_STATE`，500）。
    不要吞掉这些异常或将其当作正常探测结果；探测不修改 slot 状态。`find` 返回 `Optional`，
    `list(category)` 列出该 category 的本地实例声明。
-4. **凭证组是四维键空间。** `CredentialGroupStore` 的键是 `(category, instanceName, tenantId, username)`
-   四列——同组名在不同实例上、或不同租户里都是**不同**组。`tenantId` 是 slot 的租户口径，随每一次 registry
-   操作透传（`null` = 平台/ROOT 口径）：本租户的查询永远看不到他租户的组行，跨租户入组与「密码不符」探测
-   oracle 就此消除。要 per-instance 构造 registry：`new
-   CredentialGroupRegistry(category, instanceName, store)`（store 生产注入 engine 的生产实现，
-   UT 传 `InMemoryCredentialGroupStore`），并把 slot 的 `tenantId` 传给
-   `joinGroup`/`confirmJoin`/`leaveGroup`/`abandonGroup`。不要建单例 registry——组亲和放置在调用者租户口径内查询
-   「组名当前在哪些实例」，单例会把跨实例组混在一起。账本之下有一条边界：底层账号名在单台物理实例上唯一——共享实例上已被他租户占用的名字会被
-   driver 的实例级存在性检查以 `400 already exists on the instance` 拒绝（防覆写既有账号）。`joinGroup`
-   创建或复用组凭证、`confirmJoin` 在 driver 真正建好账号后确认敲定（两段式）、`leaveGroup` 计数归零移除、
-   `abandonGroup` 回滚失败的创建。语义见
-   [凭证组](../guides/credential-groups.zh.md)。
+4. **控制面负责凭证组的身份与隔离。** 组的键是
+   `(category, instanceName, tenantId, username)`，同名账号在不同实例或不同租户里属于不同组。
+   控制面负责查组行并校验 slot 属于该组；driver 只收到 `req.credentialGroupId()` 与
+   `req.slotId()`，并把这两个值传给 `CredentialGroupMembership`。不要自己构造 registry，
+   也不要从一个 id 推导另一个。三个方法分别是：
+   - `join(credentialGroupId, slotId, requestedPassword)` 的“进行中”有两种形态：内嵌成员实现
+     可以返回 `decision == IN_PROGRESS` 的结果；远程成员实现会在返回前把它转成
+     `CredentialGroupInProgressException`（它是错误码为 `SLOT_TRANSITIONAL` 的
+     `ConflictException` 子类）。`CREATE` 表示当前 slot 是创建者：先创建账号，
+     再调用 `confirm`；`REUSE` 直接使用返回的账号凭证，不重复建账号。两种“进行中”形态都表示
+     其他 slot 正在创建或回收账号：不执行任何 DDL，并允许异常直接向外传播，稍后重试 acquire。
+   - `confirm(credentialGroupId, slotId, actualPassword, groupHex)` 在创建者真正建好账号后
+     确认加入。相同值重复调用是幂等的。
+   - `leave(credentialGroupId, slotId, accountCreated)` 记录当前 slot 不再使用该组。
+     `accountCreated` 表示本次调用上下文是否能确定账号已在实例上建成。返回值的 `last`
+     表示当前 slot 是否为最后一个未退组成员；只有 `last == true` 时，driver 才删除共享账号或角色。
+     组行已不存在时，控制面抛 `NotFoundException`。driver 必须按“组已不存在、账号是孤儿”做幂等的
+     末位清理。这条规则只适用于 `leave`：`join` 或 `confirm` 时组行不存在属于内部状态错误，
+     不能转成孤儿清理。
+   加入与离开结果里的 `memberResourceNames` 都是非 null 的不可变列表，只包含尚未退组、
+   且已经回写真实资源名的成员。`CREATE` 与 `IN_PROGRESS` 的加入结果返回空列表；不要用 `null`
+   表示“没有”。`credentialGroupId == null` 时是派生组，driver 不得调用任何成员方法。
+   组账本之下仍有一条边界：底层账号名在单台物理实例上唯一，共享实例上已被其他租户占用的名字，
+   由 driver 的实例级存在性检查以 `400 already exists on the instance` 拒绝，不会覆写既有账号。
+   语义见[凭证组](../guides/credential-groups.zh.md)。
 5. **客户端缓存键用 `InstanceHandle` record 本身**，不要用实例名。record 全字段等值（紧凑构造器把 `attributes =
    null` 归一为空 map），全链路构造的句柄等值。同名重注册换 endpoint/凭证 → 新句柄 → 新键 → 缓存自动重建。若按名缓存，重注册后旧客户端继续被用——健康探测失真、存量 slot
    打旧连接直到重启。连接池配 `minimumIdle = 0` + 短 `idleTimeout`（第一方用 60s），让轮换后的旧条目真实释放连接。
@@ -449,8 +473,8 @@ SpecModule）：
 public class YourPluginAutoConfiguration {
 
   @Bean
-  YourSlotDriver yourSlotDriver(InstanceCatalog catalog /*, CredentialGroupStore store */) {
-    return new YourSlotDriver(catalog);
+  YourSlotDriver yourSlotDriver(InstanceCatalog catalog, CredentialGroupMembership membership) {
+    return new YourSlotDriver(catalog, membership);
   }
 }
 ```
@@ -467,9 +491,11 @@ com.example.yourplugin.driver.YourPluginAutoConfiguration
 - 不要给 driver 标 `@Component`——以 `@Bean` 形式暴露；engine 的 driver
   收集器注入 `List<SlotDriver>` 收集全部 driver bean。**撞号（同 `categoryId` 两个 driver）启动即
   fail-fast**。
-- `InstanceCatalog` / `CredentialGroupStore` bean 在 engine 在场时由 engine 提供——无需额外装配。
+- `InstanceCatalog` / `CredentialGroupMembership` bean 在 engine 在场时由 engine 提供——无需额外装配。
+  生产环境必须使用 engine 提供的成员操作实现，不能回落到内存测试 fake。
 
-**脱离 engine 场景**（单测、嵌入）：driver 只依赖 `kailash-sdk`——上述两者都是 sdk 契约，engine
-只是提供生产实现。在你自己的测试里 `new YourSlotDriver(...)` 时自传 catalog（Mockito mock，或返回固定句柄的
-`InstanceCatalog`）与 `InMemoryCredentialGroupStore`。完整测试搭建见
-[测试你的插件](testing.zh.md)。
+**脱离 engine 场景**（单测、嵌入）：driver 依赖 `kailash-sdk` 契约，engine 只是提供生产实现。
+在你自己的测试里 `new YourSlotDriver(...)` 时，自传 catalog（Mockito mock，或返回固定句柄的
+`InstanceCatalog`），以及来自 `kailash-test` 的
+`new com.wxcount.kailash.test.InMemoryCredentialGroupMembership()`。这个 fake 只用于测试，
+不得用于生产环境。完整测试搭建见[测试你的插件](testing.zh.md)。

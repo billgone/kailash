@@ -14,6 +14,7 @@ import co.elastic.clients.elasticsearch.core.bulk.IndexOperation;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.es.EsConnection;
 import com.wxcount.kailash.plugin.es.EsIndexSuffixValidator;
@@ -33,8 +34,11 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
@@ -43,10 +47,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -76,11 +80,13 @@ public class ElasticsearchSlotDriver implements SlotDriver {
 
   private final EsGroupState groupState;
 
+  private final CredentialGroupMembership groupMembership;
+
   private final EsSnapshotOps snapshotOps;
 
   public ElasticsearchSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       EsPluginProperties properties,
       SnapshotStore snapshotStore) {
     this.catalog = catalog;
@@ -88,13 +94,14 @@ public class ElasticsearchSlotDriver implements SlotDriver {
     this.runtime = new EsRuntime();
     this.security = new EsSecurity(this.runtime);
     this.indices = new EsIndices(this.runtime);
-    this.groupState = new EsGroupState(groupStore, CATEGORY_ID);
+    this.groupState = new EsGroupState();
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.snapshotOps = new EsSnapshotOps(this.runtime, snapshotStore, properties);
   }
 
   public ElasticsearchSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       EsPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, ElasticsearchClient> clientFactory,
@@ -104,7 +111,8 @@ public class ElasticsearchSlotDriver implements SlotDriver {
     this.runtime = new EsRuntime(clientFactory, executorFactory);
     this.security = new EsSecurity(this.runtime);
     this.indices = new EsIndices(this.runtime);
-    this.groupState = new EsGroupState(groupStore, CATEGORY_ID);
+    this.groupState = new EsGroupState();
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.snapshotOps = new EsSnapshotOps(this.runtime, snapshotStore, properties);
   }
 
@@ -218,87 +226,125 @@ public class ElasticsearchSlotDriver implements SlotDriver {
   @Override
   public AcquireResult acquire(ShellRequest req) {
     ShellSpec spec = req.spec();
-
     String suffix =
         spec.suffix() == null ? null : EsIndexSuffixValidator.validate(spec.suffix(), "suffix");
-
     InstanceHandle instance = requireShellInstance(req);
-
     EsConnection connection = EsRuntime.connectionOf(instance);
     ElasticsearchClient client = runtime.clientFor(instance);
-    CredentialGroupRegistry groups = groupState.groupsFor(instance);
-    ConcurrentMap<String, String> groupHexes = groupState.groupHexesFor(instance.name());
-
     return groupState.withLock(
+        instance,
         () -> {
-
-          String tenantId = req.tenantId();
-          String[] derivedHex = new String[1];
-          CredentialGroupRegistry.GroupMembership membership =
-              groups.joinGroup(
-                  spec.requestedCredentials(),
-                  () -> deriveDefaultGroupCredentials(req, client, instance, derivedHex),
-                  tenantId);
-          boolean newGroup = membership.newGroup();
+          if (spec.requestedCredentials() != null) {
+            EsSecurity.validateSecurityName(spec.requestedCredentials().username(), "username");
+          }
+          GroupMembership membership = joinGroup(req, client, instance);
           String username = membership.username();
-
           EsSecurity.validateSecurityName(username, "username");
           String role =
               EsSecurity.validateSecurityName(EsSecurity.roleNameOf(username), "role name");
-          rejectForeignUserIfExists(spec, groups, instance, membership, tenantId);
-
-          String groupHex;
-          if (newGroup) {
-            groupHex =
-                spec.requestedCredentials() == null
-                    ? derivedHex[0]
-                    : resolveNewGroupHex(req, client, instance);
-          } else {
-            groupHex =
-                groupState.resolveReuseGroupHex(instance.name(), tenantId, username, groupHexes);
+          java.util.concurrent.atomic.AtomicBoolean accountCreated =
+              new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
+          String actualIndex = null;
+          try {
+            rejectForeignUserIfExists(spec, instance, membership);
+            String groupHex =
+                membership.createAccount()
+                    ? (spec.requestedCredentials() == null
+                        ? membership.groupHex()
+                        : resolveNewGroupHex(req, client, instance))
+                    : membership.groupHex();
+            if (groupHex == null) {
+              throw new SystemException(
+                  SystemErrorCode.ILLEGAL_STATE,
+                  "shared credential group join returned no group hex (missing group hex)");
+            }
+            actualIndex = EsIndices.deriveIndexName(groupHex, suffix);
+            String index = actualIndex;
+            indices.rejectIndexNameCollision(instance, client, index, suffix);
+            applySecurityObjects(instance, membership, role, groupHex);
+            accountCreated.set(true);
+            if (membership.shared() && membership.createAccount()) {
+              groupMembership.confirm(
+                  req.credentialGroupId(), req.slotId(), membership.password(), groupHex);
+            }
+            log.info(
+                "[es-driver] acquire ok: slotId={}, instance={}, user={}, role={}, index={}",
+                req.slotId(),
+                instance.name(),
+                username,
+                role,
+                index);
+            return new AcquireResult(
+                new SlotCredentials(username, membership.password(), null), index, connection);
+          } catch (BadRequestException e) {
+            leaveGroup(req, membership, accountCreated.get());
+            throw e;
+          } catch (RuntimeException e) {
+            rollbackAcquire(
+                instance, client, req, actualIndex, membership, role, accountCreated.get(), e);
+            throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
           }
-
-          String index = EsIndices.deriveIndexName(groupHex, suffix);
-          indices.rejectIndexNameCollision(instance, client, index, suffix);
-          applySecurityObjectsOrRollback(
-              instance, client, groups, index, membership, role, groupHex, tenantId);
-          groups.confirmJoin(username, tenantId);
-          if (newGroup) {
-            groupState.persistNewGroupHex(instance, tenantId, username, groupHex, groupHexes);
-          }
-          log.info(
-              "[es-driver] acquire ok: slotId={}, instance={}, user={}, role={}, index={}",
-              req.slotId(),
-              instance.name(),
-              username,
-              role,
-              index);
-
-          return new AcquireResult(
-              new SlotCredentials(username, membership.password(), null), index, connection);
         });
   }
 
-  private SlotCredentials deriveDefaultGroupCredentials(
-      ShellRequest req, ElasticsearchClient client, InstanceHandle instance, String[] derivedHex) {
+  private GroupMembership joinGroup(
+      ShellRequest req, ElasticsearchClient client, InstanceHandle instance) {
+    SlotCredentials requested = req.spec().requestedCredentials();
+    if (req.credentialGroupId() == null) {
+      String groupHex =
+          SlotNameDeriver.hexOf(
+              SlotNameDeriver.derive(req.slotId(), null, c -> groupHexInUse(client, instance, c)));
+      SlotCredentials credentials =
+          requested != null
+              ? requested
+              : new SlotCredentials(
+                  EsSecurity.USER_PREFIX + groupHex,
+                  UUID.randomUUID().toString().replace("-", ""),
+                  null);
+      return new GroupMembership(
+          true, false, false, credentials.username(), credentials.password(), groupHex);
+    }
+    CredentialGroupJoinResult result =
+        groupMembership.join(
+            req.credentialGroupId(),
+            req.slotId(),
+            requested == null
+                ? UUID.randomUUID().toString().replace("-", "")
+                : requested.password());
+    if (result.decision() == CredentialGroupJoinDecision.IN_PROGRESS) {
+      throw new CredentialGroupInProgressException(req.credentialGroupId(), req.slotId());
+    }
+    boolean create = result.decision() == CredentialGroupJoinDecision.CREATE;
     String groupHex =
-        SlotNameDeriver.hexOf(
-            SlotNameDeriver.derive(req.slotId(), null, c -> groupHexInUse(client, instance, c)));
-    derivedHex[0] = groupHex;
-    return new SlotCredentials(
-        EsSecurity.USER_PREFIX + groupHex, UUID.randomUUID().toString().replace("-", ""), null);
+        create
+            ? SlotNameDeriver.hexOf(
+                SlotNameDeriver.derive(req.slotId(), null, c -> groupHexInUse(client, instance, c)))
+            : result.groupHex();
+    if (!create && groupHex == null) {
+      throw new SystemException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "shared credential group join returned no group hex (missing group hex)");
+    }
+    return new GroupMembership(
+        create,
+        result.decision() == CredentialGroupJoinDecision.REUSE,
+        true,
+        result.username(),
+        result.password(),
+        groupHex);
+  }
+
+  private void leaveGroup(ShellRequest req, GroupMembership membership, boolean accountCreated) {
+    if (membership.shared()) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
+    }
   }
 
   private void rejectForeignUserIfExists(
-      ShellSpec spec,
-      CredentialGroupRegistry groups,
-      InstanceHandle instance,
-      CredentialGroupRegistry.GroupMembership membership,
-      String tenantId) {
-    if (membership.newGroup()
+      ShellSpec spec, InstanceHandle instance, GroupMembership membership) {
+    if (membership.createAccount()
         && spec.requestedCredentials() != null
         && security.userExists(instance, membership.username())) {
-      groups.abandonGroup(membership.username(), tenantId);
       throw new BadRequestException(
           SlotErrorCode.SPEC_FIELD_INVALID,
           "requestedCredentials.username already exists on the instance (foreign or"
@@ -313,33 +359,20 @@ public class ElasticsearchSlotDriver implements SlotDriver {
         SlotNameDeriver.derive(req.slotId(), null, c -> groupHexInUse(client, instance, c)));
   }
 
-  private void applySecurityObjectsOrRollback(
-      InstanceHandle instance,
-      ElasticsearchClient client,
-      CredentialGroupRegistry groups,
-      String index,
-      CredentialGroupRegistry.GroupMembership membership,
-      String role,
-      String groupHex,
-      String tenantId) {
-    try {
-      runtime.submitFor(
-          instance,
-          SlotErrorCode.PROVISION_FAILED,
-          EsRuntime.AWAIT_LIGHT_SECONDS,
-          () -> {
-
-            if (membership.newGroup()) {
-              security.putRole(
-                  instance, role, Set.of(SlotNameDeriver.GROUP_PREFIX + groupHex + "-*"));
-              security.putUser(instance, membership.username(), membership.password(), role);
-            }
-            return null;
-          });
-    } catch (Exception e) {
-      rollbackAcquire(instance, client, groups, index, membership, role, tenantId, e);
-      throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
+  private void applySecurityObjects(
+      InstanceHandle instance, GroupMembership membership, String role, String groupHex) {
+    if (!membership.createAccount()) {
+      return;
     }
+    runtime.submitFor(
+        instance,
+        SlotErrorCode.PROVISION_FAILED,
+        EsRuntime.AWAIT_LIGHT_SECONDS,
+        () -> {
+          security.putRole(instance, role, Set.of(SlotNameDeriver.GROUP_PREFIX + groupHex + "-*"));
+          security.putUser(instance, membership.username(), membership.password(), role);
+          return null;
+        });
   }
 
   @Override
@@ -434,15 +467,18 @@ public class ElasticsearchSlotDriver implements SlotDriver {
     }
   }
 
-  @SuppressWarnings("PMD.ExceptionAsFlowControl")
   @Override
   public void deprovision(ShellRequest req) {
+    if (req.credentialGroupId() != null
+        && ("es-pending-" + req.slotId()).equals(req.resourceName())) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      return;
+    }
     String index = req.resourceName();
     String username = requireSlotUsername(req);
     String role = EsSecurity.roleNameOf(username);
     InstanceHandle instance = requireShellInstance(req);
     ElasticsearchClient client = runtime.clientFor(instance);
-    CredentialGroupRegistry groups = groupState.groupsFor(instance);
     try {
       runtime.submitFor(
           instance,
@@ -456,81 +492,74 @@ public class ElasticsearchSlotDriver implements SlotDriver {
       log.error("[es-driver] deprovision failed, slotId={}, index={}", req.slotId(), index, e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
+    groupState.withLock(
+        instance,
+        () -> {
+          boolean last;
+          try {
+            CredentialGroupLeaveResult result =
+                req.credentialGroupId() == null
+                    ? new CredentialGroupLeaveResult(true, List.of())
+                    : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
+            last = result.last();
+          } catch (NotFoundException missingGroup) {
+            last = true;
+          }
+          if (last) {
+            cleanupSharedObjects(instance, client, req.slotId(), index, username, role);
+          }
+          return null;
+        });
+    log.info(
+        "[es-driver] deprovision ok: slotId={}, user={}, role={}, index={}",
+        req.slotId(),
+        username,
+        role,
+        index);
+  }
 
-    boolean recoveryPath =
-        groupState.withLock(
-            () -> {
-              String tenantId = req.tenantId();
-              boolean groupEmpty;
-              try {
-                groupEmpty = groups.leaveGroup(username, tenantId);
-              } catch (SystemException groupMissing) {
+  private static void attemptCleanup(RuntimeException[] failure, Runnable action) {
+    try {
+      action.run();
+    } catch (RuntimeException e) {
+      if (failure[0] == null) {
+        failure[0] = e;
+      } else {
+        failure[0].addSuppressed(e);
+      }
+    }
+  }
 
-                log.info(
-                    "[es-driver] deprovision group-row-missing recovery: group {} not in store (e.g. meta DB rebuilt while broker user/role remains), idempotent DELETE user/role",
-                    username);
-                try {
-                  runtime.submitFor(
-                      instance,
-                      SlotErrorCode.DEPROVISION_FAILED,
-                      EsRuntime.AWAIT_LIGHT_SECONDS,
-                      () -> {
-                        security.deleteSecurityQuietly(instance, "user", username);
-                        security.deleteSecurityQuietly(instance, "role", role);
-                        EsIndices.deleteGroupNamespaceIndices(client, req.slotId(), index);
-                        EsIndices.deleteGroupNamespaceTemplates(client, req.slotId(), index);
-                        return null;
-                      });
-                } catch (Exception e) {
-                  log.error(
-                      "[es-driver] deprovision group-row-missing recovery group cleanup failed (orphan user/role/index may remain, manual cleanup needed): user={}, role={}",
-                      username,
-                      role,
-                      e);
-                  throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
-                }
-                groupState.removeGroupHex(instance.name(), tenantId, username);
-                log.info(
-                    "[es-driver] deprovision ok (group-row-missing recovery path): slotId={}, user={}, role={}, index={}",
-                    req.slotId(),
-                    username,
-                    role,
-                    index);
-                return Boolean.TRUE;
-              }
-
-              if (groupEmpty) {
-                try {
-                  runtime.submitFor(
-                      instance,
-                      SlotErrorCode.DEPROVISION_FAILED,
-                      EsRuntime.AWAIT_LIGHT_SECONDS,
-                      () -> {
-                        security.deleteSecurityQuietly(instance, "user", username);
-                        security.deleteSecurityQuietly(instance, "role", role);
-                        EsIndices.deleteGroupNamespaceIndices(client, req.slotId(), index);
-                        EsIndices.deleteGroupNamespaceTemplates(client, req.slotId(), index);
-                        return null;
-                      });
-                  groupState.removeGroupHex(instance.name(), tenantId, username);
-                } catch (Exception e) {
-                  log.error(
-                      "[es-driver] deprovision group state cleanup failed (orphan user/role may remain, manual cleanup needed): user={}, role={}",
-                      username,
-                      role,
-                      e);
-                  throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
-                }
-              }
-              return Boolean.FALSE;
-            });
-    if (!recoveryPath) {
-      log.info(
-          "[es-driver] deprovision ok: slotId={}, user={}, role={}, index={}",
-          req.slotId(),
-          username,
-          role,
-          index);
+  private void cleanupSharedObjects(
+      InstanceHandle instance,
+      ElasticsearchClient client,
+      String slotId,
+      String index,
+      String username,
+      String role) {
+    try {
+      runtime.submitFor(
+          instance,
+          SlotErrorCode.DEPROVISION_FAILED,
+          EsRuntime.AWAIT_LIGHT_SECONDS,
+          () -> {
+            RuntimeException[] failure = {null};
+            attemptCleanup(
+                failure, () -> security.deleteSecurityQuietly(instance, "user", username));
+            attemptCleanup(failure, () -> security.deleteSecurityQuietly(instance, "role", role));
+            attemptCleanup(
+                failure, () -> EsIndices.deleteGroupNamespaceIndices(client, slotId, index));
+            attemptCleanup(
+                failure, () -> EsIndices.deleteGroupNamespaceTemplates(client, slotId, index));
+            if (failure[0] != null) {
+              throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, failure[0]);
+            }
+            return null;
+          });
+    } catch (Exception e) {
+      log.error(
+          "[es-driver] deprovision group cleanup failed: user={}, role={}", username, role, e);
+      throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
   }
 
@@ -660,21 +689,30 @@ public class ElasticsearchSlotDriver implements SlotDriver {
     }
   }
 
+  private record GroupMembership(
+      boolean createAccount,
+      boolean reuse,
+      boolean shared,
+      String username,
+      String password,
+      String groupHex) {}
+
   private void rollbackAcquire(
       InstanceHandle instance,
       ElasticsearchClient client,
-      CredentialGroupRegistry groups,
+      ShellRequest req,
       String index,
-      CredentialGroupRegistry.GroupMembership membership,
+      GroupMembership membership,
       String role,
-      String tenantId,
+      boolean accountCreated,
       Exception cause) {
     log.error(
-        "[es-driver] acquire failed, rolling back: user={}, role={}, index={}, newGroup={}",
+        "[es-driver] acquire failed, rolling back: slotId={}, user={}, role={}, index={}, createAccount={}",
+        req.slotId(),
         membership.username(),
         role,
         index,
-        membership.newGroup(),
+        membership.createAccount(),
         cause);
     try {
       runtime.submitFor(
@@ -682,55 +720,39 @@ public class ElasticsearchSlotDriver implements SlotDriver {
           SlotErrorCode.PROVISION_FAILED,
           EsRuntime.AWAIT_LIGHT_SECONDS,
           () -> {
-            EsIndices.deleteIndexIfExists(client, slotIdPlaceholder(), index);
+            EsIndices.deleteIndexIfExists(client, req.slotId(), index);
             return null;
           });
     } catch (Exception cleanupFailure) {
       log.error(
-          "[es-driver] acquire rollback delete index failed (orphan index may remain, manual cleanup needed): index={}",
-          index,
-          cleanupFailure);
+          "[es-driver] acquire rollback delete index failed: index={}", index, cleanupFailure);
     }
-    if (membership.newGroup()) {
-
+    boolean last = !membership.shared();
+    if (membership.shared()) {
       try {
-        runtime.submitFor(
-            instance,
-            SlotErrorCode.PROVISION_FAILED,
-            EsRuntime.AWAIT_LIGHT_SECONDS,
-            () -> {
-              security.deleteSecurityQuietly(instance, "user", membership.username());
-              return null;
-            });
-      } catch (Exception cleanupFailure) {
+        last = groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated).last();
+      } catch (NotFoundException missingGroup) {
+        last = true;
+      } catch (RuntimeException leaveFailure) {
         log.error(
-            "[es-driver] acquire rollback delete user failed (orphan user may remain, manual cleanup needed): user={}",
-            membership.username(),
-            cleanupFailure);
+            "[es-driver] acquire rollback leave failed: slotId={}, credentialGroupId={}",
+            req.slotId(),
+            req.credentialGroupId(),
+            leaveFailure);
+        last = false;
       }
+    }
+    if (last) {
       try {
-        runtime.submitFor(
-            instance,
-            SlotErrorCode.PROVISION_FAILED,
-            EsRuntime.AWAIT_LIGHT_SECONDS,
-            () -> {
-              security.deleteSecurityQuietly(instance, "role", role);
-              return null;
-            });
-      } catch (Exception cleanupFailure) {
+        cleanupSharedObjects(instance, client, req.slotId(), index, membership.username(), role);
+      } catch (RuntimeException cleanupFailure) {
         log.error(
-            "[es-driver] acquire rollback delete role failed (orphan role may remain, manual cleanup needed): role={}",
+            "[es-driver] acquire rollback group cleanup failed: user={}, role={}",
+            membership.username(),
             role,
             cleanupFailure);
       }
-      groups.abandonGroup(membership.username(), tenantId);
-      groupState.removeGroupHex(instance.name(), tenantId, membership.username());
     }
-
-  }
-
-  private static String slotIdPlaceholder() {
-    return "rollback";
   }
 
   @Override

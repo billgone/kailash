@@ -6,7 +6,7 @@ tags: [guide]
 
 应用只接受一套用户名密码，但测试要用几个资源时，不必改应用配置方式。
 通过 `requestedCredentials` 指定凭证，让符合条件的 slot 共用账号即可。
-组按 category、实例名、租户和用户名区分；下面先看例子，计数和分组细节在
+组按 category、实例名、租户和用户名区分；下面先看例子，组状态与成员关系细节在
 [spec 与凭证](../concepts/specs-credentials.zh.md)。
 
 ## 什么时候需要组 { #when-you-need-a-group }
@@ -52,7 +52,7 @@ bucket。凭证值可以相同，但资源地址和名称仍按各 slot 使用�
 
 - **建组时确定密码。** 第一次使用这个组的 username 时，acquire 用请求中的密码创建账号。
   后续加入同一组要传相同密码，不一致会返回 `400`，不会替换组密码。
-- **组按 category、实例与租户三重分键。** PostgreSQL 上的 `it-suite` 和 MinIO 上的
+- **组按 category、实例、租户与用户名四维区分。** PostgreSQL 上的 `it-suite` 和 MinIO 上的
   `it-suite` 是两个组，只是恰好共用 username 和密码——这正是你要的「一套登录」
   效果。同 category 两台实例上、或不同租户之间（平台 ROOT 独占空租户命名空间）的同名
   username 也是彼此隔离的组：跨租户既不能加入对方组，也不会泄露对方组的密码校验信号。
@@ -75,13 +75,23 @@ bucket。凭证值可以相同，但资源地址和名称仍按各 slot 使用�
 - **不是每个 category 都支持组。** `postgresql`、`elasticsearch`、`minio`、`mysql`、
   `rabbitmq` 支持；`redis`、`hatchet`、`chrome`、`demo` 对任何非 null 的
   `requestedCredentials` 直接 `400`——绝不会静默忽略。
-- **最后一个 slot 释放时删除组账号。** 引擎在 acquire 时加入组，基础设施账号创建成功后
-  确认计数，release 时减一。计数归零时删除账号或角色；组内其他 slot 仍在使用时保留账号。
+- **组状态、slot 外键与退组时间共同记录成员关系。** 控制面保存组状态，以及每个 slot 指向组的外键，
+  不再单独维护成员计数。`leave` 通过写入 `credential_group_left_at` 标记 slot 已退组，不会清空
+  `credential_group_id`；只有删除 slot 行时，外键才消失。末位判断只统计仍指向该组、退组时间为空且状态不是
+  `FAILED` 的 slot。新组在创建者建设账号期间是 `PENDING`，创建者调用 `confirm` 后变为 `ACTIVE`。
+  账号正在创建或回收时，新 acquire 收到可重试的冲突，需要稍后重新申请。
+- **成功释放最后一个 slot 时删除组账号。** acquire 时 driver 加入共享组，只在账号创建成功后确认；
+  release 时 `leave` 写入当前 slot 的退组时间。还有其他成员时，组保持 `ACTIVE` 并保留共享账号；
+  当前 slot 是最后一个成员时，组进入 `RELEASING`，拒绝新成员加入，driver 删除共享账号或角色，
+  随后删除 slot 行与空组。若 slot 退组后 release 失败，slot 置为 `FAILED`，组保持 `RELEASING`，
+  由 sweeper 重试清理。整个过程没有成员计数的加减或归零判断。
 
 ## 清理 { #cleaning-up }
 
-清理时逐个 release slot，或交给 client fixture 的 teardown。最后一个 slot 释放后，
-组计数归零，账号随之删除；不需要额外调用一个“删除组”操作。
+清理时逐个 release slot，或交给 client fixture 的 teardown。释放非末位 slot 只写入它的退组时间，
+slot 行删除前外键仍然保留。成功释放最后一个 slot 时，组进入 `RELEASING`，删除共享账号后再删除 slot 行与组。
+若退组后 release 失败，slot 置为 `FAILED`，组保持 `RELEASING`，由 sweeper 重试清理。
+不需要额外调用一个“删除组”操作。
 
 ## 接下来 { #whats-next }
 

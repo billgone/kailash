@@ -14,8 +14,8 @@ import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -67,7 +67,7 @@ class MysqlSlotDriverSpiExplicitTest {
     when(catalog.require("mysql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     return new MysqlSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new MysqlPluginProperties(),
         new InMemorySnapshotStore(),
         h -> mock(JdbcTemplate.class),

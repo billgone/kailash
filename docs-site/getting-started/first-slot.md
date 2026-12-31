@@ -90,13 +90,19 @@ for the entire SQL list. When all statements succeed, the slot becomes
 `PROVISIONED`.
 
 This is a separate provision call: when a statement fails, earlier statements
-may already have committed, but the engine then attempts to delete the created
-resources and retains a `FAILED` slot record. Call `release` to remove that
-record and retry any resource cleanup that failed. Failure during acquire with
-an inline seed also runs resource cleanup, but deletes the slot record.
+may already have committed. The engine then first attempts deprovision.
+Successful cleanup removes the resources; failed cleanup may leave residue.
+Both cases retain a `FAILED` slot record. `release` retries resource cleanup
+idempotently and removes the record.
 
-You can also pass the same `seed` object in the acquire `spec`. After the seed
-loads successfully, the returned slot is already `PROVISIONED`.
+You can also pass the same `seed` object in the acquire `spec`. A first-party
+driver's bare acquire still creates only the shell. The engine runs
+`driverAcquire` → `acquireWriteBackInTransaction` (persist the real
+`resourceName`, credentials, and connection) → `driverProvisionAfterAcquire` →
+`finalize`; the returned slot is `PROVISIONED` after the seed loads. If that
+separate provision fails, the engine first deprovisions outside the transaction.
+Only successful cleanup lets a short transaction delete the slot row and clear
+the credential group. If deprovision fails, both rows remain for the sweeper.
 
 ## 3. Use it
 

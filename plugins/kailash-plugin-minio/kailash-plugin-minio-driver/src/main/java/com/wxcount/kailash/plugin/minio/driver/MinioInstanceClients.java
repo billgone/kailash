@@ -11,7 +11,6 @@ import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
 import io.minio.MinioClient;
 import io.minio.admin.MinioAdminClient;
 import java.net.URI;
@@ -22,8 +21,7 @@ import java.util.function.Function;
 
 final class MinioInstanceClients {
 
-  record InstanceContext(
-      MinioClient dataClient, MinioAdminClient adminClient, CredentialGroupRegistry groups) {}
+  record InstanceContext(MinioClient dataClient, MinioAdminClient adminClient) {}
 
   static String slotBaseUrl(SeedRequest req) {
     MinioConnection connection = (MinioConnection) req.connection();

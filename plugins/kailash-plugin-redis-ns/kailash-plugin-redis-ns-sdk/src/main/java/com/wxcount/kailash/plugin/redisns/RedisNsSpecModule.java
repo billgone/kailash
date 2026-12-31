@@ -45,6 +45,11 @@ public class RedisNsSpecModule implements SpecModule {
   }
 
   @Override
+  public Class<? extends SeedPayload> payloadType() {
+    return RedisNsSeedPayload.class;
+  }
+
+  @Override
   public ShellSpec toShellSpec(SlotSpec spec) {
 
     return new ShellSpec(

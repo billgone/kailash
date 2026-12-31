@@ -173,6 +173,40 @@ class ConnectionUrlsTest {
   }
 
   @Test
+  @DisplayName("maskAuthUrl: 无路径直接跟 query 时，authority 结束位置识别 ?")
+  void maskAuthUrl_queryWithoutPathMasksUserinfoAndQueryCredentials() {
+    assertEquals(
+        "jdbc:postgresql://***@pg:5432?user=***&password=***",
+        ConnectionUrls.maskAuthUrl("jdbc:postgresql://role:SECRET@pg:5432?user=a&password=b"));
+  }
+
+  @Test
+  @DisplayName("maskAuthUrl: 无路径直接跟 fragment 时，authority 结束位置识别 #")
+  void maskAuthUrl_fragmentWithoutPathMasksUserinfoOnly() {
+    assertEquals(
+        "jdbc:postgresql://***@pg:5432#fragment@value",
+        ConnectionUrls.maskAuthUrl("jdbc:postgresql://role:SECRET@pg:5432#fragment@value"));
+  }
+
+  @Test
+  @DisplayName("maskAuthUrl: masks query credentials before a fragment and preserves the fragment")
+  void maskAuthUrl_queryBeforeFragmentMasksCredentialsAndPreservesFragment() {
+    assertEquals(
+        "jdbc:postgresql://***@pg:5432/db?user=***&password=***#fragment",
+        ConnectionUrls.maskAuthUrl(
+            "jdbc:postgresql://role:SECRET@pg:5432/db?user=a&password=b#fragment"));
+  }
+
+  @Test
+  @DisplayName("maskAuthUrl: leaves query-like text inside a fragment unchanged")
+  void maskAuthUrl_queryLikeFragmentRemainsUnchanged() {
+    assertEquals(
+        "jdbc:postgresql://***@pg:5432/db#fragment?user=a&password=b",
+        ConnectionUrls.maskAuthUrl(
+            "jdbc:postgresql://role:SECRET@pg:5432/db#fragment?user=a&password=b"));
+  }
+
+  @Test
   @DisplayName("maskAuthUrl: @ 只出现在 query 值里时不误伤（authority 无 userinfo）")
   void maskAuthUrl_atSignInQueryValueNotMistakenForUserinfo() {
     String url = "http://h:9200/idx/_search?q=a@b";

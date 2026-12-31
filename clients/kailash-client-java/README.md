@@ -70,6 +70,48 @@ System.out.println(slot.slotId() + " -> " + slot.urls());
 slots.release(slot.slotId());
 ```
 
+## `KailashSlot`
+
+`KailashSlot.acquire(client, spec)` acquires a slot and an initial snapshot
+while leaving the supplied `KailashClient` under the caller's control:
+
+```java
+import com.wxcount.kailash.client.test.KailashSlot;
+
+KailashSlot slot = KailashSlot.acquire(client, spec);
+System.out.println(slot.slotId() + " -> " + slot.resourceName());
+
+try {
+    System.out.println(slot);
+} finally {
+    slot.release();
+}
+```
+
+Close every connection using the slot before calling `release()`. The
+`release()` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and rethrows
+the original exception, so the same instance can retry. A call while
+`RELEASING` or after `RELEASED` throws
+`InternalErrorException(SystemErrorCode.ILLEGAL_STATE)` without sending another
+request. `ACTIVE` only means the client allows another request: the server may
+already have released the slot, and 404/409 are not treated as success.
+
+`toString()` uses redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `***`, while `slot()` remains the
+unchanged response DTO. `urls()` and `credentials()` can be absent; validate
+the fields your category needs after acquiring, and call `release()` if
+validation fails. If connection validation or the initial snapshot fails
+after acquire, the fixture releases the slot before rethrowing the original
+error.
+
+`release()` only releases the slot. `close()` calls `release()` and also closes
+the HTTP client when the fixture created it. After a failed `close()` on that
+self-owned-client path, retrying is not possible; use
+`acquire(client, spec)` and call `release()` separately when retryable cleanup
+is required. The generated `SlotControllerApi.acquire` / `release` APIs remain
+available for one-shot acquire/release without local state tracking.
+
 `KailashClient.builder(url, credentials)` is the only public entry point. It
 does not make network calls; `build()` logs in once for `Credentials.password`,
 then sends `Authorization: Bearer <token>` on every later request. `build()`

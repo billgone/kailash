@@ -18,7 +18,12 @@ pub struct CreateUserRequest {
 }
 
 impl CreateUserRequest {
-    pub fn new(nick_name: String, password: String, role: String, username: String) -> CreateUserRequest {
+    pub fn new(
+        nick_name: String,
+        password: String,
+        role: String,
+        username: String,
+    ) -> CreateUserRequest {
         CreateUserRequest {
             agent_pool: None,
             nick_name,

@@ -19,6 +19,7 @@ import com.wxcount.kailash.engine.audit.service.AuditQueryService;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.config.KailashMetaJson;
 import com.wxcount.kailash.engine.config.SpecModuleRegistry;
+import com.wxcount.kailash.engine.placement.service.AffinityService;
 import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
 import com.wxcount.kailash.engine.placement.service.StubPlacementInputs;
 import com.wxcount.kailash.engine.slot.EngineTestConnection;
@@ -29,6 +30,9 @@ import com.wxcount.kailash.engine.slot.EngineTestSpecModule;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.pool.PlacedInstance;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -48,6 +52,7 @@ import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
+import com.wxcount.kailash.sdk.dto.WhenFull;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import java.time.Duration;
@@ -81,6 +86,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SlotServiceTest {
@@ -93,6 +99,8 @@ class SlotServiceTest {
   private InstanceService instances;
   private RelayLifecycle relayLifecycle;
   private AuditService auditService;
+  private CredentialGroupRepository groupRepository;
+  private AffinityService affinityService;
   private SlotService service;
 
   @BeforeAll
@@ -131,6 +139,8 @@ class SlotServiceTest {
 
   private SlotService newService(ObjectProvider<RelayLifecycle> relayProvider) {
     auditService = mock(AuditService.class);
+    groupRepository = ServiceTestStubs.credentialGroupRepository();
+    affinityService = mock(AffinityService.class);
     return new SlotService(
         new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
         slotStore,
@@ -140,15 +150,153 @@ class SlotServiceTest {
         new SlotTimeoutProperties(),
         instances,
         mock(InstanceRepository.class),
+        groupRepository,
         new MockEnvironment(),
         auditService,
         mock(AgentOperationService.class),
         mock(AgentRepository.class),
         relayProvider,
         mock(SnapshotQuotaGuard.class),
-        StubPlacementInputs.affinityService(),
+        affinityService,
         mock(AuditQueryService.class),
         row -> driver);
+  }
+
+  @Test
+  void derivedAcquire_neverReadsOrCreatesCredentialGroup() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("derived", null);
+    spec.setTimeoutSeconds(600);
+    spec.setCallerApp("app");
+    spec.setCallerRun("run");
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(
+            new AcquireRequest(spec), OWNER_ID, null, PlacementIdentity.PLATFORM);
+    assertThat(slot.getCredentialGroupId()).isNull();
+    verifyNoInteractions(groupRepository);
+  }
+
+  @Test
+  void sharedAcquire_persistsCreatedCredentialGroupId() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("shared", null);
+    spec.setTimeoutSeconds(600);
+    spec.setRequestedCredentials(new SlotCredentials("group-user", "Strong-Passw0rd!", null));
+
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(
+            new AcquireRequest(spec), OWNER_ID, null, PlacementIdentity.PLATFORM);
+
+    assertThat(slot.getCredentialGroupId()).isEqualTo(1L);
+    verify(groupRepository).saveAndFlush(any(CredentialGroupEntity.class));
+  }
+
+  @Test
+  void acquire_invalidIdempotencyKey_failsBeforePlacement() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("invalid-key", null);
+    spec.setTimeoutSeconds(600);
+    AcquireRequest request = new AcquireRequest(spec, null, WhenFull.FAIL_FAST, null, "");
+
+    assertThatThrownBy(
+            () ->
+                service.assembleAndPersistAllocating(
+                    request, OWNER_ID, null, PlacementIdentity.PLATFORM))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class);
+    verify(instances, never()).selectAndLock(any(), any(), any(), any(), any());
+  }
+
+  @Test
+  void acquire_validIdempotencyKey_isPersistedOnSlot() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("valid-key", null);
+    spec.setTimeoutSeconds(600);
+    AcquireRequest request = new AcquireRequest(spec, null, WhenFull.FAIL_FAST, null, "idem-1");
+
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(request, OWNER_ID, null, PlacementIdentity.PLATFORM);
+
+    assertThat(slot.getIdempotencyKey()).isEqualTo("idem-1");
+  }
+
+  @Test
+  void acquire_providerFallback_persistsProviderFlag() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("provider", null);
+    spec.setTimeoutSeconds(600);
+    when(instances.selectAndLock(any(), any(), any(), any(), any()))
+        .thenReturn(
+            new PlacedInstance(
+                ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+                List.of(),
+                true,
+                false));
+
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(
+            new AcquireRequest(spec), OWNER_ID, null, new PlacementIdentity("tenant-a", null));
+
+    assertThat(slot.isProvider()).isTrue();
+    assertThat(slot.getTenantId()).isEqualTo("tenant-a");
+    ArgumentCaptor<AuditEventRecord> audit = ArgumentCaptor.forClass(AuditEventRecord.class);
+    verify(auditService).record(audit.capture());
+    assertThat(audit.getValue().detailJson()).contains("tenant-a", slot.getSlotId(), "engine-test");
+  }
+
+  @Test
+  void finalizeAcquire_persistsBoundSnapshotId() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("snapshot", null);
+    spec.setTimeoutSeconds(600);
+    AcquireRequest request = new AcquireRequest(spec);
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(request, OWNER_ID, null, PlacementIdentity.PLATFORM);
+    AcquireResult out = service.driverAcquire(slot, null);
+
+    SlotEntity finalized =
+        service.finalizeAcquire(
+            slot.getSlotId(),
+            out,
+            false,
+            "snapshot-1",
+            System.currentTimeMillis(),
+            PlacementIdentity.PLATFORM);
+
+    assertThat(finalized.getBoundSnapshotId()).isEqualTo("snapshot-1");
+  }
+
+  @Test
+  void sweeperQueries_returnExpiredAndStuckRows() {
+    SlotEntity expired = savedRow("slot-expired", SlotStatus.ALLOCATED);
+    expired.setExpiresAt(Instant.now().minusSeconds(1));
+    slotStore.save(expired);
+    SlotEntity stuck = savedRow("slot-stuck", SlotStatus.ALLOCATING);
+    stuck.setExpiresAt(Instant.now().plusSeconds(600));
+    stuck.setStateChangedAt(Instant.now().minusSeconds(120));
+    slotStore.save(stuck);
+
+    assertThat(service.listExpiredSlots())
+        .extracting(SlotEntity::getSlotId)
+        .containsExactly("slot-expired");
+    assertThat(service.listStuckTransitional(Duration.ofSeconds(60)))
+        .extracting(SlotEntity::getSlotId)
+        .containsExactly("slot-stuck");
+  }
+
+  @Test
+  void finalizeAcquire_tenantClient_remembersAffinity() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("affinity", null);
+    spec.setTimeoutSeconds(600);
+    SlotEntity slot =
+        service.assembleAndPersistAllocating(
+            new AcquireRequest(spec), OWNER_ID, null, PlacementIdentity.PLATFORM);
+    AcquireResult out = service.driverAcquire(slot, null);
+
+    service.finalizeAcquire(
+        slot.getSlotId(),
+        out,
+        false,
+        null,
+        System.currentTimeMillis(),
+        new PlacementIdentity("tenant-a", "client-1"));
+
+    verify(affinityService)
+        .remember(
+            eq("tenant-a"), eq("client-1"), eq("engine-test"), eq("it-instance"), anyString());
   }
 
   private static CategoryEnablement enabledEnablement() {
@@ -433,6 +581,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -495,6 +644,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -549,6 +699,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -603,6 +754,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -641,6 +793,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -755,6 +908,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -805,6 +959,7 @@ class SlotServiceTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -994,7 +1149,12 @@ class SlotServiceTest {
         service.assembleAndPersistAllocating(request, owner, null, PlacementIdentity.PLATFORM);
     try {
       AcquireResult out = service.driverAcquire(slot, null);
+
+      service.persistAcquireWriteBack(slot.getSlotId(), out);
       SeedSpec seed = request.spec().seed();
+      if (seed != null && !seed.isEmpty()) {
+        service.driverProvisionAfterAcquire(slot, out);
+      }
       return service.finalizeAcquire(
           slot.getSlotId(),
           out,
@@ -1003,7 +1163,7 @@ class SlotServiceTest {
           System.currentTimeMillis(),
           PlacementIdentity.PLATFORM);
     } catch (RuntimeException e) {
-      service.abortAcquire(slot, e, System.currentTimeMillis());
+      service.abortAcquire(slot, e, System.currentTimeMillis(), true);
       throw e;
     }
   }

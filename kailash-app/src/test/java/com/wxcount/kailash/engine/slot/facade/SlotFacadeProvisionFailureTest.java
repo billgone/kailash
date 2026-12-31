@@ -24,6 +24,7 @@ import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SlotWaitProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -104,6 +105,7 @@ class SlotFacadeProvisionFailureTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            mock(CredentialGroupRepository.class),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -220,7 +222,7 @@ class SlotFacadeProvisionFailureTest {
   }
 
   @Test
-  void acquire_inlineSeedProvisionFailure_abortsWithCleanup() {
+  void acquire_independentProvisionFailure_abortsWithCleanup() {
     IllegalStateException seedBoom = new IllegalStateException("seed boom");
     doThrow(seedBoom).when(driver).provision(any(), any());
     org.mockito.Mockito.when(driver.acquire(any()))

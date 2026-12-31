@@ -5,12 +5,15 @@ import SlotCredentials from './SlotCredentials';
 
 class Slot {
 
-    constructor() {
+    constructor(expiresAt, resourceName, slotId) {
 
-        Slot.initialize(this);
+        Slot.initialize(this, expiresAt, resourceName, slotId);
     }
 
-    static initialize(obj) {
+    static initialize(obj, expiresAt, resourceName, slotId) {
+        obj['expiresAt'] = expiresAt;
+        obj['resourceName'] = resourceName;
+        obj['slotId'] = slotId;
     }
 
     static constructFromObject(data, obj) {
@@ -59,6 +62,12 @@ class Slot {
 
     static validateJSON(data) {
 
+        for (const property of Slot.RequiredProperties) {
+            if (!data.hasOwnProperty(property)) {
+                throw new Error("The required field `" + property + "` is not found in the JSON data: " + JSON.stringify(data));
+            }
+        }
+
         if (data['category'] && !(typeof data['category'] === 'string' || data['category'] instanceof String)) {
             throw new Error("Expected the field `category` to be a primitive type in the JSON string but got " + data['category']);
         }
@@ -99,6 +108,8 @@ class Slot {
     }
 
 }
+
+Slot.RequiredProperties = ["expiresAt", "resourceName", "slotId"];
 
 Slot.prototype['category'] = undefined;
 

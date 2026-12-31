@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -9,7 +9,14 @@ pub enum UsageSummaryError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn usage_summary(configuration: &configuration::Configuration, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>, page: Option<i32>, size: Option<i32>, owner: Option<&str>) -> Result<models::UsageSummaryPage, Error<UsageSummaryError>> {
+pub async fn usage_summary(
+    configuration: &configuration::Configuration,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    page: Option<i32>,
+    size: Option<i32>,
+    owner: Option<&str>,
+) -> Result<models::UsageSummaryPage, Error<UsageSummaryError>> {
 
     let p_query_from = from;
     let p_query_to = to;
@@ -60,6 +67,10 @@ pub async fn usage_summary(configuration: &configuration::Configuration, from: O
     } else {
         let content = resp.text().await?;
         let entity: Option<UsageSummaryError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

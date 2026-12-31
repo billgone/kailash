@@ -53,8 +53,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let slot = slot_controller_api::acquire(&client.configuration, request).await?;
     println!("{:?} {:?}", slot.slot_id, slot.urls);
 
-    let slot_id = slot.slot_id.clone().unwrap_or_default();
-    slot_controller_api::release(&client.configuration, &slot_id).await?;
+    slot_controller_api::release(&client.configuration, &slot.slot_id).await?;
     Ok(())
 }
 ```
@@ -70,6 +69,60 @@ slot bound to your key is alive, resending the same key with an unchanged spec
 returns the existing slot instead of creating a second one. Use one key per
 logical acquisition; semantics and examples:
 [Idempotent acquire](../concepts/slots-lifecycle.md#idempotent-acquire).
+
+## `KailashSlot`
+
+`KailashSlot::acquire(&client, request).await` returns the acquired slot and
+its `release()` method. Read `slot.slot_id` and `slot.resource_name`, or use the
+public `slot` field for the original generated DTO:
+
+```rust
+use kailash_client::models::{AcquireRequest, RedisSlotSpec, SlotSpec};
+use kailash_client::{Credentials, KailashClient, KailashSlot};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = KailashClient::builder(
+        "http://<your-host>:48080",
+        Credentials::Password {
+            username: "<user>".to_string(),
+            password: "<password>".to_string(),
+        },
+    )
+    .build()
+    .await?;
+
+    let mut request = AcquireRequest::new(SlotSpec::Redis(Box::new(RedisSlotSpec::new(
+        "my-app".to_string(),
+        "run-1".to_string(),
+        600,
+    ))));
+    request.idempotency_key = Some("run-1:redis-main".to_string());
+    let resource = KailashSlot::acquire(&client, request).await?;
+    println!("{:?} {:?}", resource.slot.slot_id, resource.slot.resource_name);
+
+    resource.release().await?;
+    Ok(())
+}
+```
+
+| State when `release()` is called | Result |
+| --- | --- |
+| `ACTIVE` | Atomically change to `RELEASING`, then call the server. Success changes the state to `RELEASED`; failure changes it back to `ACTIVE` and returns `SlotReleaseError::Api` containing the original error. |
+| `RELEASING` | Immediately return `SlotReleaseError::State(SlotStateError::Releasing)`, without sending a request. |
+| `RELEASED` | Immediately return `SlotReleaseError::State(SlotStateError::Released)`, without sending a request. |
+
+`SlotStateError` is a local state error, not a server API error. If the release
+future is cancelled, the state returns to `ACTIVE`, but a request already sent
+may still complete on the server. `ACTIVE` only means the client permits another
+request; it does not guarantee the server still has the slot. The client neither
+reconciles automatically nor treats `404` as success. `println!("{:?}", resource)`
+uses the redacted debug output: passwords and credentialed `Auth` URLs show
+`***`, while the original DTO is unchanged.
+
+Close every connection using the slot before calling `release()`;
+`slot.credentials` and `slot.urls` may be `None`, so check the fields your
+category needs.
 
 ## The `KailashClient` facade
 

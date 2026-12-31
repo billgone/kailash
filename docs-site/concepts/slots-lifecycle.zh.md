@@ -21,7 +21,7 @@ slot 在引擎的 meta 数据库中有一条记录，`status` 列保存状态。
 
 状态流转：
 
-- **acquire** → `ALLOCATING` → `ALLOCATED`（没给 seed）或 `PROVISIONED`（acquire 内联了 seed）
+- **acquire** → `ALLOCATING` → `ALLOCATED`（没给 seed）或 `PROVISIONED`（请求带 seed，写回后独立 provision 成功）
 - **provision** → `ALLOCATED` → `PROVISIONING` → `PROVISIONED`，driver 出错则 `FAILED`
 - **release** → 任意稳态 → `RELEASING` → 行被物理删除，底层资源一起拆掉（schema、index、bucket、vhost……）——没有"只删行"这条路径
 - **snapshot / restore** 是状态中性旁路：引擎记下前态，翻成 `SNAPSHOTTING` / `RESTORING`，做完回到前态——`ALLOCATED` 的 slot 不会因为一次失败的 restore 被"提升"成别的状态。
@@ -49,7 +49,7 @@ slot 元数据存在 meta 数据库里而不是内存里——kailash 重启什�
 
 ## 为什么有时会拿到 409 SLOT_TRANSITIONAL { #why-you-sometimes-get-409-slot_transitional }
 
-对处于过渡态的 slot 做任何非只读操作，都会收到 `409 SLOT_TRANSITIONAL`（SLOT-1017）。语义是**稍后重试**：正在执行的操作完成后，slot 会回到稳态。它刻意与 `SLOT_STATE_CONFLICT`（SLOT-1002）分开编码——后者是当前状态本来就不允许该操作（比如对已 `PROVISIONED` 的 slot 再 provision），等多久都**不会**自愈。acquire 调用方可以用 `idempotencyKey` 让这类重试免于重复建 slot——见[幂等 acquire](#idempotent-acquire)。
+对处于过渡态的 slot 做任何非只读操作，都会收到 `409 SLOT_TRANSITIONAL`（SLOT-1017）。语义是**稍后重试**：正在执行的操作完成后，slot 会回到稳态。它刻意与 `SLOT_STATE_CONFLICT`（SLOT-1002）分开编码——后者是当前状态本来就不允许该操作（比如对已 `PROVISIONED` 的 slot 再 provision），等多久都**不会**自愈。acquire 调用方可以用 `idempotencyKey` 让这类重试免于重复建 slot——见[幂等 acquire](#idempotent-acquire)。传 `whenFull: "WAIT"` 的 acquire 还会在等待死线内重试 `SLOT_TRANSITIONAL`，包括共享凭证组正在创建或回收的情况；其它 409 不重试。死线到达仍返回 `503 NO_CAPACITY`，`cause` 保留最后一次可重试错误（`NO_CAPACITY` 或 `SLOT_TRANSITIONAL`）。
 
 ## 幂等 acquire：用 `idempotencyKey` 安全重试 { #idempotent-acquire }
 
@@ -96,6 +96,22 @@ acquire 超时最麻烦的地方是：你不知道服务端没建成功，还是
 每个写操作先在短事务中记录过渡态，事务结束后执行 driver I/O，最后再用短事务记录结果。
 driver I/O 在元数据库事务之外执行，避免等待资源操作时长期占用事务行锁。这不代表没有
 其他锁或等待，也不保证其他 slot 的 API 调用不会阻塞。
+
+第一方 driver 的裸 acquire 实际顺序是：`driverAcquire` 只建壳并返回真实的
+`resourceName`、`credentials`、`connection` → `acquireWriteBackInTransaction` 用短事务
+持久化这些真实值 → `driverProvisionAfterAcquire` 独立执行请求中的 seed → `finalize`
+记录终态。带 `snapshotId` 时，`acquireWithSnapshot` 组合在建壳和 restore 之后调用
+provision，引擎不再重复调用 `driverProvisionAfterAcquire`。插件仍可通过
+`performsInlineSeedProvision()` 声明自己会在 acquire 内完成 seed/provision；这是 driver
+能力例外，不是第一方裸 acquire 的调用顺序。
+
+失败处理分两种：
+
+- **acquire 失败**（包括请求中的 seed 在独立 provision 阶段失败）：先在事务外 deprovision。
+  清理成功后，才由短事务删除 slot 行并清空凭证组；deprovision 失败则保留 slot 行与组行给
+  sweeper，不直接删行。
+- **独立 provision 端点失败**：先尝试 deprovision。清理成功则资源拆净，失败可能留下残骸；
+  两种情况都把 slot 标为 `FAILED`，后续 `release` 会幂等重试资源清理并删除记录。
 
 ## 连接：`connection` 与 `urls`
 

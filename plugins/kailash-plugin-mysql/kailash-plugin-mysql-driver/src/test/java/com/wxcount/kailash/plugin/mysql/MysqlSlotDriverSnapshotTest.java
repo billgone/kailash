@@ -20,10 +20,10 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -96,7 +96,7 @@ class MysqlSlotDriverSnapshotTest {
     driver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             store,
             h -> jdbc,
@@ -355,7 +355,7 @@ class MysqlSlotDriverSnapshotTest {
     MysqlSlotDriver failingDriver =
         new MysqlSlotDriver(
             failingCatalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             failingStore,
             h -> jdbc,
@@ -413,7 +413,7 @@ class MysqlSlotDriverSnapshotTest {
     MysqlSlotDriver legacyDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             store,
             h -> jdbc,
@@ -478,7 +478,7 @@ class MysqlSlotDriverSnapshotTest {
     MysqlSlotDriver crossDriver =
         new MysqlSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             store,
             h -> jdbc,
@@ -665,7 +665,7 @@ class MysqlSlotDriverSnapshotTest {
     MysqlSlotDriver failingDriver =
         new MysqlSlotDriver(
             failCatalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MysqlPluginProperties(),
             store,
             h -> jdbc,

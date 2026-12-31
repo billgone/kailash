@@ -134,21 +134,27 @@ public enum SlotErrorCode implements StandardErrorCode {
   },
 
   /**
-   * The slot is in a transitional state (409 Conflict, self-heals once the in-flight IO completes;
-   * the client may retry later; also returned when an idempotent acquire finds the bound slot still
-   * being built/released). Deliberately a separate code from {@link #SLOT_STATE_CONFLICT}: the
-   * latter means the state does not satisfy the precondition and never self-heals
-   * (kailash/docs/superpowers/specs/2026-09-19-kailash-meta-db-short-tx-design.md §2.3).
+   * The slot or credential group is temporarily busy (409 Conflict). Slot handshakes, pending
+   * snapshots, idempotent-acquire collisions, and credential-group account creation can be retried
+   * after the in-flight work completes; an idempotent acquire can also find its bound slot still
+   * being built or released. A confirm attempted while its credential group is releasing is not
+   * retryable: the group no longer accepts that confirm. Deliberately a separate code from {@link
+   * #SLOT_STATE_CONFLICT}: the latter means the state does not satisfy the precondition and never
+   * self-heals (kailash/docs/superpowers/specs/2026-09-19-kailash-meta-db-short-tx-design.md §2.3).
    *
    * <p><b>preserveRawMessage = keep the original message</b> (same discipline as {@link
    * #SPEC_FIELD_INVALID}): every throw point carries a self-sufficient message naming the busy
-   * resource, in one of three forms — the slot id (handshake "slot &lt;id&gt; is in transitional
+   * resource, in one of four forms — the slot id (handshake "slot &lt;id&gt; is in transitional
    * state &lt;status&gt;, retry later" — pinned verbatim by {@code SlotRelayTransitionalIT}; the
    * idempotent precheck form is "slot &lt;id&gt; bound to idempotencyKey '&lt;key&gt;' is in
    * transitional state &lt;status&gt;, retry later"), the snapshotId for the PENDING snapshot case
-   * ("snapshot &lt;id&gt; is still being created (PENDING), retry later"), or the idempotency key
-   * for the idempotent-collision case ("idempotencyKey '&lt;key&gt;' is under concurrent
-   * acquisition, retry later"). The client must learn <i>which</i> resource is busy and <i>why</i>
+   * ("snapshot &lt;id&gt; is still being created (PENDING), retry later"), the idempotency key for
+   * the idempotent-collision case ("idempotencyKey '&lt;key&gt;' is under concurrent acquisition,
+   * retry later"), or the credential group. While the group is creating or releasing, the message
+   * is "credential group &lt;id&gt; is creating or releasing, slot &lt;slotId&gt;; retry later";
+   * this acquire can be retried after the in-flight group operation completes. For release, the
+   * message is "credential group &lt;id&gt; is releasing, confirm is not allowed"; retrying the
+   * same confirm cannot succeed. The client must learn <i>which</i> resource is busy and <i>why</i>
    * from the response alone. Pinned by {@code IdempotencyAcquireIT.transitionalHitReturns409}.
    */
   SLOT_TRANSITIONAL("SLOT", 1017, "kailash.slot.transitional", 409) {

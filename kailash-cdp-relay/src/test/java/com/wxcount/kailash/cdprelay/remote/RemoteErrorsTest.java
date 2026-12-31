@@ -16,6 +16,7 @@ import com.wxcount.common.exception.UnauthorizedException;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,6 +83,23 @@ class RemoteErrorsTest {
     assertThat(payload.message()).isEqualTo("unexpected failure");
 
     assertThat(payload.args()).isNull();
+  }
+
+  @Test
+  void fromExceptionMarksOnlyCredentialGroupInProgress() {
+    RemoteErrors.ErrorPayload marked =
+        RemoteErrors.fromException(new CredentialGroupInProgressException(17L, "slot-1"));
+    RemoteErrors.ErrorPayload ordinary =
+        RemoteErrors.fromException(
+            new ConflictException(SlotErrorCode.SLOT_TRANSITIONAL, "ordinary conflict"));
+
+    assertThat(marked.credentialGroupInProgress()).isTrue();
+    assertThat(ordinary.credentialGroupInProgress()).isNull();
+    JsonMapper mapper = JsonMapper.builder().build();
+    JsonNode markedJson = mapper.readTree(mapper.writeValueAsString(marked));
+    JsonNode ordinaryJson = mapper.readTree(mapper.writeValueAsString(ordinary));
+    assertThat(markedJson.get("credentialGroupInProgress").asBoolean()).isTrue();
+    assertThat(ordinaryJson.has("credentialGroupInProgress")).isFalse();
   }
 
   @Test

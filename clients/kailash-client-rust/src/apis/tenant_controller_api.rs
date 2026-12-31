@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -21,12 +21,17 @@ pub enum UpdateTenantError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn create_tenant(configuration: &configuration::Configuration, create_tenant_request: models::CreateTenantRequest) -> Result<models::TenantResponse, Error<CreateTenantError>> {
+pub async fn create_tenant(
+    configuration: &configuration::Configuration,
+    create_tenant_request: models::CreateTenantRequest,
+) -> Result<models::TenantResponse, Error<CreateTenantError>> {
 
     let p_body_create_tenant_request = create_tenant_request;
 
     let uri_str = format!("{}/api/tenants", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -54,12 +59,17 @@ pub async fn create_tenant(configuration: &configuration::Configuration, create_
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateTenantError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn list_tenants(configuration: &configuration::Configuration, ) -> Result<Vec<models::TenantResponse>, Error<ListTenantsError>> {
-
+pub async fn list_tenants(
+    configuration: &configuration::Configuration,
+) -> Result<Vec<models::TenantResponse>, Error<ListTenantsError>> {
     let uri_str = format!("{}/api/tenants", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
@@ -88,16 +98,28 @@ pub async fn list_tenants(configuration: &configuration::Configuration, ) -> Res
     } else {
         let content = resp.text().await?;
         let entity: Option<ListTenantsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn update_tenant(configuration: &configuration::Configuration, tenant_id: &str, update_tenant_request: models::UpdateTenantRequest) -> Result<models::TenantResponse, Error<UpdateTenantError>> {
+pub async fn update_tenant(
+    configuration: &configuration::Configuration,
+    tenant_id: &str,
+    update_tenant_request: models::UpdateTenantRequest,
+) -> Result<models::TenantResponse, Error<UpdateTenantError>> {
 
     let p_path_tenant_id = tenant_id;
     let p_body_update_tenant_request = update_tenant_request;
 
-    let uri_str = format!("{}/api/tenants/{tenantId}", configuration.base_path, tenantId=crate::apis::urlencode(p_path_tenant_id));
+    let uri_str = format!(
+        "{}/api/tenants/{tenantId}",
+        configuration.base_path,
+        tenantId = crate::apis::urlencode(p_path_tenant_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::PUT, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -126,6 +148,10 @@ pub async fn update_tenant(configuration: &configuration::Configuration, tenant_
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateTenantError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

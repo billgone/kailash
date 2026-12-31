@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -45,12 +45,17 @@ pub enum UpdateOwnProfileError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn change_own_password(configuration: &configuration::Configuration, change_own_password_request: models::ChangeOwnPasswordRequest) -> Result<(), Error<ChangeOwnPasswordError>> {
+pub async fn change_own_password(
+    configuration: &configuration::Configuration,
+    change_own_password_request: models::ChangeOwnPasswordRequest,
+) -> Result<(), Error<ChangeOwnPasswordError>> {
 
     let p_body_change_own_password_request = change_own_password_request;
 
     let uri_str = format!("{}/api/users/me/password", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::PATCH, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -67,17 +72,31 @@ pub async fn change_own_password(configuration: &configuration::Configuration, c
     } else {
         let content = resp.text().await?;
         let entity: Option<ChangeOwnPasswordError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn change_password(configuration: &configuration::Configuration, id: &str, change_password_request: models::ChangePasswordRequest) -> Result<(), Error<ChangePasswordError>> {
+pub async fn change_password(
+    configuration: &configuration::Configuration,
+    id: &str,
+    change_password_request: models::ChangePasswordRequest,
+) -> Result<(), Error<ChangePasswordError>> {
 
     let p_path_id = id;
     let p_body_change_password_request = change_password_request;
 
-    let uri_str = format!("{}/api/users/{id}/password", configuration.base_path, id=crate::apis::urlencode(p_path_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::PATCH, &uri_str);
+    let uri_str = format!(
+        "{}/api/users/{id}/password",
+        configuration.base_path,
+        id = crate::apis::urlencode(p_path_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -94,16 +113,25 @@ pub async fn change_password(configuration: &configuration::Configuration, id: &
     } else {
         let content = resp.text().await?;
         let entity: Option<ChangePasswordError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn create_user(configuration: &configuration::Configuration, create_user_request: models::CreateUserRequest) -> Result<models::UserResponse, Error<CreateUserError>> {
+pub async fn create_user(
+    configuration: &configuration::Configuration,
+    create_user_request: models::CreateUserRequest,
+) -> Result<models::UserResponse, Error<CreateUserError>> {
 
     let p_body_create_user_request = create_user_request;
 
     let uri_str = format!("{}/api/users", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -131,16 +159,29 @@ pub async fn create_user(configuration: &configuration::Configuration, create_us
     } else {
         let content = resp.text().await?;
         let entity: Option<CreateUserError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn delete_user(configuration: &configuration::Configuration, id: &str) -> Result<(), Error<DeleteUserError>> {
+pub async fn delete_user(
+    configuration: &configuration::Configuration,
+    id: &str,
+) -> Result<(), Error<DeleteUserError>> {
 
     let p_path_id = id;
 
-    let uri_str = format!("{}/api/users/{id}", configuration.base_path, id=crate::apis::urlencode(p_path_id));
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
+    let uri_str = format!(
+        "{}/api/users/{id}",
+        configuration.base_path,
+        id = crate::apis::urlencode(p_path_id)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -156,12 +197,17 @@ pub async fn delete_user(configuration: &configuration::Configuration, id: &str)
     } else {
         let content = resp.text().await?;
         let entity: Option<DeleteUserError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn get_current_user(configuration: &configuration::Configuration, ) -> Result<models::UserResponse, Error<GetCurrentUserError>> {
-
+pub async fn get_current_user(
+    configuration: &configuration::Configuration,
+) -> Result<models::UserResponse, Error<GetCurrentUserError>> {
     let uri_str = format!("{}/api/users/me", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
@@ -190,12 +236,17 @@ pub async fn get_current_user(configuration: &configuration::Configuration, ) ->
     } else {
         let content = resp.text().await?;
         let entity: Option<GetCurrentUserError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn list_users(configuration: &configuration::Configuration, ) -> Result<Vec<models::UserResponse>, Error<ListUsersError>> {
-
+pub async fn list_users(
+    configuration: &configuration::Configuration,
+) -> Result<Vec<models::UserResponse>, Error<ListUsersError>> {
     let uri_str = format!("{}/api/users", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
@@ -224,16 +275,25 @@ pub async fn list_users(configuration: &configuration::Configuration, ) -> Resul
     } else {
         let content = resp.text().await?;
         let entity: Option<ListUsersError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn update_own_profile(configuration: &configuration::Configuration, update_own_profile_request: models::UpdateOwnProfileRequest) -> Result<models::UserResponse, Error<UpdateOwnProfileError>> {
+pub async fn update_own_profile(
+    configuration: &configuration::Configuration,
+    update_own_profile_request: models::UpdateOwnProfileRequest,
+) -> Result<models::UserResponse, Error<UpdateOwnProfileError>> {
 
     let p_body_update_own_profile_request = update_own_profile_request;
 
     let uri_str = format!("{}/api/users/me", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::PATCH, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::PATCH, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -261,6 +321,10 @@ pub async fn update_own_profile(configuration: &configuration::Configuration, up
     } else {
         let content = resp.text().await?;
         let entity: Option<UpdateOwnProfileError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

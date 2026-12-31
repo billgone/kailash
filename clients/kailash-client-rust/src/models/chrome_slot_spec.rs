@@ -13,7 +13,10 @@ pub struct ChromeSlotSpec {
     pub precreate_resource: Option<bool>,
         #[serde(rename = "proxyPort", skip_serializing_if = "Option::is_none")]
     pub proxy_port: Option<i32>,
-    #[serde(rename = "requestedCredentials", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "requestedCredentials",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub requested_credentials: Option<Box<models::SlotCredentials>>,
         #[serde(rename = "timeoutSeconds")]
     pub timeout_seconds: i32,

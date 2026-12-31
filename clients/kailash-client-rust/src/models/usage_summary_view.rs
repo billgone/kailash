@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 pub struct UsageSummaryView {
     #[serde(rename = "acquireCount", skip_serializing_if = "Option::is_none")]
     pub acquire_count: Option<i64>,
-    #[serde(rename = "acquireFailureCount", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "acquireFailureCount",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub acquire_failure_count: Option<i64>,
     #[serde(rename = "avgLifetimeMs", skip_serializing_if = "Option::is_none")]
     pub avg_lifetime_ms: Option<i64>,

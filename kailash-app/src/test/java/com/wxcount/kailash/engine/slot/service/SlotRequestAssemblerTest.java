@@ -5,6 +5,8 @@
 package com.wxcount.kailash.engine.slot.service;
 
 import com.wxcount.kailash.engine.config.SpecModuleRegistry;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -12,6 +14,7 @@ import com.wxcount.kailash.plugin.redis.RedisConnection;
 import com.wxcount.kailash.plugin.redis.RedisSpecModule;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
+import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import java.time.Instant;
 import java.util.List;
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SlotRequestAssemblerTest {
@@ -30,8 +34,10 @@ class SlotRequestAssemblerTest {
   private final SpecModuleRegistry specModules =
       new SpecModuleRegistry(List.of(new RedisSpecModule()));
   private final InstanceRepository instanceRepository = mock(InstanceRepository.class);
+  private final CredentialGroupRepository credentialGroupRepository =
+      mock(CredentialGroupRepository.class);
   private final SlotRequestAssembler assembler =
-      new SlotRequestAssembler(specModules, instanceRepository);
+      new SlotRequestAssembler(specModules, instanceRepository, credentialGroupRepository);
 
   private static SlotEntity entityWithoutConnection(String slotId) {
     SlotEntity entity = new SlotEntity();
@@ -77,6 +83,7 @@ class SlotRequestAssemblerTest {
     Slot slot = assembler.toSlot(entity);
 
     assertThat(slot.instance()).isNotNull();
+    assertThat(slot.urls()).isNotEmpty();
     assertThat(slot.instance().lastProbedAt()).isNull();
     assertThat(slot.instance().lastProbeDetail()).isNull();
     assertThat(slot.instance().gauges()).isNull();
@@ -125,6 +132,83 @@ class SlotRequestAssemblerTest {
     assertThat(req.instance().name()).isEqualTo("ghost-inst");
     assertThat(req.instance().category()).isEqualTo("redis");
     assertThat(req.tenantId()).isNull();
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: 行内已有 slotUsername 时保留行值并透传 credentialGroupId")
+  void shellRequestOf_existingUsernameWinsAndGroupIdPassesThrough() {
+    SlotEntity entity = redisEntity("kg-existing-user");
+    entity.setCredentialGroupId(41L);
+    entity.setCredentials(new SlotCredentials("slot-user", "pw", null));
+
+    ShellRequest req = assembler.shellRequestOf(entity);
+
+    assertThat(req.slotUsername()).isEqualTo("slot-user");
+    assertThat(req.credentialGroupId()).isEqualTo(41L);
+    verifyNoInteractions(credentialGroupRepository);
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: slotUsername 为空且 credentialGroupId 非空时取组行 username")
+  void shellRequestOf_missingUsernameFallsBackToGroupRow() {
+    SlotEntity entity = redisEntity("kg-group-user");
+    entity.setCredentialGroupId(42L);
+    CredentialGroupEntity group = new CredentialGroupEntity();
+    group.setId(42L);
+    group.setUsername("group-user");
+    when(credentialGroupRepository.findById(42L)).thenReturn(Optional.of(group));
+
+    ShellRequest req = assembler.shellRequestOf(entity);
+
+    assertThat(req.slotUsername()).isEqualTo("group-user");
+    assertThat(req.credentialGroupId()).isEqualTo(42L);
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: slotUsername 为空白时同样取组行 username")
+  void shellRequestOf_blankUsernameFallsBackToGroupRow() {
+    SlotEntity entity = redisEntity("kg-blank-user");
+    entity.setCredentialGroupId(43L);
+    entity.setCredentials(new SlotCredentials("  ", "pw", null));
+    CredentialGroupEntity group = new CredentialGroupEntity();
+    group.setId(43L);
+    group.setUsername("group-user");
+    when(credentialGroupRepository.findById(43L)).thenReturn(Optional.of(group));
+
+    ShellRequest req = assembler.shellRequestOf(entity);
+
+    assertThat(req.slotUsername()).isEqualTo("group-user");
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: 组行缺失时 fail-fast，不静默回落空用户名")
+  void shellRequestOf_missingGroupRowFailsFast() {
+    SlotEntity entity = redisEntity("kg-missing-group");
+    entity.setCredentialGroupId(44L);
+
+    assertThatThrownBy(() -> assembler.shellRequestOf(entity))
+        .isInstanceOf(com.wxcount.common.exception.NotFoundException.class)
+        .hasMessageContaining("credential group 44 not found");
+  }
+
+  @Test
+  @DisplayName("shellRequestOf: 派生组 credentialGroupId 为 null 时不查组行")
+  void shellRequestOf_derivedGroupDoesNotReadGroupRow() {
+    SlotEntity entity = redisEntity("kg-derived");
+
+    ShellRequest req = assembler.shellRequestOf(entity);
+
+    assertThat(req.slotUsername()).isNull();
+    assertThat(req.credentialGroupId()).isNull();
+    verifyNoInteractions(credentialGroupRepository);
+  }
+
+  private static SlotEntity redisEntity(String slotId) {
+    SlotEntity entity = entityWithoutConnection(slotId);
+    entity.setCategory("redis");
+    entity.setInstanceName("redis-1");
+    entity.setSpec(new com.wxcount.kailash.plugin.redis.RedisSlotSpec(null));
+    return entity;
   }
 
   @Test

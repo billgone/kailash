@@ -23,6 +23,8 @@ import com.wxcount.kailash.engine.placement.service.PlacementEngine;
 import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
 import com.wxcount.kailash.engine.placement.service.PlacementInputs;
 import com.wxcount.kailash.engine.placement.service.StubPlacementInputs;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
@@ -50,7 +52,6 @@ import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.SpecModule;
 import java.time.Instant;
 import java.util.List;
@@ -88,18 +89,28 @@ class InstanceServiceTest {
   private InstanceService service;
   private InstanceRepository instanceStore;
   private SlotRepository slotRepository;
-  private InMemoryCredentialGroupStore groupStore;
+  private CredentialGroupRepository groupRepository;
   private CategoryEnablement enablement;
 
   private Logger serviceLogger;
   private ListAppender<ILoggingEvent> serviceLogEvents;
   private Level serviceLoggerOriginalLevel;
 
+  private void bindGroup(
+      String category, String instance, String tenant, String username, String password) {
+    CredentialGroupEntity group =
+        new CredentialGroupEntity(category, instance, tenant, username, password);
+    org.mockito.Mockito.when(
+            groupRepository.findInstanceNamesByCategoryAndTenantIdAndUsername(
+                category, tenant, username))
+        .thenReturn(java.util.Set.of(instance));
+  }
+
   @BeforeEach
   void setUp() {
     instanceStore = LoopbackRepositories.instanceRepository();
     slotRepository = LoopbackRepositories.slotRepository();
-    groupStore = new InMemoryCredentialGroupStore();
+    groupRepository = org.mockito.Mockito.mock(CredentialGroupRepository.class);
 
     driver = new StubDriver(List.of("8.*", "9.*"), 16);
 
@@ -114,7 +125,7 @@ class InstanceServiceTest {
             instanceStore,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -181,7 +192,7 @@ class InstanceServiceTest {
   void selectAndLockGroupFullMessageCarriesGroupSuffix() {
     register(service, CATEGORY, "pg-a", "8.4", 1);
     slotRepository.save(fakeSlot(CATEGORY, "pg-a"));
-    groupStore.create(CATEGORY, "pg-a", null, "alice", "alicepw");
+    bindGroup(CATEGORY, "pg-a", null, "alice", "alicepw");
 
     assertThatThrownBy(
             () -> service.selectAndLock(CATEGORY, null, "alice", null, PlacementIdentity.PLATFORM))
@@ -211,7 +222,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -285,6 +296,50 @@ class InstanceServiceTest {
 
     service.validateAgentInstance(
         CATEGORY, "pg-1", null, "jdbc:postgresql://agent:15432/db", null, 10, List.of());
+  }
+
+  @Test
+  void supportedVersionsOf_emptyCategoryReturnsEmptyAndRegisteredRowsAggregate() {
+    assertThat(service.supportedVersionsOf(CATEGORY)).isEmpty();
+
+    register(service, CATEGORY, "pg-a", "8.4");
+    register(service, CATEGORY, "pg-b", "9.1");
+
+    assertThat(service.supportedVersionsOf(CATEGORY)).isEqualTo(Optional.of(List.of()));
+  }
+
+  @Test
+  void groupBoundOf_keepsSameTenantAndDeletedInstancesAndPlatformScopeIsUnnarrowed() {
+    InstanceEntity local = new InstanceEntity();
+    local.setName("pg-local");
+    local.setTenantId("tenant-a");
+    Set<String> pinned = Set.of("pg-local", "pg-deleted");
+    when(groupRepository.findInstanceNamesByCategoryAndTenantIdAndUsername(
+            CATEGORY, "tenant-a", "group-user"))
+        .thenReturn(pinned);
+    when(groupRepository.findInstanceNamesByCategoryAndTenantIdAndUsername(
+            CATEGORY, null, "group-user"))
+        .thenReturn(pinned);
+
+    Set<String> tenantBound =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            service,
+            "groupBoundOf",
+            CATEGORY,
+            "group-user",
+            new PlacementIdentity("tenant-a", null),
+            List.of(local));
+    Set<String> platformBound =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            service,
+            "groupBoundOf",
+            CATEGORY,
+            "group-user",
+            PlacementIdentity.PLATFORM,
+            List.of(local));
+
+    assertThat(tenantBound).containsExactlyInAnyOrder("pg-local", "pg-deleted");
+    assertThat(platformBound).isEqualTo(pinned);
   }
 
   @Test
@@ -446,7 +501,7 @@ class InstanceServiceTest {
             storeWithConcurrentFill(CATEGORY, "pg-a"),
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -487,7 +542,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -536,7 +591,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -575,7 +630,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -609,7 +664,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -727,7 +782,7 @@ class InstanceServiceTest {
     register(service, CATEGORY, "pg-b", "8.4");
     slotRepository.save(fakeSlot(CATEGORY, "pg-a"));
     slotRepository.save(fakeSlot(CATEGORY, "pg-a"));
-    groupStore.create(CATEGORY, "pg-a", null, "alice", "alicepw");
+    bindGroup(CATEGORY, "pg-a", null, "alice", "alicepw");
 
     for (int i = 0; i < 10; i++) {
       assertThat(
@@ -790,7 +845,7 @@ class InstanceServiceTest {
             instanceStore,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             placementInputs,
             new TenantRegistryService(tenantRepository));
@@ -802,7 +857,7 @@ class InstanceServiceTest {
     assertThat(first.providerFallback()).isTrue();
 
     slotRepository.save(fakeSlot(CATEGORY, "pg-provider-bound"));
-    groupStore.create(CATEGORY, "pg-provider-bound", tenantId, "alice", "alicepw");
+    bindGroup(CATEGORY, "pg-provider-bound", tenantId, "alice", "alicepw");
     agentRow(CATEGORY, "pg-provider-cheaper", AgentSlotDriverResolver.EMBEDDED_AGENT_ID);
 
     PlacedInstance second = providerService.selectAndLock(CATEGORY, null, "alice", null, identity);
@@ -847,7 +902,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             new PlacementInputs(
                 new TenantRegistryService(tenantRepository),
@@ -954,7 +1009,7 @@ class InstanceServiceTest {
         instanceStore,
         specModules,
         slotRepository,
-        groupStore,
+        groupRepository,
         enablement,
         StubPlacementInputs.over(slotRepository),
         new TenantRegistryService(tenantRepository));
@@ -1061,7 +1116,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -2085,7 +2140,7 @@ class InstanceServiceTest {
             storeWithConcurrentFill(CATEGORY, "pg-only"),
             specModules,
             slotRepository,
-            groupStore,
+            groupRepository,
             enablement,
             StubPlacementInputs.over(slotRepository),
             StubPlacementInputs.lenientTenantRegistry());
@@ -2119,7 +2174,7 @@ class InstanceServiceTest {
       "selectAndLock: group bound to a vanished instance -> pin survives narrowing, placement"
           + " rejects GROUP_BOUND_UNAVAILABLE")
   void selectAndLockGroupBoundToVanishedInstance() {
-    groupStore.create(CATEGORY, "pg-gone", "tenant-1", "alice", "alicepw");
+    bindGroup(CATEGORY, "pg-gone", "tenant-1", "alice", "alicepw");
 
     assertThatThrownBy(
             () ->

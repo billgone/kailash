@@ -168,38 +168,46 @@ returned `urls` + `credentials` → release on every exit path.
 
 | Language | Install | Construct | Release |
 |---|---|---|---|
-| Java | `com.wxcount:kailash-client-java` (Maven) | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `slots.release(slotId)` in `finally` |
-| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `client.slots.release(id)` in `finally` |
-| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
-| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`; from plain Node use the deep import `kailash-client-js/wrapper` | callback-style — wrap in a Promise, same shape |
-| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))` then `Build(ctx)` | `client.SlotControllerAPI.Release(ctx, id).Execute()` in `defer` |
-| Rust | `kailash-client = "X.Y.Z"` (cargo) | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();` then `slot_controller_api::release(&client.configuration, &slot_id).await?;` — no `finally`, call on every exit path |
+| Java | `com.wxcount:kailash-client-java` (Maven) | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `KailashSlot.acquire(client, spec)`, then `slot.release()` |
+| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `KailashSlot.acquire(client, request)`, then `slot.release()` |
+| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await KailashSlot.acquire(client, request)`, then `await slot.release()` |
+| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`; from plain Node use the deep import `kailash-client-js/wrapper` | `await KailashSlot.acquire(client, request)` from `kailash-client-js/slot`, then `await slot.release()` |
+| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))` then `Build(ctx)` | `AcquireSlot(ctx, client, request)`, then `slot.Release(ctx)` |
+| Rust | `kailash-client = "X.Y.Z"` (cargo) | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `KailashSlot::acquire(&client, request).await?`, then `slot.release().await?` |
 
-The round trip end to end (redis as the example; swap in your category's spec — the field shapes come
+After acquiring, use `KailashSlot` rather than calling the generated release API directly.
+Close every connection using the slot before `release()`. If the server release fails, the
+original error is returned and the same instance returns to `ACTIVE`, so it can be retried;
+`ACTIVE` does not guarantee the server still holds the slot. Calls while `RELEASING` or after
+`RELEASED` fail locally without sending a request. The bare generated APIs remain available
+when only a one-shot acquire/release is needed.
+
+The round trip end to end with `KailashSlot` (redis as the example; swap in your category's spec — the field shapes come
 from `describe_category`):
 
 ```java
 // Java — models are not generated: DTOs come from kailash-sdk + the category's plugin sdk artifact
+import com.wxcount.kailash.client.test.KailashSlot;
+
 KailashClient client = KailashClient.builder(url, Credentials.password(u, p)).build();
-SlotControllerApi slots = new SlotControllerApi(client);
 RedisSlotSpec spec = new RedisSlotSpec(null);   // PgSlotSpec takes schemaSuffix in its constructor
 spec.setCallerApp("my-app"); spec.setCallerRun("run-1"); spec.setTimeoutSeconds(600);
-Slot slot = slots.acquire(new AcquireRequest(spec));
-try { /* connect with slot.urls() + slot.credentials() */ }
-finally { slots.release(slot.slotId()); }
+KailashSlot slot = KailashSlot.acquire(client, spec);
+try { System.out.println(slot); }
+finally { slot.release(); }
 ```
 
 ```python
 # Python — the concrete spec models ship inside the client package
-from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, KailashSlot, RedisSlotSpec, SlotSpec
 
 client = KailashClient.builder(url, Credentials.password(u, p)).build()
-slot = client.slots.acquire(AcquireRequest(spec=SlotSpec(RedisSlotSpec(
+slot = KailashSlot.acquire(client, AcquireRequest(spec=SlotSpec(RedisSlotSpec(
     caller_app="my-app", caller_run="run-1", timeout_seconds=600))))
 try:
-    print(slot.slot_id, slot.urls["redis"])
+    print(slot)
 finally:
-    client.slots.release(slot.slot_id)
+    slot.release()
 ```
 
 TypeScript, JavaScript, Go and Rust follow the same shape — build, acquire, use,

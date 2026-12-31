@@ -17,7 +17,7 @@ package com.wxcount.kailash.sdk.auth;
  * contract surface references the role enum at compile time (e.g. {@code UserApi} method signatures
  * take a {@code UserRole}), while the sdk cannot depend on the engine (dependency direction sdk ←
  * engine) — roles are an "authorization contract shared by the sdk api layer and the engine", so
- * they live in the sdk (the sdk already hosts {@code CredentialGroupRegistry} and other runtime
+ * they live in the sdk (the sdk already hosts {@code CredentialGroupMembership} and other runtime
  * common pieces as precedent). Historically plugin-driver main code also consumed it (the ROOT
  * check of the hatchet admin REST endpoint); that consumer was removed together with the hatchet
  * admin endpoint (2026-11-25).

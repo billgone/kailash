@@ -14,8 +14,8 @@ import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -69,7 +69,7 @@ class RabbitmqSlotDriverSpiExplicitTest {
     when(catalog.require("rabbitmq", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     return new RabbitmqSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new RabbitmqPluginProperties(),
         new InMemorySnapshotStore(),
         h -> mock(RabbitmqAdmin.class),

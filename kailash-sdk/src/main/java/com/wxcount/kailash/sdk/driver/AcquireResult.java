@@ -18,8 +18,9 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
  * subclass of its category, reading {@code instance.endpoint()}/{@code instance.managementUrl()} as
  * before; the engine never parses instance addresses nor knows any category's connection rules).
  * The slot's remaining fields (status etc.) are owned by the engine. If the driver throws, the
- * engine writes back no fields (the service-side resourceName placeholder is kept for release
- * cleanup — semantically identical, word for word, to the old mutable-entity era).
+ * engine writes back no fields; the entity may still carry the resourceName placeholder supplied by
+ * its category. Whether that name can be used for cleanup depends on the driver's placeholder
+ * semantics: PG's acquire placeholder is only used for a deprovision no-op.
  *
  * <p>Connection write-back is nullable in this type: the target contract is that every driver
  * supplies it, and the two-argument constructor (connection = {@code null}) remains the

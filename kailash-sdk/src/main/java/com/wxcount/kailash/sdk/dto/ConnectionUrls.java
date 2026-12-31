@@ -169,8 +169,9 @@ public final class ConnectionUrls {
    * values become {@code ***} — both credential shapes handled in one place (design §7).
    *
    * <p>URLs without credentials (no userinfo, no {@code user}/{@code password} query parameters)
-   * pass through byte-for-byte unchanged; an {@code @} inside a query value never reads as userinfo
-   * (the authority is cut off at the first {@code /}).
+   * pass through byte-for-byte unchanged; an {@code @} inside a query value or fragment never reads
+   * as userinfo (the authority is cut off at the first {@code /}, {@code ?} or {@code #}). Only the
+   * query before the first {@code #} is masked; the fragment is preserved verbatim.
    *
    * @param url the URL to mask (null/empty pass through unchanged)
    * @return the masked URL
@@ -184,9 +185,13 @@ public final class ConnectionUrls {
       return url;
     }
     int authorityStart = schemeEnd + 3;
-    int authorityEnd = url.indexOf('/', authorityStart);
-    if (authorityEnd < 0) {
-      authorityEnd = url.length();
+    int authorityEnd = url.length();
+    for (int i = authorityStart; i < url.length(); i++) {
+      char c = url.charAt(i);
+      if (c == '/' || c == '?' || c == '#') {
+        authorityEnd = i;
+        break;
+      }
     }
     String authority = url.substring(authorityStart, authorityEnd);
     int at = authority.lastIndexOf('@');
@@ -219,16 +224,20 @@ public final class ConnectionUrls {
     return masked;
   }
 
-  /** Masks {@code user}/{@code password} parameter values in the query part; the rest verbatim. */
+  /** Masks {@code user}/{@code password} values before the first fragment; the rest verbatim. */
   private static String maskQuery(String pathAndQuery) {
-    int queryStart = pathAndQuery.indexOf('?');
+    int fragmentStart = pathAndQuery.indexOf('#');
+    String beforeFragment =
+        fragmentStart < 0 ? pathAndQuery : pathAndQuery.substring(0, fragmentStart);
+    int queryStart = beforeFragment.indexOf('?');
     if (queryStart < 0) {
       return pathAndQuery;
     }
-    String path = pathAndQuery.substring(0, queryStart);
+    String fragment = fragmentStart < 0 ? "" : pathAndQuery.substring(fragmentStart);
+    String path = beforeFragment.substring(0, queryStart);
     StringBuilder sb = new StringBuilder(path).append('?');
     boolean first = true;
-    for (String pair : pathAndQuery.substring(queryStart + 1).split("&", -1)) {
+    for (String pair : beforeFragment.substring(queryStart + 1).split("&", -1)) {
       if (!first) {
         sb.append('&');
       }
@@ -240,6 +249,6 @@ public final class ConnectionUrls {
         sb.append(pair);
       }
     }
-    return sb.toString();
+    return sb.append(fragment).toString();
   }
 }

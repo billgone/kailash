@@ -6,10 +6,10 @@ package com.wxcount.kailash.plugin.rabbitmq.driver;
 
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.rabbitmq.InMemorySnapshotStore;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -25,8 +25,8 @@ class RabbitmqPluginAutoConfigurationTest {
   void rabbitmqSlotDriver_missingGroupStore_throws() {
     RabbitmqPluginAutoConfiguration config = new RabbitmqPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(null);
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(null);
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
@@ -35,10 +35,10 @@ class RabbitmqPluginAutoConfigurationTest {
                 config.rabbitmqSlotDriver(
                     catalog,
                     new RabbitmqPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider))
         .isInstanceOf(InternalErrorException.class)
-        .hasMessageContaining("CredentialGroupStore bean missing");
+        .hasMessageContaining("host-provided CredentialGroupMembership bean missing");
   }
 
   @Test
@@ -46,8 +46,8 @@ class RabbitmqPluginAutoConfigurationTest {
   void rabbitmqSlotDriver_missingSnapshotStore_throws() {
     RabbitmqPluginAutoConfiguration config = new RabbitmqPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(null);
 
@@ -56,7 +56,7 @@ class RabbitmqPluginAutoConfigurationTest {
                 config.rabbitmqSlotDriver(
                     catalog,
                     new RabbitmqPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("SnapshotStore bean missing");
@@ -67,14 +67,14 @@ class RabbitmqPluginAutoConfigurationTest {
   void rabbitmqSlotDriver_storesPresent_buildsDriver() {
     RabbitmqPluginAutoConfiguration config = new RabbitmqPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
     RabbitmqSlotDriver built =
         config.rabbitmqSlotDriver(
-            catalog, new RabbitmqPluginProperties(), groupStoreProvider, snapshotStoreProvider);
+            catalog, new RabbitmqPluginProperties(), membershipProvider, snapshotStoreProvider);
 
     assertThat(built).isNotNull();
     assertThat(built.categoryId()).isEqualTo("rabbitmq");

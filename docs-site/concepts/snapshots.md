@@ -43,8 +43,10 @@ Chrome and Hatchet do not support template distribution and return `501 SLOT-102
 
 ## Snapshot + seed: fixed order
 
-You can pass both `snapshotId` and an inline `seed` in the same acquire.
-The order is fixed: **restore the snapshot, then execute the seed**. The seed
+You can pass both `snapshotId` and a `seed` in the same acquire request.
+The order is fixed: **restore the snapshot, then execute the seed**.
+`acquireWithSnapshot` calls provision after acquiring the shell and restoring the
+snapshot; the engine does not repeat that call. The seed
 can perform the initialization operations supported by its category; it is
 not limited to appending data. The slot is returned as `PROVISIONED` only
 after both steps succeed.

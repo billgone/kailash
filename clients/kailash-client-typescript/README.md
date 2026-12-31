@@ -44,8 +44,60 @@ const slot = await client.slots.acquire({
 console.log(slot.slotId, slot.urls);
 
 // Release as soon as you are done — the TTL is only a safety net.
-await client.slots.release({ slotId: slot.slotId! });
+await client.slots.release({ slotId: slot.slotId });
 ```
+
+## `KailashSlot`
+
+`KailashSlot.acquire(client, request)` returns an object holding the acquired
+`Slot` and exposes `slotId`, `resourceName`, `expiresAt`, and `release()`:
+
+```ts
+import { Credentials, KailashClient, KailashSlot } from "kailash-client-ts";
+
+const client = await KailashClient.builder(
+  "http://localhost:18080",
+  Credentials.password("user", "password"),
+).build();
+const slot = await KailashSlot.acquire(client, {
+  spec: {
+    category: "demo",
+    callerApp: "my-app",
+    callerRun: "run-1",
+    timeoutSeconds: 600,
+  },
+});
+console.log(slot.slotId, slot.resourceName, slot.expiresAt);
+
+try {
+  console.log(slot);
+} finally {
+  await slot.release();
+}
+```
+
+Close every connection using the slot before calling `release()`. The
+`release()` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and rethrows
+the original error, so the same instance can retry. A call while `RELEASING`
+or after `RELEASED` throws `SlotStateError` with `state` set to `"RELEASING"`
+or `"RELEASED"`, without sending another request. `ACTIVE` only means the
+client allows another request: the server may already have released the slot,
+and 404/409 are not treated as success.
+
+`console.log(slot)` uses redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `***`, while `slot.slot` remains the
+unchanged response DTO. `urls` and `credentials` can be absent; validate the
+fields your category needs after acquiring, and call `release()` if validation
+fails. The generated `client.slots.acquire` / `client.slots.release` APIs
+remain available for one-shot acquire/release without local state tracking.
+
+**Running directly in Node**: the generated `dist/index.js` uses extensionless
+relative ESM imports. Node does not resolve these without a resolve hook that
+adds `.js` or resolves `/index.js`; use a bundler, or register the minimal
+hook from `clients/kailash-client-javascript/test/extensionless-loader.mjs`
+before running the script, as described in the
+[docs-site TypeScript guide](https://billgone.github.io/kailash/clients/typescript/).
 
 The `spec` field is a tagged union keyed by `category` — every category has its
 own shape, e.g. `category: "postgresql"`, `category: "redis"`.

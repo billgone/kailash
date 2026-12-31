@@ -36,7 +36,6 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -117,11 +116,12 @@ class SlotServicePlacementTest {
             instanceStore,
             new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
             slotStore,
-            new InMemoryCredentialGroupStore(),
+            ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),
             StubPlacementInputs.lenientTenantRegistry()),
         instanceStore,
+        ServiceTestStubs.credentialGroupRepository(),
         env,
         mock(AuditService.class),
         mock(AgentOperationService.class),
@@ -395,7 +395,7 @@ class SlotServicePlacementTest {
           System.currentTimeMillis(),
           identity);
     } catch (RuntimeException e) {
-      svc.abortAcquire(slot, e, System.currentTimeMillis());
+      svc.abortAcquire(slot, e, System.currentTimeMillis(), true);
       throw e;
     }
   }

@@ -20,7 +20,7 @@ acquire 返回 access key / secret key（AK/SK）；权限按凭证组而不是�
 
 基类 spec 字段同样适用：`callerApp`、`callerRun`、`timeoutSeconds` 是所有 category 必填；可选的引擎级字段 `requestedCredentials`、`precreateResource`、`version` 的通用语义见 [spec 与凭证](../concepts/specs-credentials.zh.md)。这三个字段在 MinIO 下的具体行为：
 
-- `requestedCredentials`——支持。同一凭证组的 slot 共享一对 AK/SK（你指定的组 username，或新组的 `ku-<8hex>`）、一个 canned policy（`kp-<8hex>`）和一个桶名前缀（`kg-<8hex>-`）。每次 acquire/release 都会把 policy 重写成组内当前桶的枚举清单。**多桶拓扑 = 同一 `requestedCredentials` 多次 acquire。** 组 username 在实例上已存在（外来账号）时 `400` 拒掉。
+- `requestedCredentials`——支持。同一凭证组的 slot 共享一对 AK/SK（你指定的组 username，或新组的 `ku-<8hex>`）、一个 canned policy（`kp-<8hex>`）和一个桶名前缀（`kg-<8hex>-`）。acquire 和非末位 release 会在仍有剩余桶时把 policy 重写成组内当前桶的枚举清单；没有剩余桶时保留旧 policy，直到末位 release 随共享账号一起删除。**多桶拓扑 = 同一 `requestedCredentials` 多次 acquire。** 组 username 在实例上已存在（外来账号）时 `400` 拒掉。
 - `precreateResource`——缺省（`null`）= **不建桶**：acquire 只交付凭证，桶由你的应用自建（或 provision 时补建，见下）。显式 `true` 在 acquire 时建桶；显式 `false` 与缺省同义。provision 加载 seed 时 遇到桶不存在会先幂等补建。
 - `version`——driver 没有声明任何版本模式，`version` 必须为 `null`，传值即 `400`。
 
@@ -41,8 +41,13 @@ entry 形态：
 | `contentType` | string | 否 | `null` | 对象 content type；`null` 时用 client 库默认值（`application/octet-stream`）。 |
 
 seed 写入使用 **slot 的组凭证**：policy 允许访问组内桶的 `s3:*`，对象写入不使用 admin 凭证。
-独立 provision 失败时，引擎尝试清理资源并保留 `FAILED` 记录；调用 release 清理记录，并
-重试可能失败的资源清理。acquire 内联 seed 失败则执行资源清理并删除 slot 记录。
+第一方 driver 的裸 acquire 准备组凭证，并在 `precreateResource=true` 时创建桶；引擎写回并持久化真实的
+`resourceName`、凭证和连接信息后，才单独调用 provision 写入 seed，最后将 slot 置为 `PROVISIONED`。
+
+独立 provision 失败时，引擎先尝试 deprovision：清理成功则资源拆净，清理失败可能留下残骸；
+两种情况都会把 slot 标为 `FAILED`。之后调用 release 会幂等重试资源清理并删除记录。如果是
+acquire 请求中的 seed 导致失败，引擎先在事务外 deprovision；清理成功后才用短事务删除 slot
+行并清空凭证组，deprovision 失败则保留 slot 行与组行给 sweeper。
 
 ## 凭证与连接
 

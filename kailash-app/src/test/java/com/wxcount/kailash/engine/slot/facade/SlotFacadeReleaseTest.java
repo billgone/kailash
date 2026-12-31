@@ -23,6 +23,7 @@ import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SlotWaitProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -99,6 +100,30 @@ class SlotFacadeReleaseTest {
     facade = buildFacade(d -> {});
   }
 
+  @Test
+  void sweeperQueries_delegateExpiredAndStuckRows() {
+    SlotEntity expired = new SlotEntity();
+    expired.setSlotId("slot-expired");
+    expired.setCategory(CATEGORY);
+    expired.setStatus(SlotStatus.ALLOCATED);
+    expired.setExpiresAt(Instant.now().minusSeconds(1));
+    slotStore.save(expired);
+    SlotEntity stuck = new SlotEntity();
+    stuck.setSlotId("slot-stuck");
+    stuck.setCategory(CATEGORY);
+    stuck.setStatus(SlotStatus.ALLOCATING);
+    stuck.setExpiresAt(Instant.now().plusSeconds(600));
+    stuck.setStateChangedAt(Instant.now().minusSeconds(120));
+    slotStore.save(stuck);
+
+    assertThat(facade.listExpiredSlots())
+        .extracting(SlotEntity::getSlotId)
+        .containsExactly("slot-expired");
+    assertThat(facade.listStuckTransitional(Duration.ofSeconds(60)))
+        .extracting(SlotEntity::getSlotId)
+        .containsExactly("slot-stuck");
+  }
+
   private SlotFacade buildFacade(Sleeper sleeper) {
     InstanceService instanceService = mock(InstanceService.class);
     SlotService service =
@@ -114,6 +139,7 @@ class SlotFacadeReleaseTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            mock(CredentialGroupRepository.class),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),

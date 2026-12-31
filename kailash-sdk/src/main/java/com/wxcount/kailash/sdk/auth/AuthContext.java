@@ -23,7 +23,7 @@ import com.wxcount.kailash.sdk.error.AuthErrorCode;
  * signatures take a {@link UserRole} and their javadoc speaks in AuthContext terms), while the sdk
  * cannot depend on the engine (dependency direction sdk ← engine) — the authentication context is
  * an "authorization contract shared by the sdk api layer and the engine", so it lives in the sdk
- * (the sdk already hosts {@code CredentialGroupRegistry} and other runtime common pieces as
+ * (the sdk already hosts {@code CredentialGroupMembership} and other runtime common pieces as
  * precedent). Historically plugin-driver main code also consumed it (the ROOT check of the hatchet
  * admin REST endpoint); that consumer was removed together with the hatchet admin endpoint
  * (2026-11-25).

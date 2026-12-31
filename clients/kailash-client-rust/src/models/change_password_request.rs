@@ -9,8 +9,6 @@ pub struct ChangePasswordRequest {
 
 impl ChangePasswordRequest {
     pub fn new(new_password: String) -> ChangePasswordRequest {
-        ChangePasswordRequest {
-            new_password,
-        }
+        ChangePasswordRequest { new_password }
     }
 }

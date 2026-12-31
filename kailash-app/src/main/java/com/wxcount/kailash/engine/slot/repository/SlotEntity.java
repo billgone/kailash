@@ -42,7 +42,8 @@ import org.hibernate.type.SqlTypes;
     },
     indexes = {
       @Index(name = "idx_ka_slot_category", columnList = "category"),
-      @Index(name = "idx_ka_slot_expires_at", columnList = "expires_at")
+      @Index(name = "idx_ka_slot_expires_at", columnList = "expires_at"),
+      @Index(name = "idx_ka_slot_credential_group_id", columnList = "credential_group_id")
     })
 public class SlotEntity {
 
@@ -132,6 +133,12 @@ public class SlotEntity {
 
   @Column(length = 64)
   private String boundSnapshotId;
+
+  @Column(nullable = true)
+  private Long credentialGroupId;
+
+  @Column(nullable = true)
+  private Instant credentialGroupLeftAt;
 
   public SlotEntity() {
 
@@ -339,6 +346,22 @@ public class SlotEntity {
 
   public void setIdempotencyKey(String idempotencyKey) {
     this.idempotencyKey = idempotencyKey;
+  }
+
+  public Long getCredentialGroupId() {
+    return credentialGroupId;
+  }
+
+  public void setCredentialGroupId(Long credentialGroupId) {
+    this.credentialGroupId = credentialGroupId;
+  }
+
+  public Instant getCredentialGroupLeftAt() {
+    return credentialGroupLeftAt;
+  }
+
+  public void setCredentialGroupLeftAt(Instant credentialGroupLeftAt) {
+    this.credentialGroupLeftAt = credentialGroupLeftAt;
   }
 
   public String getBoundSnapshotId() {

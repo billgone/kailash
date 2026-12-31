@@ -4,6 +4,10 @@
  */
 package com.wxcount.kailash.agentcore.kernel;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.exception.BusinessException;
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
@@ -12,6 +16,7 @@ import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
 import com.wxcount.kailash.cdprelay.remote.RemoteErrors;
+import com.wxcount.kailash.sdk.driver.AcquireCleanupFailure;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
@@ -29,22 +34,32 @@ import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.SpecModule;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -148,18 +163,15 @@ class AgentOperationExecutorTest {
     assertThat(req.resourceName()).isEqualTo("kg-place-1");
     assertThat(req.slotUsername()).isNull();
     assertThat(req.tenantId()).isNull();
+    assertThat(req.credentialGroupId()).isNull();
 
     assertThat(req.spec().suffix()).isEqualTo("test-suffix");
 
     assertThat(req.instance().name()).isEqualTo("inst-1");
     assertThat(req.instance().adminCredentials().username()).isEqualTo("admin");
 
-    assertThat(driver.provisionCalls).hasSize(1);
-    SeedRequest seedReq = driver.provisionCalls.get(0).request();
-    assertThat(seedReq.resourceName()).isEqualTo("kg-final");
-    assertThat(seedReq.slotCredentials().username()).isEqualTo("slot-user");
-
-    assertThat(seedReq.connection()).isNull();
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
 
     var result = resultOf(response);
     assertThat(result.status()).isEqualTo("SUCCEEDED");
@@ -173,6 +185,85 @@ class AgentOperationExecutorTest {
   }
 
   @Test
+  void acquireAndDeprovisionRestoreCredentialGroupIdFromPayload() {
+    dispatch(
+        "slot.acquire",
+        "op-group-acq",
+        "slot-group-acq",
+        """
+        {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-group","credentialGroupId":31}
+        """);
+    dispatch(
+        "slot.deprovision",
+        "op-group-dep",
+        "slot-group-acq",
+        """
+        {"category":"testcat","resourceName":"kg-final-group","slotUsername":"slot-user","credentialGroupId":31}
+        """);
+
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.acquireCalls.get(0).credentialGroupId()).isEqualTo(31L);
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(driver.deprovisionCalls.get(0).credentialGroupId()).isEqualTo(31L);
+  }
+
+  @Test
+  void explicitNullCredentialGroupIdRestoresAsNullForAcquireAndDeprovision() {
+    dispatch(
+        "slot.acquire",
+        "op-null-group-acq",
+        "slot-null-group",
+        """
+        {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-null-group","credentialGroupId":null}
+        """);
+    dispatch(
+        "slot.deprovision",
+        "op-null-group-dep",
+        "slot-null-group",
+        """
+        {"category":"testcat","resourceName":"kg-final-null-group","slotUsername":"slot-user","credentialGroupId":null}
+        """);
+
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.acquireCalls.get(0).credentialGroupId()).isNull();
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(driver.deprovisionCalls.get(0).credentialGroupId()).isNull();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"\"31\"", "1.5", "true"})
+  void invalidCredentialGroupIdReturns400BeforeDriverCalls(String invalidJson) {
+    JsonRpcResponse acquire =
+        dispatch(
+            "slot.acquire",
+            "op-invalid-group-acq",
+            "slot-invalid-group",
+            "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},"
+                + "\"resourceName\":\"kg-place-invalid-group\",\"credentialGroupId\":"
+                + invalidJson
+                + "}");
+    JsonRpcResponse deprovision =
+        dispatch(
+            "slot.deprovision",
+            "op-invalid-group-dep",
+            "slot-invalid-group",
+            "{\"category\":\"testcat\",\"resourceName\":\"kg-final-invalid-group\","
+                + "\"slotUsername\":\"slot-user\",\"credentialGroupId\":"
+                + invalidJson
+                + "}");
+
+    for (JsonRpcResponse response : List.of(acquire, deprovision)) {
+      var result = resultOf(response);
+      assertThat(result.status()).isEqualTo("FAILED");
+      JsonNode error = MAPPER.readTree(result.result());
+      assertThat(error.get("httpStatus").asInt()).isEqualTo(400);
+      assertThat(error.get("message").asString()).contains("credentialGroupId");
+    }
+    assertThat(driver.acquireCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
   void acquireAndDeprovisionForwardTenantIdFromPayload() {
     dispatch(
         "slot.acquire",
@@ -180,6 +271,15 @@ class AgentOperationExecutorTest {
         "slot-t1",
         """
         {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-t1","tenantId":"tenant-x"}
+        """);
+    assertThat(driver.provisionCalls).isEmpty();
+    dispatch(
+        "slot.provision",
+        "op-tenant-seed",
+        "slot-t1",
+        """
+        {"category":"testcat","seed":{"category":"testcat"},"resourceName":"kg-final",
+         "slotUsername":"slot-user","slotPassword":"slot-pass","connection":{"category":"testcat"},"tenantId":"tenant-x"}
         """);
     dispatch(
         "slot.deprovision",
@@ -195,6 +295,82 @@ class AgentOperationExecutorTest {
     assertThat(driver.provisionCalls.get(0).request().tenantId()).isEqualTo("tenant-x");
     assertThat(driver.deprovisionCalls).hasSize(1);
     assertThat(driver.deprovisionCalls.get(0).tenantId()).isEqualTo("tenant-x");
+  }
+
+  @Test
+  void bareAcquireDoesNotTranslateSeedPayload() {
+    BusinessException translationFailure =
+        new BusinessException(SlotErrorCode.SLOT_TTL_EXPIRED, "seed translation boom");
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(
+                List.of(
+                    new TestSpecModule() {
+                      @Override
+                      public SeedPayload toSeedPayload(SlotSpec spec) {
+                        throw translationFailure;
+                      }
+                    })),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch("slot.acquire", "op-bare-acquire", "slot-bare-acquire", acquirePayload());
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
+  void serializationFailureWithNullCredentialsCleansResourceWithoutUsername() {
+    RuntimeException serializationFailure =
+        new RuntimeException("acquire result serialization boom");
+    driver.acquireReturnsNullCredentials = true;
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof AcquireResult) {
+              throw serializationFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch("slot.acquire", "op-no-cred-fail", "slot-no-cred-fail", acquirePayload());
+
+    assertThat(resultOf(response).status()).isEqualTo("FAILED");
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    ShellRequest cleanup = driver.deprovisionCalls.get(0);
+    assertThat(cleanup.resourceName()).isEqualTo("kg-final");
+    assertThat(cleanup.slotUsername()).isNull();
+    assertThat(serializationFailure.getSuppressed()).isEmpty();
   }
 
   @Test
@@ -222,7 +398,454 @@ class AgentOperationExecutorTest {
 
     assertThat(driver.acquireCalls).isEmpty();
     assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
     assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+  }
+
+  @Test
+  void sameCleanupAndSerializationExceptionDoesNotReplaceOriginalFailure() {
+    RuntimeException sharedFailure = new RuntimeException("shared boom");
+    driver.deprovisionFailure = sharedFailure;
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof AcquireResult) {
+              throw sharedFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch("slot.acquire", "op-shared-fail", "slot-shared-fail", acquirePayload());
+
+    assertThat(resultOf(response).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(response).result()).get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(sharedFailure).message());
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(sharedFailure.getSuppressed()).isEmpty();
+  }
+
+  @Test
+  void snapshotAcquireFailureDoesNotDeprovision() {
+    BusinessException snapshotFailure =
+        new BusinessException(SlotErrorCode.SLOT_TTL_EXPIRED, "snapshot boom");
+    driver.acquireWithSnapshotFailure = snapshotFailure;
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-snapshot-fail",
+            "slot-snapshot-fail",
+            """
+            {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-1",
+             "snapshotRef":"ref-1","seed":{"category":"testcat"}}\
+            """);
+
+    assertThat(resultOf(response).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(response).result()).get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(snapshotFailure).message());
+    assertThat(driver.acquireCalls).isEmpty();
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
+  void snapshotAcquireCleanupFailureReturnsRecoveryWithoutExtraDeprovision() {
+    BusinessException snapshotFailure =
+        new BusinessException(SlotErrorCode.SLOT_TTL_EXPIRED, "snapshot cleanup boom");
+    AcquireResult out =
+        new AcquireResult(new SlotCredentials("slot-user", "slot-pass", null), "kg-final");
+    snapshotFailure.addSuppressed(new AcquireCleanupFailure(out));
+    driver.acquireWithSnapshotFailure = snapshotFailure;
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-snapshot-cleanup-fail",
+            "slot-snapshot-cleanup-fail",
+            """
+            {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-1",
+             "snapshotRef":"ref-1","seed":{"category":"testcat"}}\
+            """);
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(snapshotFailure).message());
+    JsonNode recovery = error.get("acquireRecovery");
+    assertThat(recovery).isNotNull();
+    assertThat(recovery.path("resourceName").asString()).isEqualTo("kg-final");
+    assertThat(recovery.path("credentials").path("username").asString()).isEqualTo("slot-user");
+    assertThat(recovery.path("credentials").path("password").asString()).isEqualTo("slot-pass");
+    assertThat(driver.acquireCalls).isEmpty();
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
+  void bareAcquireWithEmptyContentDoesNotProvisionOrDeprovision() {
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(
+                List.of(
+                    new TestSpecModule() {
+                      @Override
+                      public SeedPayload toSeedPayload(SlotSpec spec) {
+                        return null;
+                      }
+                    })),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch("slot.acquire", "op-empty-seed", "slot-empty-seed", acquirePayload());
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
+  void acquireSerializationFailureDeprovisionsResourceAndReportsOriginalFailure() {
+    RuntimeException serializationFailure =
+        new RuntimeException("acquire result serialization boom");
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof AcquireResult) {
+              throw serializationFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-serialize-fail",
+            "slot-serialize-fail",
+            """
+            {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-placeholder",
+             "tenantId":"tenant-serialize"}\
+            """);
+
+    JsonNode error = responseErrorOf(response);
+    RemoteErrors.ErrorPayload expected = RemoteErrors.fromException(serializationFailure);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(expected.httpStatus());
+    assertThat(error.get("messageKey").asString()).isEqualTo(expected.messageKey());
+    assertThat(error.get("message").asString()).isEqualTo(expected.message());
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    ShellRequest cleanup = driver.deprovisionCalls.get(0);
+    assertThat(cleanup.slotId()).isEqualTo("slot-serialize-fail");
+    assertThat(cleanup.resourceName()).isEqualTo("kg-final");
+    assertThat(cleanup.slotUsername()).isEqualTo("slot-user");
+    assertThat(cleanup.tenantId()).isEqualTo("tenant-serialize");
+    assertThat(cleanup.instance().name()).isEqualTo("inst-1");
+    assertThat(cleanup.spec().suffix()).isEqualTo("test-suffix");
+    assertThat(cleanup.consumerSpec()).isSameAs(driver.acquireCalls.get(0).consumerSpec());
+    assertThat(serializationFailure.getSuppressed()).isEmpty();
+    assertThat(executor.reconcileReport("op-serialize-fail").state())
+        .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
+    assertThat(executor.reconcileReport("op-serialize-fail").outcome().status())
+        .isEqualTo("FAILED");
+  }
+
+  @Test
+  void serializationFailureCleanupFailureIsSuppressed() {
+    RuntimeException serializationFailure =
+        new RuntimeException("acquire result serialization boom");
+    RuntimeException cleanupFailure = new RuntimeException("serialization cleanup boom");
+    driver.deprovisionFailure = cleanupFailure;
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof AcquireResult) {
+              throw serializationFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-serialize-cleanup-fail",
+            "slot-serialize-cleanup",
+            acquirePayload());
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(serializationFailure).message());
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(serializationFailure.getSuppressed()).containsExactly(cleanupFailure);
+    JsonNode recovery = error.get("acquireRecovery");
+    assertThat(recovery).isNotNull();
+    assertThat(recovery.path("resourceName").asString()).isEqualTo("kg-final");
+    assertThat(recovery.path("credentials").path("username").asString()).isEqualTo("slot-user");
+  }
+
+  @Test
+  void acquireCompactionSerializationFailureDeprovisionsResource() {
+    RuntimeException serializationFailure = new RuntimeException("notify serialization boom");
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof JsonRpcRequest request
+                && "agent.results".equals(request.method())) {
+              throw serializationFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            256);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-compact-serialize-fail",
+            "slot-compact-serialize",
+            acquirePayload());
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(serializationFailure).message());
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(driver.deprovisionCalls.get(0).resourceName()).isEqualTo("kg-final");
+    assertThat(driver.deprovisionCalls.get(0).slotUsername()).isEqualTo("slot-user");
+    assertThat(serializationFailure.getSuppressed()).isEmpty();
+  }
+
+  @Test
+  void acquireCompactionSerializationCleanupFailureIsSuppressed() {
+    RuntimeException serializationFailure = new RuntimeException("notify serialization boom");
+    RuntimeException cleanupFailure = new RuntimeException("compaction cleanup boom");
+    driver.deprovisionFailure = cleanupFailure;
+    JsonMapper failingMapper =
+        new JsonMapper(
+            JsonMapper.builder()
+                .registerSubtypes(
+                    TestSlotSpec.class,
+                    TestSeedSpec.class,
+                    TestSeedPayload.class,
+                    TestConnection.class)) {
+          @Override
+          public String writeValueAsString(Object value) {
+            if (value instanceof JsonRpcRequest request
+                && "agent.results".equals(request.method())) {
+              throw serializationFailure;
+            }
+            return super.writeValueAsString(value);
+          }
+        };
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            failingMapper,
+            stripes,
+            256);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire", "op-compact-cleanup-fail", "slot-compact-cleanup", acquirePayload());
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("message").asString())
+        .isEqualTo(RemoteErrors.fromException(serializationFailure).message());
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(serializationFailure.getSuppressed()).containsExactly(cleanupFailure);
+    JsonNode recovery = error.get("acquireRecovery");
+    assertThat(recovery).isNotNull();
+    assertThat(recovery.path("resourceName").asString()).isEqualTo("kg-final");
+    assertThat(recovery.path("credentials").path("username").asString()).isEqualTo("slot-user");
+  }
+
+  @Test
+  void oversizedAcquireResultDeprovisionsAcquiredResource() {
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            256);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+
+    JsonRpcResponse response =
+        dispatch(
+            "slot.acquire",
+            "op-acquire-large",
+            "slot-acquire-large",
+            """
+            {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-placeholder",
+             "tenantId":"tenant-large","credentialGroupId":31}\
+            """);
+
+    JsonNode error = responseErrorOf(response);
+    assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+    assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+    assertThat(driver.acquireCalls).hasSize(1);
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    ShellRequest cleanup = driver.deprovisionCalls.get(0);
+    assertThat(cleanup.slotId()).isEqualTo("slot-acquire-large");
+    assertThat(cleanup.resourceName()).isEqualTo("kg-final");
+    assertThat(cleanup.slotUsername()).isEqualTo("slot-user");
+    assertThat(cleanup.credentialGroupId()).isEqualTo(31L);
+    assertThat(cleanup.tenantId()).isEqualTo("tenant-large");
+    assertThat(cleanup.instance().name()).isEqualTo("inst-1");
+    assertThat(cleanup.spec().suffix()).isEqualTo("test-suffix");
+    assertThat(cleanup.consumerSpec()).isSameAs(driver.acquireCalls.get(0).consumerSpec());
+    assertThat(executor.reconcileReport("op-acquire-large").state())
+        .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
+    assertThat(executor.reconcileReport("op-acquire-large").outcome().status()).isEqualTo("FAILED");
+  }
+
+  @Test
+  void oversizedAcquireCleanupFailureDoesNotReplaceOriginal502() {
+    RuntimeException cleanupFailure = new RuntimeException("oversized acquire cleanup boom");
+    driver.deprovisionFailure = cleanupFailure;
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            256);
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+    Logger logger = (Logger) LoggerFactory.getLogger(AgentOperationExecutor.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+
+    try {
+      JsonRpcResponse response =
+          dispatch(
+              "slot.acquire",
+              "op-acquire-large-cleanup",
+              "slot-acquire-large-cleanup",
+              acquirePayload());
+
+      JsonNode error = responseErrorOf(response);
+      assertThat(error.get("httpStatus").asInt()).isEqualTo(502);
+      assertThat(error.get("messageKey").asString()).isEqualTo("kailash.agent.response_too_large");
+      JsonNode recovery = error.get("acquireRecovery");
+      assertThat(recovery).isNotNull();
+      assertThat(recovery.path("resourceName").asString()).isEqualTo("kg-final");
+      assertThat(recovery.path("credentials").path("username").asString()).isEqualTo("slot-user");
+      assertThat(driver.deprovisionCalls).hasSize(1);
+      assertThat(
+              appender.list.stream()
+                  .filter(event -> event.getLevel() == Level.ERROR)
+                  .map(ILoggingEvent::getFormattedMessage)
+                  .filter(message -> message.contains("acquire cleanup failed"))
+                  .filter(message -> message.contains("slot-acquire-large-cleanup"))
+                  .filter(message -> message.contains("kg-final")))
+          .hasSize(1);
+      assertThat(
+              appender.list.stream()
+                  .filter(event -> event.getLevel() == Level.ERROR)
+                  .filter(event -> event.getFormattedMessage().contains("acquire cleanup failed"))
+                  .map(ILoggingEvent::getThrowableProxy)
+                  .filter(Objects::nonNull)
+                  .map(proxy -> proxy.getClassName() + ": " + proxy.getMessage()))
+          .contains(cleanupFailure.getClass().getName() + ": " + cleanupFailure.getMessage());
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
   }
 
   @Test
@@ -498,6 +1121,7 @@ class AgentOperationExecutorTest {
     assertThat(error.get("args").get(1).asLong()).isEqualTo(8_388_608L);
 
     assertThat(error.get("args").get(2).asString()).isEqualTo("PROBE_LOGS");
+    assertThat(driver.deprovisionCalls).isEmpty();
     assertThat(executor.reconcileReport("op-pl-large").state())
         .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
     assertThat(executor.reconcileReport("op-pl-large").outcome().status()).isEqualTo("FAILED");
@@ -896,6 +1520,8 @@ class AgentOperationExecutorTest {
     assertThat(error.get("httpStatus").asInt()).isEqualTo(410);
     assertThat(error.get("messageKey").asString()).isEqualTo(expected.messageKey());
     assertThat(error.get("message").asString()).isEqualTo(expected.message());
+    assertThat(driver.provisionCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
   }
 
   @Test
@@ -977,6 +1603,168 @@ class AgentOperationExecutorTest {
       Thread.sleep(10);
     }
     assertThat(executor.busy()).as("完成后不忙").isFalse();
+  }
+
+  @ParameterizedTest(name = "stripe={0}")
+  @ValueSource(booleans = {true, false})
+  void completionBookkeepingHasNoEmptyWindow(boolean stripe) throws Exception {
+    String operationId = stripe ? "op-acquire-complete-window" : "op-probe-complete-window";
+    String slotId = stripe ? "slot-acquire-window" : "slot-probe-window";
+    CountDownLatch putEntered = new CountDownLatch(1);
+    CountDownLatch releasePut = new CountDownLatch(1);
+    Field unconfirmedField = AgentOperationExecutor.class.getDeclaredField("unconfirmed");
+    unconfirmedField.setAccessible(true);
+    Map<?, ?> originalUnconfirmed = (Map<?, ?>) unconfirmedField.get(executor);
+    Field receivedField = AgentOperationExecutor.class.getDeclaredField("received");
+    receivedField.setAccessible(true);
+    Set<?> received = (Set<?>) receivedField.get(executor);
+    ConcurrentHashMap<String, Object> blockingUnconfirmed =
+        new ConcurrentHashMap<>() {
+          @Override
+          public Object put(String key, Object value) {
+            putEntered.countDown();
+            awaitLatch(releasePut);
+            return super.put(key, value);
+          }
+        };
+
+    unconfirmedField.set(executor, blockingUnconfirmed);
+    CompletableFuture<Object> operation =
+        stripe
+            ? dispatchAsync(
+                "ACQUIRE",
+                JsonRpcRequest.call(
+                    "slot.acquire",
+                    Map.of(
+                        "operationId",
+                        operationId,
+                        "slotId",
+                        slotId,
+                        "instanceName",
+                        "inst-1",
+                        "payload",
+                        acquirePayload()),
+                    100L))
+            : CompletableFuture.supplyAsync(
+                () ->
+                    executor.dispatchDirectly(
+                        "PROBE_HEALTH", probeHealthRequest(operationId, slotId, 101L)),
+                testThreads);
+    try {
+      assertThat(putEntered.await(5, TimeUnit.SECONDS)).as("完成路径必须进入未确认表 put").isTrue();
+      assertThat(executor.reconcileReport(operationId).state())
+          .as("put 阻塞期间对账绝不能误报 notReceived")
+          .isEqualTo(AgentOperationExecutor.ReconcileState.INFLIGHT);
+      assertThat(received.contains(operationId)).as("put 阻塞时 received 必须仍保留该 op").isTrue();
+      assertThat(operation).as("put 仍被阻塞，完成路径不能提前返回").isNotDone();
+
+      releasePut.countDown();
+      operation.get(5, TimeUnit.SECONDS);
+      assertThat(received.contains(operationId)).isFalse();
+      assertThat(executor.reconcileReport(operationId).state())
+          .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
+      assertThat(executor.reconcileReport(operationId).outcome().status()).isEqualTo("SUCCEEDED");
+    } finally {
+      releasePut.countDown();
+      unconfirmedField.set(executor, originalUnconfirmed);
+    }
+  }
+
+  @Test
+  void reconcileReportDoesNotCombineEmptyReadsAcrossCompletion() throws Exception {
+    String operationId = "op-reconcile-read-race";
+    CountDownLatch releaseOperation = new CountDownLatch(1);
+    driver.acquireBlocker = releaseOperation;
+    CompletableFuture<Object> operation =
+        dispatchAsync(
+            "ACQUIRE",
+            JsonRpcRequest.call(
+                "slot.acquire",
+                Map.of(
+                    "operationId",
+                    operationId,
+                    "slotId",
+                    "slot-reconcile-read-race",
+                    "instanceName",
+                    "inst-1",
+                    "payload",
+                    acquirePayload()),
+                102L));
+    awaitState(operationId, AgentOperationExecutor.ReconcileState.INFLIGHT);
+
+    CountDownLatch firstReadEntered = new CountDownLatch(1);
+    CountDownLatch releaseFirstRead = new CountDownLatch(1);
+    AtomicBoolean firstRead = new AtomicBoolean(true);
+    Runnable pauseAfterFirstRead =
+        () -> {
+          if (firstRead.compareAndSet(true, false)) {
+            firstReadEntered.countDown();
+            awaitLatch(releaseFirstRead);
+          }
+        };
+    Field unconfirmedField = AgentOperationExecutor.class.getDeclaredField("unconfirmed");
+    unconfirmedField.setAccessible(true);
+    Object originalUnconfirmed = unconfirmedField.get(executor);
+    Field receivedField = AgentOperationExecutor.class.getDeclaredField("received");
+    receivedField.setAccessible(true);
+    Set<String> originalReceived = (Set<String>) receivedField.get(executor);
+    ConcurrentHashMap<String, Object> pausingUnconfirmed =
+        new ConcurrentHashMap<>() {
+          @Override
+          public Object get(Object key) {
+            Object value = super.get(key);
+            pauseAfterFirstRead.run();
+            return value;
+          }
+        };
+    Set<String> pausingReceived =
+        new AbstractSet<>() {
+          @Override
+          public boolean contains(Object value) {
+            boolean result = originalReceived.contains(value);
+            pauseAfterFirstRead.run();
+            return result;
+          }
+
+          @Override
+          public boolean add(String value) {
+            return originalReceived.add(value);
+          }
+
+          @Override
+          public boolean remove(Object value) {
+            return originalReceived.remove(value);
+          }
+
+          @Override
+          public Iterator<String> iterator() {
+            return originalReceived.iterator();
+          }
+
+          @Override
+          public int size() {
+            return originalReceived.size();
+          }
+        };
+    unconfirmedField.set(executor, pausingUnconfirmed);
+    receivedField.set(executor, pausingReceived);
+    CompletableFuture<AgentOperationExecutor.ReconcileReport> reconciliation =
+        CompletableFuture.supplyAsync(() -> executor.reconcileReport(operationId), testThreads);
+    try {
+      assertThat(firstReadEntered.await(5, TimeUnit.SECONDS)).as("读侧必须停在第一次查询之后").isTrue();
+      releaseOperation.countDown();
+      operation.get(5, TimeUnit.SECONDS);
+
+      releaseFirstRead.countDown();
+      assertThat(reconciliation.get(5, TimeUnit.SECONDS).state())
+          .as("第一次读看到 inflight 后，完成插入不能把该次对账翻成 notReceived")
+          .isEqualTo(AgentOperationExecutor.ReconcileState.INFLIGHT);
+    } finally {
+      releaseOperation.countDown();
+      releaseFirstRead.countDown();
+      unconfirmedField.set(executor, originalUnconfirmed);
+      receivedField.set(executor, originalReceived);
+    }
   }
 
   @Test
@@ -1081,16 +1869,17 @@ class AgentOperationExecutorTest {
     executor.registerReconcileHandler(dispatcher);
     CountDownLatch release = new CountDownLatch(1);
     driver.acquireBlocker = release;
-    dispatchAsync(
-        "ACQUIRE",
-        JsonRpcRequest.call(
-            "slot.acquire",
-            Map.of(
-                "operationId", "op-inflight-2",
-                "slotId", "slot-i2",
-                "instanceName", "inst-1",
-                "payload", acquirePayload()),
-            20L));
+    CompletableFuture<Object> future =
+        dispatchAsync(
+            "ACQUIRE",
+            JsonRpcRequest.call(
+                "slot.acquire",
+                Map.of(
+                    "operationId", "op-inflight-2",
+                    "slotId", "slot-i2",
+                    "instanceName", "inst-1",
+                    "payload", acquirePayload()),
+                20L));
     awaitState("op-inflight-2", AgentOperationExecutor.ReconcileState.INFLIGHT);
 
     JsonRpcResponse response =
@@ -1100,6 +1889,9 @@ class AgentOperationExecutorTest {
     JsonNode reports = MAPPER.valueToTree(response.result());
     assertThat(reportOf(reports, "op-inflight-2").get("state").asString()).isEqualTo("inflight");
     release.countDown();
+    future.get(5, TimeUnit.SECONDS);
+    assertThat(executor.reconcileReport("op-inflight-2").state())
+        .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
   }
 
   @Test
@@ -1143,6 +1935,200 @@ class AgentOperationExecutorTest {
     dispatch("slot.deprovision", "op-report-plain", "slot-plain", shellPayload());
     Thread.sleep(200);
     assertThat(sent).as("未被问过的 op 完成不发 agent.results").hasSize(1);
+  }
+
+  @Test
+  void completionBetweenInflightReadAndRegistrationStillReportsExactlyOnce() throws Exception {
+    String operationId = "op-report-registration-race";
+    CountDownLatch statusRead = new CountDownLatch(1);
+    CountDownLatch releaseStatusRead = new CountDownLatch(1);
+    AtomicBoolean pauseReconcile = new AtomicBoolean();
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES) {
+          @Override
+          public ReconcileReport reconcileReport(String requestedOperationId) {
+            ReconcileReport report = super.reconcileReport(requestedOperationId);
+            if (operationId.equals(requestedOperationId) && pauseReconcile.get()) {
+              statusRead.countDown();
+              awaitLatch(releaseStatusRead);
+            }
+            return report;
+          }
+        };
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+    executor.registerReconcileHandler(dispatcher);
+    List<AgentMessages.OpReport> sent = new ArrayList<>();
+    executor.resultsSink(sent::addAll);
+
+    CountDownLatch releaseOperation = new CountDownLatch(1);
+    driver.acquireBlocker = releaseOperation;
+    CompletableFuture<Object> operation =
+        dispatchAsync(
+            "ACQUIRE",
+            JsonRpcRequest.call(
+                "slot.acquire",
+                Map.of(
+                    "operationId",
+                    operationId,
+                    "slotId",
+                    "slot-report-registration-race",
+                    "instanceName",
+                    "inst-1",
+                    "payload",
+                    acquirePayload()),
+                32L));
+    awaitState(operationId, AgentOperationExecutor.ReconcileState.INFLIGHT);
+
+    pauseReconcile.set(true);
+    CompletableFuture<JsonRpcResponse> reconciliation =
+        CompletableFuture.supplyAsync(
+            () ->
+                dispatcher.dispatch(
+                    JsonRpcRequest.call("agent.reconcileOps", List.of(operationId), 33L)),
+            testThreads);
+    try {
+      assertThat(statusRead.await(5, TimeUnit.SECONDS)).as("对账必须已读到 inflight 并暂停").isTrue();
+      pauseReconcile.set(false);
+      releaseOperation.countDown();
+      operation.get(5, TimeUnit.SECONDS);
+
+      releaseStatusRead.countDown();
+      JsonRpcResponse response = reconciliation.get(5, TimeUnit.SECONDS);
+      assertThat(response.error()).isNull();
+      JsonNode reports = MAPPER.valueToTree(response.result());
+      assertThat(reportOf(reports, operationId).get("state").asString()).isEqualTo("inflight");
+      assertThat(sent).as("完成插入到状态读取与补报登记之间，仍必须恰好补报一次").hasSize(1);
+      assertThat(sent.get(0).operationId()).isEqualTo(operationId);
+      assertThat(sent.get(0).state()).isEqualTo("completed");
+      assertThat(sent.get(0).outcome()).isEqualTo("SUCCEEDED");
+
+      dispatcher.dispatch(JsonRpcRequest.call("agent.reconcileOps", List.of(operationId), 34L));
+      assertThat(sent).as("重复对账已完成 op 不得再次补报").hasSize(1);
+    } finally {
+      releaseOperation.countDown();
+      releaseStatusRead.countDown();
+    }
+  }
+
+  @Test
+  void reconcileRegistrationIsClearedForTerminalAndUnknownStates() throws Exception {
+    executor.registerReconcileHandler(dispatcher);
+    dispatch("slot.deprovision", "op-registration-done", "slot-registration-done", shellPayload());
+    Field inflightReportedField = AgentOperationExecutor.class.getDeclaredField("inflightReported");
+    inflightReportedField.setAccessible(true);
+    Map<?, ?> inflightReported = (Map<?, ?>) inflightReportedField.get(executor);
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+      JsonRpcResponse response =
+          dispatcher.dispatch(
+              JsonRpcRequest.call(
+                  "agent.reconcileOps",
+                  List.of("op-registration-done", "op-registration-never"),
+                  35L));
+      assertThat(response.error()).isNull();
+      JsonNode reports = MAPPER.valueToTree(response.result());
+      assertThat(reportOf(reports, "op-registration-done").get("state").asString())
+          .isEqualTo("completed");
+      assertThat(reportOf(reports, "op-registration-never").get("state").asString())
+          .isEqualTo("notReceived");
+      assertThat(inflightReported).as("终态和未收到分支都必须清掉预登记").isEmpty();
+    }
+  }
+
+  @Test
+  void concurrentTerminalReconcileDoesNotClearAnotherInflightRegistration() throws Exception {
+    String operationId = "op-concurrent-reconcile";
+    CountDownLatch unknownStatusRead = new CountDownLatch(1);
+    CountDownLatch releaseUnknownStatusRead = new CountDownLatch(1);
+    AtomicBoolean pauseUnknownReconcile = new AtomicBoolean(true);
+    executor =
+        new AgentOperationExecutor(
+            catalog(),
+            new DefaultAgentKernel(stripes, new AgentDriverRegistry(List.of(driver))),
+            new AgentSpecModules(List.of(new TestSpecModule())),
+            snapshotStore,
+            MAPPER,
+            stripes,
+            JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES) {
+          @Override
+          public ReconcileReport reconcileReport(String requestedOperationId) {
+            ReconcileReport report = super.reconcileReport(requestedOperationId);
+            if (operationId.equals(requestedOperationId) && pauseUnknownReconcile.get()) {
+              unknownStatusRead.countDown();
+              awaitLatch(releaseUnknownStatusRead);
+            }
+            return report;
+          }
+        };
+    dispatcher = new JsonRpcDispatcher();
+    executor.registerSlotHandlers(dispatcher);
+    executor.registerReconcileHandler(dispatcher);
+    List<AgentMessages.OpReport> sent = new ArrayList<>();
+    executor.resultsSink(sent::addAll);
+
+    CompletableFuture<JsonRpcResponse> unknownReconciliation =
+        CompletableFuture.supplyAsync(
+            () ->
+                dispatcher.dispatch(
+                    JsonRpcRequest.call("agent.reconcileOps", List.of(operationId), 36L)),
+            testThreads);
+    try {
+      assertThat(unknownStatusRead.await(5, TimeUnit.SECONDS)).as("首次对账必须已读到 notReceived").isTrue();
+      pauseUnknownReconcile.set(false);
+
+      CountDownLatch releaseOperation = new CountDownLatch(1);
+      driver.acquireBlocker = releaseOperation;
+      CompletableFuture<Object> operation =
+          dispatchAsync(
+              "ACQUIRE",
+              JsonRpcRequest.call(
+                  "slot.acquire",
+                  Map.of(
+                      "operationId",
+                      operationId,
+                      "slotId",
+                      "slot-concurrent-reconcile",
+                      "instanceName",
+                      "inst-1",
+                      "payload",
+                      acquirePayload()),
+                  37L));
+      awaitState(operationId, AgentOperationExecutor.ReconcileState.INFLIGHT);
+
+      JsonRpcResponse inflightResponse =
+          dispatcher.dispatch(JsonRpcRequest.call("agent.reconcileOps", List.of(operationId), 38L));
+      JsonNode inflightReports = MAPPER.valueToTree(inflightResponse.result());
+      assertThat(reportOf(inflightReports, operationId).get("state").asString())
+          .isEqualTo("inflight");
+
+      releaseUnknownStatusRead.countDown();
+      JsonRpcResponse unknownResponse = unknownReconciliation.get(5, TimeUnit.SECONDS);
+      JsonNode unknownReports = MAPPER.valueToTree(unknownResponse.result());
+      assertThat(reportOf(unknownReports, operationId).get("state").asString())
+          .isEqualTo("notReceived");
+
+      releaseOperation.countDown();
+      operation.get(5, TimeUnit.SECONDS);
+      assertThat(sent).as("notReceived 的并发清理不得删掉 inflight 登记，完成后必须补报一次").hasSize(1);
+      assertThat(sent.get(0).state()).isEqualTo("completed");
+
+      dispatcher.dispatch(JsonRpcRequest.call("agent.reconcileOps", List.of(operationId), 39L));
+      assertThat(sent).hasSize(1);
+      Field inflightReportedField =
+          AgentOperationExecutor.class.getDeclaredField("inflightReported");
+      inflightReportedField.setAccessible(true);
+      assertThat((Map<?, ?>) inflightReportedField.get(executor)).isEmpty();
+    } finally {
+      releaseUnknownStatusRead.countDown();
+    }
   }
 
   @Test
@@ -1352,17 +2338,6 @@ class AgentOperationExecutorTest {
     assertThat(driver.deprovisionCalls).isEmpty();
     JsonNode error = MAPPER.readTree(resultOf(response).result());
     assertThat(error.get("message").asString()).contains("resourceName");
-  }
-
-  @Test
-  void acquireInlineProvisionUsesDriverWrittenConnection() {
-    driver.acquireConnectionToReturn = new TestConnection();
-
-    dispatch("slot.acquire", "op-ep", "slot-ep", acquirePayload());
-
-    assertThat(driver.provisionCalls).hasSize(1);
-    assertThat(driver.provisionCalls.get(0).request().connection())
-        .isInstanceOf(TestConnection.class);
   }
 
   @Test
@@ -1629,13 +2604,16 @@ class AgentOperationExecutorTest {
     record ReconcileCall(InstanceHandle instance, java.util.Collection<Slot> slots) {}
 
     RuntimeException acquireFailure;
+    RuntimeException provisionFailure;
+    RuntimeException deprovisionFailure;
+    RuntimeException acquireWithSnapshotFailure;
     CountDownLatch acquireBlocker;
 
     final CountDownLatch probeHealthStarted = new CountDownLatch(1);
 
     CountDownLatch probeHealthBlocker;
 
-    TestConnection acquireConnectionToReturn;
+    boolean acquireReturnsNullCredentials;
 
     @Override
     public String categoryId() {
@@ -1692,28 +2670,36 @@ class AgentOperationExecutorTest {
       if (acquireFailure != null) {
         throw acquireFailure;
       }
-      return acquireConnectionToReturn == null
-          ? new AcquireResult(new SlotCredentials("slot-user", "slot-pass", null), "kg-final")
-          : new AcquireResult(
-              new SlotCredentials("slot-user", "slot-pass", null),
-              "kg-final",
-              acquireConnectionToReturn);
+      SlotCredentials credentials =
+          acquireReturnsNullCredentials
+              ? null
+              : new SlotCredentials("slot-user", "slot-pass", null);
+      return new AcquireResult(credentials, "kg-final");
     }
 
     @Override
     public AcquireResult acquireWithSnapshot(ShellRequest req, SeedPayload payload, String ref) {
       acquireWithSnapshotCalls.add(new RecordedAcquireWithSnapshot(req, payload, ref));
+      if (acquireWithSnapshotFailure != null) {
+        throw acquireWithSnapshotFailure;
+      }
       return new AcquireResult(new SlotCredentials("slot-user", "slot-pass", null), "kg-final");
     }
 
     @Override
     public void provision(SeedRequest req, SeedPayload payload) {
       provisionCalls.add(new RecordedProvision(req, payload));
+      if (provisionFailure != null) {
+        throw provisionFailure;
+      }
     }
 
     @Override
     public void deprovision(ShellRequest req) {
       deprovisionCalls.add(req);
+      if (deprovisionFailure != null) {
+        throw deprovisionFailure;
+      }
     }
 
     String snapshotRefToReturn = "test-snap-ref";

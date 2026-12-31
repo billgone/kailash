@@ -4,18 +4,12 @@
  */
 package com.wxcount.kailash.plugin.minio.driver;
 
-import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
-import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.minio.driver.MinioInstanceClients.InstanceContext;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
-import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
-import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.minio.MinioClient;
@@ -23,69 +17,29 @@ import io.minio.admin.MinioAdminClient;
 import io.minio.admin.Status;
 import io.minio.messages.ListAllMyBucketsResult.Bucket;
 import java.util.LinkedHashSet;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.locks.ReentrantLock;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 final class MinioGroupState {
 
-  private final CredentialGroupStore groupStore;
+  private static final int LOCK_STRIPE_COUNT = 256;
 
-  private final ConcurrentMap<String, CredentialGroupRegistry> groupsByInstance =
-      new ConcurrentHashMap<>();
+  private static final ReentrantLock[] GROUP_LOCKS = new ReentrantLock[LOCK_STRIPE_COUNT];
 
-  private final ConcurrentMap<String, ConcurrentMap<String, String>> groupHexesByInstance =
-      new ConcurrentHashMap<>();
-
-  private final ConcurrentMap<String, ConcurrentMap<String, Set<String>>> groupBucketsByInstance =
-      new ConcurrentHashMap<>();
-
-  private final ConcurrentMap<String, ConcurrentMap<String, String>> slotToGroupByInstance =
-      new ConcurrentHashMap<>();
-
-  private final ConcurrentMap<String, String> slotToBucket = new ConcurrentHashMap<>();
-
-  private final Object groupLock = new Object();
-
-  MinioGroupState(CredentialGroupStore groupStore) {
-    this.groupStore = groupStore;
-  }
-
-  Object lock() {
-    return groupLock;
-  }
-
-  CredentialGroupRegistry groupsFor(InstanceHandle instance) {
-    String instanceName = instance.name();
-    return groupsByInstance.computeIfAbsent(
-        instanceName, k -> new CredentialGroupRegistry(MinioSlotDriver.CATEGORY_ID, k, groupStore));
-  }
-
-  ConcurrentMap<String, String> groupHexesFor(String instanceName) {
-    return groupHexesByInstance.computeIfAbsent(instanceName, k -> new ConcurrentHashMap<>());
-  }
-
-  ConcurrentMap<String, Set<String>> groupBucketsFor(String instanceName) {
-    return groupBucketsByInstance.computeIfAbsent(instanceName, k -> new ConcurrentHashMap<>());
-  }
-
-  ConcurrentMap<String, String> slotToGroupFor(String instanceName) {
-    return slotToGroupByInstance.computeIfAbsent(instanceName, k -> new ConcurrentHashMap<>());
-  }
-
-  ConcurrentMap<String, String> slotToBucket() {
-    return slotToBucket;
-  }
-
-  boolean groupPrefixInUse(InstanceContext ctx, String instanceName, String candidateFullName) {
-    String hex = SlotNameDeriver.hexOf(candidateFullName);
-    if (groupHexesFor(instanceName).containsValue(hex)) {
-      return true;
+  static {
+    for (int i = 0; i < GROUP_LOCKS.length; i++) {
+      GROUP_LOCKS[i] = new ReentrantLock();
     }
+  }
+
+  static ReentrantLock lockFor(InstanceHandle instance) {
+    return GROUP_LOCKS[Math.floorMod(instance.name().hashCode(), LOCK_STRIPE_COUNT)];
+  }
+
+  boolean groupPrefixInUse(InstanceContext ctx, String candidateFullName) {
+    String hex = SlotNameDeriver.hexOf(candidateFullName);
     String prefix = SlotNameDeriver.GROUP_PREFIX + hex + "-";
     try {
       for (Bucket bucket : ctx.dataClient().listBuckets()) {
@@ -100,102 +54,9 @@ final class MinioGroupState {
     }
   }
 
-  String deriveGroupHex(InstanceContext ctx, String instanceName, String slotId) {
+  String deriveGroupHex(InstanceContext ctx, String slotId) {
     return SlotNameDeriver.hexOf(
-        SlotNameDeriver.derive(slotId, null, c -> groupPrefixInUse(ctx, instanceName, c)));
-  }
-
-  SlotCredentials deriveNewGroupCredentials(
-      InstanceContext ctx, String instanceName, String slotId, String[] derivedHex) {
-    String hex = deriveGroupHex(ctx, instanceName, slotId);
-    derivedHex[0] = hex;
-    return new SlotCredentials(
-        MinioSlotDriver.USER_PREFIX + hex, UUID.randomUUID().toString().replace("-", ""), null);
-  }
-
-  static String groupKey(String tenantId, String accessKey) {
-    return (tenantId == null ? "\0" : "t:" + tenantId) + "\0" + accessKey;
-  }
-
-  private static String accessKeyOf(String scopedKey) {
-    int sep = scopedKey.lastIndexOf('\0');
-    return sep < 0 ? scopedKey : scopedKey.substring(sep + 1);
-  }
-
-  String resolveReuseGroupHex(
-      String instanceName,
-      String tenantId,
-      String accessKey,
-      ConcurrentMap<String, String> groupHexes) {
-    String key = groupKey(tenantId, accessKey);
-    String hex = groupHexes.get(key);
-    if (hex == null) {
-      hex = groupStore.findGroupHex(MinioSlotDriver.CATEGORY_ID, instanceName, tenantId, accessKey);
-      if (hex != null) {
-        groupHexes.put(key, hex);
-        log.info(
-            "[minio-driver] reused group hex back-filled from store: accessKey={}, tenant={},"
-                + " instance={}, hex={}",
-            accessKey,
-            tenantId,
-            instanceName,
-            hex);
-      }
-    }
-    if (hex == null) {
-      log.warn(
-          "[minio-driver] reused credential group {} (tenant={}) on instance {} missing group hex"
-              + " in both driver cache and store (legacy group created before hex persistence or"
-              + " inconsistent state), failing fast",
-          accessKey,
-          tenantId,
-          instanceName);
-      throw new SystemException(
-          SystemErrorCode.ILLEGAL_STATE,
-          "minio reused credential group "
-              + accessKey
-              + " on instance "
-              + instanceName
-              + " is missing group hex (not in driver cache nor credential group store,"
-              + " please investigate)");
-    }
-    return hex;
-  }
-
-  Set<String> resolveExistingBuckets(
-      InstanceContext ctx,
-      String instanceName,
-      String tenantId,
-      String accessKey,
-      String hex,
-      ConcurrentMap<String, Set<String>> groupBuckets) {
-    String key = groupKey(tenantId, accessKey);
-    Set<String> cached = groupBuckets.get(key);
-    if (cached != null) {
-      return cached;
-    }
-    Set<String> scanned;
-    try {
-      scanned = scanGroupBucketNames(ctx.dataClient(), hex);
-    } catch (Exception e) {
-      log.error(
-          "[minio-driver] reused group bucket rescan failed: accessKey={}, instance={}, hex={}",
-          accessKey,
-          instanceName,
-          hex,
-          e);
-      throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
-    }
-    Set<String> rebuilt = ConcurrentHashMap.newKeySet();
-    rebuilt.addAll(scanned);
-    groupBuckets.put(key, rebuilt);
-    log.info(
-        "[minio-driver] reused group buckets rebuilt from instance scan: accessKey={},"
-            + " instance={}, buckets={}",
-        accessKey,
-        instanceName,
-        scanned);
-    return rebuilt;
+        SlotNameDeriver.derive(slotId, null, c -> groupPrefixInUse(ctx, c)));
   }
 
   @SuppressWarnings("PMD.SignatureDeclareThrowsException")
@@ -207,7 +68,9 @@ final class MinioGroupState {
       String secretKey,
       String policyName,
       Set<String> existingBuckets,
-      String bucket)
+      String bucket,
+      Runnable beforePolicy,
+      Runnable accountCreated)
       throws Exception {
     if (spec.requestedCredentials() != null
         && userExistsOnInstance(
@@ -218,8 +81,10 @@ final class MinioGroupState {
               + " infrastructure account): "
               + spec.requestedCredentials().username());
     }
+    beforePolicy.run();
     ctx.adminClient().addCannedPolicy(policyName, policyJson(bucketArns(existingBuckets, bucket)));
     ctx.adminClient().addUser(accessKey, Status.ENABLED, secretKey, null, null);
+    accountCreated.run();
     ctx.adminClient().setPolicy(accessKey, false, policyName);
   }
 
@@ -297,16 +162,13 @@ final class MinioGroupState {
   @SuppressWarnings("PMD.SignatureDeclareThrowsException")
   @SuppressFBWarnings(
       value = "THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION",
-      justification =
-          "minio-java has a wide checked-exception surface; callers wrap uniformly as DEPROVISION_FAILED")
+      justification = "minio-java has a wide checked-exception surface; callers wrap uniformly")
   void deleteUserIdempotently(MinioAdminClient adminClient, String accessKey) throws Exception {
     try {
       adminClient.deleteUser(accessKey);
     } catch (Exception e) {
       if (isAdminEntityMissing(e, "XMinioAdminNoSuchUser")) {
-        log.info(
-            "[minio-driver] delete user not found (idempotent skip, target state reached): user={}",
-            accessKey);
+        log.info("[minio-driver] delete user not found (idempotent skip): user={}", accessKey);
         return;
       }
       throw e;
@@ -316,8 +178,7 @@ final class MinioGroupState {
   @SuppressWarnings("PMD.SignatureDeclareThrowsException")
   @SuppressFBWarnings(
       value = "THROWS_METHOD_THROWS_CLAUSE_BASIC_EXCEPTION",
-      justification =
-          "minio-java has a wide checked-exception surface; callers wrap uniformly as DEPROVISION_FAILED")
+      justification = "minio-java has a wide checked-exception surface; callers wrap uniformly")
   void removeCannedPolicyIdempotently(MinioAdminClient adminClient, String policyName)
       throws Exception {
     try {
@@ -325,7 +186,7 @@ final class MinioGroupState {
     } catch (Exception e) {
       if (isAdminEntityMissing(e, "XMinioAdminNoSuchPolicy")) {
         log.info(
-            "[minio-driver] remove canned policy not found (idempotent skip, target state reached): policy={}",
+            "[minio-driver] remove canned policy not found (idempotent skip): policy={}",
             policyName);
         return;
       }
@@ -336,53 +197,5 @@ final class MinioGroupState {
   private static boolean isAdminEntityMissing(Exception e, String code) {
     String message = e.getMessage();
     return message != null && message.contains("\"Code\":\"" + code + "\"");
-  }
-
-  String resolveAccessKey(ShellRequest req, String bucket, String instanceName) {
-    String accessKey = slotToGroupFor(instanceName).get(req.slotId());
-    if (accessKey != null) {
-      return accessKey;
-    }
-    String persisted = req.slotUsername();
-    if (persisted != null) {
-      slotToGroupFor(instanceName).put(req.slotId(), persisted);
-      return persisted;
-    }
-    String derived = MinioSlotDriver.USER_PREFIX + SlotNameDeriver.hexOf(bucket);
-
-    if (derived.matches(
-        MinioSlotDriver.USER_PREFIX + "[0-9a-f]{" + MinioSlotDriver.HEX_LENGTH + "}")) {
-      log.warn(
-          "[minio-driver] deprovision recovery path has no slot credentials, deriving default-group accessKey from bucket name hex: bucket={}, derived={}",
-          bucket,
-          derived);
-      slotToGroupFor(instanceName).put(req.slotId(), derived);
-      return derived;
-    }
-    throw new SystemException(
-        SystemErrorCode.ILLEGAL_STATE,
-        "minio deprovision recovery path cannot locate credential group: slotId="
-            + req.slotId()
-            + " has no slotToGroup mapping, no slot credentials, and bucket name "
-            + bucket
-            + " cannot derive a default-group accessKey (a group with consumer-specified credentials requires the slot to carry credentials to be deprovisioned after restart)");
-  }
-
-  Map<String, String> debugGroupsByAccessKey() {
-    Map<String, String> flat = new ConcurrentHashMap<>();
-    groupHexesByInstance
-        .values()
-        .forEach(map -> map.forEach((scopedKey, hex) -> flat.put(accessKeyOf(scopedKey), hex)));
-    return Map.copyOf(flat);
-  }
-
-  Map<String, String> debugSlotToBucket() {
-    return Map.copyOf(slotToBucket);
-  }
-
-  Map<String, String> debugSlotToGroup() {
-    Map<String, String> flat = new ConcurrentHashMap<>();
-    slotToGroupByInstance.values().forEach(flat::putAll);
-    return Map.copyOf(flat);
   }
 }

@@ -54,11 +54,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("{:?} {:?}", slot.slot_id, slot.urls);
 
     // Release as soon as you are done — the TTL is only a safety net.
-    let slot_id = slot.slot_id.clone().unwrap_or_default();
-    slot_controller_api::release(&client.configuration, &slot_id).await?;
+    slot_controller_api::release(&client.configuration, &slot.slot_id).await?;
     Ok(())
 }
 ```
+
+## `KailashSlot`
+
+`KailashSlot::acquire(&client, request).await` returns an object holding the
+acquired `Slot` in `slot.slot` and adding `release()`:
+
+```rust
+use kailash_client::KailashSlot;
+
+let slot = KailashSlot::acquire(&client, request).await?;
+println!("{:?} {:?} {:?}", slot.slot.slot_id, slot.slot.resource_name, slot.slot.expires_at);
+
+slot.release().await?;
+```
+
+Close every connection using the slot before calling `release()`. The
+`release()` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and returns
+`SlotReleaseError::Api` containing the original error, so the same instance can
+retry. A call while `RELEASING` or after `RELEASED` returns
+`SlotReleaseError::State(SlotStateError::Releasing)` or
+`SlotReleaseError::State(SlotStateError::Released)`, without sending another
+request. Cancelling the release future also restores `ACTIVE`, but cannot
+undo a request already received by the server. `ACTIVE` only means the client
+allows another request: the server may already have released the slot, and
+404/409 are not treated as success.
+
+`println!("{:?}", slot)` uses redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `***`, while `slot.slot` remains the
+unchanged response DTO. `slot.urls` and `slot.credentials` can be `None`;
+validate the fields your category needs after acquiring, and call `release()`
+if validation fails. The generated `slot_controller_api::acquire` / `release`
+functions remain available for one-shot acquire/release without local state
+tracking.
 
 `SlotSpec` is a tagged enum (`SlotSpec::Demo`, `SlotSpec::Postgresql`,
 `SlotSpec::Redis`, ...) — every category has its own spec struct.

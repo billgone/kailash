@@ -10,6 +10,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.minio.InMemorySnapshotStore;
@@ -32,8 +33,13 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import io.minio.MinioClient;
 import io.minio.admin.MinioAdminClient;
 import io.minio.messages.ListAllMyBucketsResult.Bucket;
@@ -58,6 +64,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -87,6 +94,8 @@ class MinioSlotDriverTest {
   private MinioAdminClient adminClient;
   private InstanceCatalog catalog;
   private MinioSlotDriver driver;
+  private InMemoryCredentialGroupMembership groupMembership;
+  private CredentialGroupMembership shellMembership;
 
   private InMemorySnapshotStore snapshotStore;
 
@@ -103,6 +112,7 @@ class MinioSlotDriverTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("minio", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     snapshotStore = new InMemorySnapshotStore();
+    groupMembership = new InMemoryCredentialGroupMembership();
     driver = newDriver(new MinioPluginProperties());
     driverLogger = (Logger) LoggerFactory.getLogger(MinioSlotDriver.class);
     logEvents = new ListAppender<>();
@@ -116,19 +126,22 @@ class MinioSlotDriverTest {
   }
 
   private MinioSlotDriver newDriver(MinioPluginProperties props) {
+    shellMembership = groupMembership;
     return new MinioSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        groupMembership,
         props,
         snapshotStore,
         handle -> dataClient,
         handle -> adminClient);
   }
 
-  private MinioSlotDriver newDriver(com.wxcount.kailash.sdk.slot.CredentialGroupStore groupStore) {
+  private MinioSlotDriver newDriver(
+      com.wxcount.kailash.sdk.slot.CredentialGroupMembership groupMembership) {
+    shellMembership = groupMembership;
     return new MinioSlotDriver(
         catalog,
-        groupStore,
+        groupMembership,
         new MinioPluginProperties(),
         snapshotStore,
         handle -> dataClient,
@@ -448,7 +461,7 @@ class MinioSlotDriverTest {
   private MinioSlotDriver newDriverWithEndpoint() {
     return new MinioSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new MinioPluginProperties(),
         snapshotStore,
         handle -> dataClient,
@@ -461,7 +474,7 @@ class MinioSlotDriverTest {
     MinioSlotDriver rotatingDriver =
         new MinioSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MinioPluginProperties(),
             snapshotStore,
             handle -> {
@@ -567,7 +580,7 @@ class MinioSlotDriverTest {
   }
 
   @Test
-  void acquire_withSeed_ensuresBucketButPutsNothing() throws Exception {
+  void acquire_withSeed_defaultDoesNotCreateBucketOrPutObjects() throws Exception {
     Slot slot = newSlot("slot-acquire-seed");
     MinioSeedSpec seed =
         new MinioSeedSpec(List.of(new MinioSeedSpec.Entry("k1", "v1".getBytes(), "text/plain")));
@@ -604,6 +617,9 @@ class MinioSlotDriverTest {
     MinioSlotSpec spec1 = new MinioSlotSpec("main", null);
     spec1.setRequestedCredentials(cred);
     AcquireResult out1 = driver.acquire(shell(slot1, spec1));
+    Bucket firstBucket = mock(Bucket.class);
+    when(firstBucket.name()).thenReturn(out1.resourceName());
+    when(dataClient.listBuckets()).thenReturn(List.of(firstBucket));
 
     Slot slot2 = newSlot("slot-group-2");
     MinioSlotSpec spec2 = new MinioSlotSpec("tenant-a", null);
@@ -649,7 +665,7 @@ class MinioSlotDriverTest {
 
   @Test
   void acquire_reusedGroupMissingInMemoryHex_backFillsFromStore() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
+    InMemoryCredentialGroupMembership sharedStore = new InMemoryCredentialGroupMembership();
     MinioSlotDriver first = newDriver(sharedStore);
     MinioSlotDriver second = newDriver(sharedStore);
     SlotCredentials cred = new SlotCredentials("g-shared", "g-p", null);
@@ -673,9 +689,11 @@ class MinioSlotDriverTest {
 
   @Test
   void acquire_legacyGroupWithoutHexAnywhere_throwsSystemException() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
-
-    sharedStore.create("minio", INSTANCE_NAME, null, "g-legacy", "g-p");
+    CredentialGroupMembership sharedStore = mock(CredentialGroupMembership.class);
+    when(sharedStore.join(1L, "slot-legacy-hex", "g-p"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "g-legacy", "g-p", null, List.of()));
     MinioSlotDriver driver = newDriver(sharedStore);
     MinioSlotSpec spec = new MinioSlotSpec("main", null);
     spec.setRequestedCredentials(new SlotCredentials("g-legacy", "g-p", null));
@@ -687,7 +705,7 @@ class MinioSlotDriverTest {
 
   @Test
   void acquire_reusedGroupAfterRestart_policyKeepsSurvivingBucketArns() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
+    InMemoryCredentialGroupMembership sharedStore = new InMemoryCredentialGroupMembership();
     MinioSlotDriver first = newDriver(sharedStore);
     SlotCredentials cred = new SlotCredentials("g-shared", "g-p", null);
     MinioSlotSpec spec1 = new MinioSlotSpec("main", null);
@@ -720,7 +738,7 @@ class MinioSlotDriverTest {
 
   @Test
   void acquire_reusedGroupAfterRestart_scanFailure_failsFastBeforePolicyWrite() throws Exception {
-    InMemoryCredentialGroupStore sharedStore = new InMemoryCredentialGroupStore();
+    InMemoryCredentialGroupMembership sharedStore = new InMemoryCredentialGroupMembership();
     MinioSlotDriver first = newDriver(sharedStore);
     SlotCredentials cred = new SlotCredentials("g-shared", "g-p", null);
     MinioSlotSpec spec1 = new MinioSlotSpec("main", null);
@@ -809,9 +827,7 @@ class MinioSlotDriverTest {
 
     verify( adminClient, never()).addUser(anyString(), any(io.minio.admin.Status.class), anyString(), any(), any());
 
-    assertThat(driver.debugGroupsByAccessKey()).isEmpty();
-    assertThat(driver.debugSlotToBucket()).isEmpty();
-    assertThat(driver.debugSlotToGroup()).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   @Test
@@ -848,7 +864,7 @@ class MinioSlotDriverTest {
 
         .hasMessageContaining("all 4 candidate windows");
 
-    assertThat(driver.debugGroupsByAccessKey()).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   @Test
@@ -865,14 +881,7 @@ class MinioSlotDriverTest {
         .when(dataClient)
         .makeBucket(org.mockito.ArgumentMatchers.any(io.minio.MakeBucketArgs.class));
 
-    MinioSlotDriver rollbackDriver =
-        new MinioSlotDriver(
-            catalog,
-            new InMemoryCredentialGroupStore(),
-            new MinioPluginProperties(),
-            new InMemorySnapshotStore(),
-            handle -> dataClient,
-            handle -> adminClient);
+    MinioSlotDriver rollbackDriver = newDriver(new InMemoryCredentialGroupMembership());
 
     Slot slot = newSlot("slot-rollback-bucket");
     MinioSlotSpec spec = new MinioSlotSpec("main", null);
@@ -891,9 +900,7 @@ class MinioSlotDriverTest {
     verify(adminClient).removeCannedPolicy(removedPolicy.capture());
     assertThat(deletedUser.getValue()).matches("ku-[0-9a-f]{8}");
     assertThat(removedPolicy.getValue()).matches("kp-[0-9a-f]{8}");
-    assertThat(rollbackDriver.debugGroupsByAccessKey()).isEmpty();
-    assertThat(rollbackDriver.debugSlotToBucket()).isEmpty();
-    assertThat(rollbackDriver.debugSlotToGroup()).isEmpty();
+    assertThat(((InMemoryCredentialGroupMembership) shellMembership).events()).isEmpty();
   }
 
   @Test
@@ -903,6 +910,9 @@ class MinioSlotDriverTest {
     MinioSlotSpec spec1 = new MinioSlotSpec("main", null);
     spec1.setRequestedCredentials(cred);
     AcquireResult out1 = driver.acquire(shell(newSlot("slot-reuse-1"), spec1));
+    Bucket firstBucket = mock(Bucket.class);
+    when(firstBucket.name()).thenReturn(out1.resourceName());
+    when(dataClient.listBuckets()).thenReturn(List.of(firstBucket));
 
     org.mockito.Mockito.doThrow(new RuntimeException("policy down"))
         .when(adminClient)
@@ -924,7 +934,7 @@ class MinioSlotDriverTest {
 
     verify(adminClient, never()).deleteUser( anyString());
 
-    assertThat(driver.debugGroupsByAccessKey()).containsKey("g-u");
+    assertThat(groupMembership.hasGroup(1L)).isTrue();
   }
 
   @Test
@@ -999,9 +1009,7 @@ class MinioSlotDriverTest {
     assertThatThrownBy(() -> driver.deprovision(shell(slot)))
         .isInstanceOf(InternalErrorException.class);
 
-    assertThat(driver.debugSlotToBucket()).containsKey("slot-dep-admin-fail");
-    assertThat(driver.debugSlotToGroup()).containsKey("slot-dep-admin-fail");
-    assertThat(driver.debugGroupsByAccessKey()).isNotEmpty();
+    assertThat(groupMembership.events()).noneMatch(e -> e.startsWith("leave:"));
   }
 
   @Test
@@ -1018,9 +1026,7 @@ class MinioSlotDriverTest {
     when(dataClient.bucketExists(any(io.minio.BucketExistsArgs.class))).thenReturn(false);
     driver.deprovision(shell(slot));
 
-    assertThat(driver.debugSlotToBucket()).isEmpty();
-    assertThat(driver.debugSlotToGroup()).isEmpty();
-    assertThat(driver.debugGroupsByAccessKey()).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   @Test
@@ -1045,9 +1051,7 @@ class MinioSlotDriverTest {
     org.assertj.core.api.Assertions.assertThatCode(() -> driver.deprovision(shell(slot)))
         .doesNotThrowAnyException();
 
-    assertThat(driver.debugSlotToBucket()).isEmpty();
-    assertThat(driver.debugSlotToGroup()).isEmpty();
-    assertThat(driver.debugGroupsByAccessKey()).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   @Test
@@ -1104,16 +1108,14 @@ class MinioSlotDriverTest {
 
     verify(adminClient, never()).removeCannedPolicy( anyString());
 
-    assertThat(driver.debugSlotToBucket()).containsKey("slot-prov-fail");
-    assertThat(driver.debugSlotToGroup()).containsKey("slot-prov-fail");
+    assertThat(groupMembership.events()).noneMatch(e -> e.startsWith("leave:"));
   }
 
   @Test
   void deprovision_lastSlotOfGroup_deletesUserAndPolicy() throws Exception {
     Slot slot = acquiredSlot("slot-dep-last", "main");
-
-    String bucket = driver.debugSlotToBucket().get("slot-dep-last");
-    String accessKey = driver.debugGroupsByAccessKey().keySet().iterator().next();
+    String bucket = slot.resourceName();
+    String accessKey = slot.credentials().username();
 
     driver.deprovision(shell(slot));
 
@@ -1125,9 +1127,7 @@ class MinioSlotDriverTest {
     verify(adminClient)
         .removeCannedPolicy(eq("kp-" + bucket.substring("kg-".length(), "kg-".length() + 8)));
 
-    assertThat(driver.debugSlotToBucket()).isEmpty();
-    assertThat(driver.debugSlotToGroup()).isEmpty();
-    assertThat(driver.debugGroupsByAccessKey()).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   @Test
@@ -1138,9 +1138,12 @@ class MinioSlotDriverTest {
     AcquireResult out1 = driver.acquire(shell(newSlot("slot-dep-keep-1"), spec1));
     MinioSlotSpec spec2 = new MinioSlotSpec("tenant-a", null);
     spec2.setRequestedCredentials(cred);
-    driver.acquire(shell(newSlot("slot-dep-keep-2"), spec2));
+    AcquireResult out2 = driver.acquire(shell(newSlot("slot-dep-keep-2"), spec2));
+    Bucket remaining = mock(Bucket.class);
+    when(remaining.name()).thenReturn(out2.resourceName());
+    when(dataClient.listBuckets()).thenReturn(List.of(remaining));
 
-    driver.deprovision(shell(withResource(newSlot("slot-dep-keep-1"), out1.resourceName())));
+    driver.deprovision(shell(withResource(newSlot("slot-dep-keep-1"), out1.resourceName(), cred)));
 
     ArgumentCaptor<String> policyCaptor = ArgumentCaptor.forClass(String.class);
 
@@ -1164,8 +1167,7 @@ class MinioSlotDriverTest {
     assertThatThrownBy(() -> driver.deprovision(shell(slot)))
         .isInstanceOf(InternalErrorException.class);
 
-    assertThat(driver.debugSlotToBucket()).containsKey("slot-dep-fail");
-    assertThat(driver.debugSlotToGroup()).containsKey("slot-dep-fail");
+    assertThat(groupMembership.events()).noneMatch(e -> e.startsWith("leave:"));
 
     verify(adminClient, never()).deleteUser( anyString());
 
@@ -1468,7 +1470,7 @@ class MinioSlotDriverTest {
     MinioSlotDriver corruptDriver =
         new MinioSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new MinioPluginProperties(),
             corruptStore,
             handle -> dataClient,
@@ -1651,13 +1653,17 @@ class MinioSlotDriverTest {
   }
 
   private Slot withResource(Slot base, String resourceName) {
+    return withResource(base, resourceName, base.credentials());
+  }
+
+  private Slot withResource(Slot base, String resourceName, SlotCredentials credentials) {
     return new Slot(
         base.slotId(),
         base.category(),
         resourceName,
         base.connection(),
         null,
-        base.credentials(),
+        credentials,
         base.status(),
         null,
         null,
@@ -1666,22 +1672,36 @@ class MinioSlotDriverTest {
         base.instance());
   }
 
-  private static ShellRequest shell(Slot slot, MinioSlotSpec spec) {
+  private ShellRequest shell(Slot slot, MinioSlotSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null && shellMembership instanceof InMemoryCredentialGroupMembership fake) {
+      fake.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         MinioSpecTranslator.toShellSpec(spec),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        requested == null ? null : 1L);
   }
 
-  private static ShellRequest shell(Slot slot) {
+  private ShellRequest shell(Slot slot) {
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        sharedUsername(slot.credentials()) ? 1L : null);
+  }
+
+  private static boolean sharedUsername(SlotCredentials credentials) {
+    return credentials != null && !credentials.username().startsWith("ku-");
   }
 
   private static SeedRequest seedReq(Slot slot) {
@@ -1691,5 +1711,190 @@ class MinioSlotDriverTest {
         slot.credentials(),
         new MinioConnection("http", "ut", 9000),
         INSTANCE_HANDLE);
+  }
+
+  @Test
+  void sharedReuse_policyUsesInstanceScanUnionNewBucket() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, "slot-scan", "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "shared", "secret", "deadbeef", List.of()));
+    Bucket existing = mock(Bucket.class);
+    when(existing.name()).thenReturn("kg-deadbeef-existing");
+    when(dataClient.listBuckets()).thenReturn(List.of(existing));
+    MinioSlotDriver scanDriver =
+        new MinioSlotDriver(
+            catalog,
+            membership,
+            new MinioPluginProperties(),
+            snapshotStore,
+            handle -> dataClient,
+            handle -> adminClient);
+    MinioSlotSpec spec = new MinioSlotSpec("main", null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    AcquireResult result =
+        scanDriver.acquire(
+            new ShellRequest(
+                "slot-scan",
+                spec.resourceName("slot-scan"),
+                null,
+                MinioSpecTranslator.toShellSpec(spec),
+                INSTANCE_HANDLE,
+                null,
+                null,
+                42L));
+
+    assertThat(result.resourceName()).isEqualTo("kg-deadbeef-main");
+    ArgumentCaptor<String> policy = ArgumentCaptor.forClass(String.class);
+    verify(adminClient).addCannedPolicy(eq("kp-deadbeef"), policy.capture());
+    assertThat(policy.getValue())
+        .contains("kg-deadbeef-existing", "kg-deadbeef-existing/*", "kg-deadbeef-main");
+    verify(adminClient, never())
+        .addUser(anyString(), any(io.minio.admin.Status.class), anyString(), any(), any());
+  }
+
+  @Test
+  void deprovision_withoutSlotUsername_failsFastWithoutDerivedFallback() throws Exception {
+    ShellRequest req =
+        new ShellRequest(
+            "slot-no-user",
+            "kg-deadbeef-main",
+            null,
+            new ShellSpec(null, null, null, null, null, null),
+            INSTANCE_HANDLE);
+
+    assertThatThrownBy(() -> driver.deprovision(req))
+        .isInstanceOf(SystemException.class)
+        .hasMessageContaining("slotUsername");
+
+    verifyNoInteractions(adminClient);
+    verify(dataClient, never()).removeBucket(any(io.minio.RemoveBucketArgs.class));
+  }
+
+  @Test
+  void sharedReuse_scanFailure_leavesWithoutRewritingPolicy() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, "slot-scan-fail", "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "shared", "secret", "deadbeef", List.of()));
+    when(membership.leave(42L, "slot-scan-fail", true))
+        .thenReturn(new CredentialGroupLeaveResult(false, List.of("other")));
+    when(dataClient.listBuckets()).thenThrow(new io.minio.errors.MinioException("scan failed"));
+    MinioSlotDriver scanDriver =
+        new MinioSlotDriver(
+            catalog,
+            membership,
+            new MinioPluginProperties(),
+            snapshotStore,
+            handle -> dataClient,
+            handle -> adminClient);
+    MinioSlotSpec spec = new MinioSlotSpec("main", null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                scanDriver.acquire(
+                    new ShellRequest(
+                        "slot-scan-fail",
+                        spec.resourceName("slot-scan-fail"),
+                        null,
+                        MinioSpecTranslator.toShellSpec(spec),
+                        INSTANCE_HANDLE,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(InternalErrorException.class);
+
+    verify(membership).leave(42L, "slot-scan-fail", true);
+    verify(adminClient, never()).addCannedPolicy(anyString(), anyString());
+  }
+
+  @Test
+  void sharedInProgress_throwsTransitionalWithoutDriverCalls() throws Exception {
+    clearInvocations(dataClient, adminClient);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, "slot-in-progress", "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.IN_PROGRESS, "shared", null, null, List.of()));
+    MinioSlotDriver sharedDriver =
+        new MinioSlotDriver(
+            catalog,
+            membership,
+            new MinioPluginProperties(),
+            snapshotStore,
+            handle -> dataClient,
+            handle -> adminClient);
+    MinioSlotSpec spec = new MinioSlotSpec("main", null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                sharedDriver.acquire(
+                    new ShellRequest(
+                        "slot-in-progress",
+                        spec.resourceName("slot-in-progress"),
+                        null,
+                        MinioSpecTranslator.toShellSpec(spec),
+                        INSTANCE_HANDLE,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(CredentialGroupInProgressException.class)
+        .satisfies(
+            e ->
+                assertThat(((ConflictException) e).getErrorCode())
+                    .isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL))
+        .hasMessageContaining("42")
+        .hasMessageContaining("slot-in-progress");
+    verifyNoInteractions(dataClient, adminClient);
+    verify(membership, never()).confirm(any(Long.class), anyString(), anyString(), any());
+    verify(membership, never())
+        .leave(any(Long.class), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
+  }
+
+  @Test
+  void rollback_leaveFailure_keepsOriginalExceptionAndSharedAccount() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, "slot-leave-fail", "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.CREATE, "shared", "secret", null, List.of()));
+    when(membership.leave(42L, "slot-leave-fail", false))
+        .thenThrow(new IllegalStateException("leave failed"));
+    org.mockito.Mockito.doThrow(new IllegalStateException("original acquire failure"))
+        .when(adminClient)
+        .addCannedPolicy(anyString(), anyString());
+    MinioSlotDriver sharedDriver =
+        new MinioSlotDriver(
+            catalog,
+            membership,
+            new MinioPluginProperties(),
+            snapshotStore,
+            handle -> dataClient,
+            handle -> adminClient);
+    MinioSlotSpec spec = new MinioSlotSpec("main", null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                sharedDriver.acquire(
+                    new ShellRequest(
+                        "slot-leave-fail",
+                        spec.resourceName("slot-leave-fail"),
+                        null,
+                        MinioSpecTranslator.toShellSpec(spec),
+                        INSTANCE_HANDLE,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasCauseInstanceOf(IllegalStateException.class)
+        .hasStackTraceContaining("original acquire failure");
+    verify(adminClient, never()).deleteUser(anyString());
+    verify(adminClient, never()).removeCannedPolicy(anyString());
   }
 }

@@ -6,10 +6,10 @@ package com.wxcount.kailash.plugin.mysql.driver;
 
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.mysql.InMemorySnapshotStore;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -25,8 +25,8 @@ class MysqlPluginAutoConfigurationTest {
   void mysqlSlotDriver_missingGroupStore_throws() {
     MysqlPluginAutoConfiguration config = new MysqlPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(null);
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(null);
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
@@ -35,10 +35,10 @@ class MysqlPluginAutoConfigurationTest {
                 config.mysqlSlotDriver(
                     catalog,
                     new MysqlPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider))
         .isInstanceOf(InternalErrorException.class)
-        .hasMessageContaining("CredentialGroupStore bean missing");
+        .hasMessageContaining("host-provided CredentialGroupMembership bean missing");
   }
 
   @Test
@@ -46,8 +46,8 @@ class MysqlPluginAutoConfigurationTest {
   void mysqlSlotDriver_missingSnapshotStore_throws() {
     MysqlPluginAutoConfiguration config = new MysqlPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(null);
 
@@ -56,7 +56,7 @@ class MysqlPluginAutoConfigurationTest {
                 config.mysqlSlotDriver(
                     catalog,
                     new MysqlPluginProperties(),
-                    groupStoreProvider,
+                    membershipProvider,
                     snapshotStoreProvider))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("SnapshotStore bean missing");
@@ -67,14 +67,14 @@ class MysqlPluginAutoConfigurationTest {
   void mysqlSlotDriver_storesPresent_buildsDriver() {
     MysqlPluginAutoConfiguration config = new MysqlPluginAutoConfiguration();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
-    ObjectProvider<CredentialGroupStore> groupStoreProvider = mock(ObjectProvider.class);
-    when(groupStoreProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupStore());
+    ObjectProvider<CredentialGroupMembership> membershipProvider = mock(ObjectProvider.class);
+    when(membershipProvider.getIfAvailable()).thenReturn(new InMemoryCredentialGroupMembership());
     ObjectProvider<SnapshotStore> snapshotStoreProvider = mock(ObjectProvider.class);
     when(snapshotStoreProvider.getIfAvailable()).thenReturn(new InMemorySnapshotStore());
 
     MysqlSlotDriver built =
         config.mysqlSlotDriver(
-            catalog, new MysqlPluginProperties(), groupStoreProvider, snapshotStoreProvider);
+            catalog, new MysqlPluginProperties(), membershipProvider, snapshotStoreProvider);
 
     assertThat(built).isNotNull();
     assertThat(built.categoryId()).isEqualTo("mysql");

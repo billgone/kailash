@@ -39,9 +39,13 @@ acquire 会先 DROP 再 CREATE 该库，创建或复用用户，并授予目标�
 - 语句以 **slot user** 执行。默认授权是本次申请数据库的 `ALL`；凭证组和
   `createSchemaPrivilege` 可以扩大可访问的数据库范围。`CREATE USER`、`GRANT` 等管理员
   操作，以及超出已授予范围的跨库写入，会因权限不足而失败。
-- driver 不自动为整个 SQL 列表创建事务，MySQL 的 DDL 还可能隐式提交。独立 provision
-  失败时，引擎会尝试删除资源并保留 `FAILED` 记录；调用 release 清理记录并重试可能失败
-  的资源清理。acquire 内联 seed 失败时执行资源清理并删除 slot 记录。
+- driver 不自动为整个 SQL 列表创建事务，MySQL 的 DDL 还可能隐式提交。第一方 driver 的裸
+  acquire 只创建数据库和用户；引擎写回并持久化真实的 `resourceName`、凭证和连接信息后，
+  才单独调用 provision 执行 seed，最后将 slot 置为 `PROVISIONED`。
+- 独立 provision 失败时，引擎先尝试 deprovision：清理成功则资源拆净，清理失败可能留下
+  残骸；两种情况都会把 slot 标为 `FAILED`。之后调用 release 会幂等重试资源清理并删除记录。
+  如果是 acquire 请求中的 seed 导致失败，引擎先在事务外 deprovision；清理成功后才用短事务
+  删除 slot 行并清空凭证组，deprovision 失败则保留 slot 行与组行给 sweeper。
 
 ## 凭证与连接
 

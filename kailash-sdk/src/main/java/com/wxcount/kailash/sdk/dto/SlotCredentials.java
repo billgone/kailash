@@ -44,11 +44,11 @@ public record SlotCredentials(String username, String password, String token) {
   @Override
   public String toString() {
     return "SlotCredentials(username="
-        + (username == null ? null : "***")
+        + (username == null || username.isEmpty() ? null : "***")
         + ", password="
-        + (password == null ? null : "***")
+        + (password == null || password.isEmpty() ? null : "***")
         + ", token="
-        + (token == null ? null : "***")
+        + (token == null || token.isEmpty() ? null : "***")
         + ")";
   }
 }

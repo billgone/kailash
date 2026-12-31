@@ -32,6 +32,8 @@ import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.pool.InstanceService.InstanceOrigin;
 import com.wxcount.kailash.engine.slot.pool.PlacedInstance;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
@@ -55,11 +57,13 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupState;
 import com.wxcount.kailash.sdk.slot.ReservedSlotNames;
 import com.wxcount.kailash.sdk.slot.VersionMatcher;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import com.wxcount.kailash.sdk.spi.SpecModule;
+import com.wxcount.kailash.sdk.validation.WeakPasswordBlacklist;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -114,6 +118,7 @@ public class SlotService {
   private final AgentOperationService agentOperationService;
   private final AgentRepository agentRepository;
   private final InstanceRepository instanceRepository;
+  private final CredentialGroupRepository credentialGroupRepository;
   private final AffinityService affinityService;
   private final AuditQueryService auditQueryService;
   private final SlotDriverResolver driverResolver;
@@ -129,6 +134,7 @@ public class SlotService {
       SlotTimeoutProperties timeoutProperties,
       InstanceService instanceService,
       InstanceRepository instanceRepository,
+      CredentialGroupRepository credentialGroupRepository,
       Environment environment,
       AuditService auditService,
       AgentOperationService agentOperationService,
@@ -147,6 +153,7 @@ public class SlotService {
         timeoutProperties,
         instanceService,
         instanceRepository,
+        credentialGroupRepository,
         environment,
         auditService,
         agentOperationService,
@@ -170,6 +177,7 @@ public class SlotService {
       SlotTimeoutProperties timeoutProperties,
       InstanceService instanceService,
       InstanceRepository instanceRepository,
+      CredentialGroupRepository credentialGroupRepository,
       Environment environment,
       AuditService auditService,
       AgentOperationService agentOperationService,
@@ -196,9 +204,11 @@ public class SlotService {
     this.affinityService = affinityService;
     this.auditQueryService = auditQueryService;
     this.instanceRepository = instanceRepository;
+    this.credentialGroupRepository = credentialGroupRepository;
     this.driverResolver = driverResolver;
     this.seedLimitValidator = seedLimitValidator;
-    this.assembler = new SlotRequestAssembler(specModules, instanceRepository);
+    this.assembler =
+        new SlotRequestAssembler(specModules, instanceRepository, credentialGroupRepository);
   }
 
   private static SeedLimitValidator defaultSeedLimitValidator(SpecModuleRegistry specModules) {
@@ -258,7 +268,32 @@ public class SlotService {
     PlacedInstance placed =
         instanceService.selectAndLock(
             category, spec.version(), groupUsername, snapshotAffinity, identity);
-    SlotEntity slot = assembleSlot(spec, placed, owner, identity);
+    Long credentialGroupId = null;
+    if (requested != null) {
+      if (WeakPasswordBlacklist.isWeak(requested.password())) {
+        throw new BadRequestException(
+            SlotErrorCode.SPEC_FIELD_INVALID,
+            "requestedCredentials.password is too common (top-100 weak-password blacklist)");
+      }
+
+      credentialGroupId =
+          credentialGroupRepository
+              .findByKey(
+                  category, placed.entity().getName(), identity.tenantId(), requested.username())
+              .orElseGet(
+                  () -> {
+                    CredentialGroupEntity group =
+                        new CredentialGroupEntity(
+                            category,
+                            placed.entity().getName(),
+                            identity.tenantId(),
+                            requested.username(),
+                            requested.password());
+                    return credentialGroupRepository.saveAndFlush(group);
+                  })
+              .getId();
+    }
+    SlotEntity slot = assembleSlot(spec, placed, owner, identity, credentialGroupId);
     slot.setIdempotencyKey(request.idempotencyKey());
     slot.setStatus(SlotStatus.ALLOCATING);
     slot.setStateChangedAt(Instant.now());
@@ -427,7 +462,6 @@ public class SlotService {
   public AcquireResult driverAcquire(SlotEntity slot, String snapshotRef) {
     SlotDriver driver = driverResolver.resolve(slot);
 
-    SeedPayload payload = assembler.payloadOf(slot.getSpec());
     ShellRequest shellReq = assembler.shellRequestOf(slot);
     log.info(
         "[slot-service] driver acquire slotId={}, category={}, instance={}, identity=admin",
@@ -436,22 +470,42 @@ public class SlotService {
         shellReq.instance() == null ? "-" : shellReq.instance().name());
     AcquireResult out =
         snapshotRef != null
-            ? driver.acquireWithSnapshot(shellReq, payload, snapshotRef)
+            ? driver.acquireWithSnapshot(shellReq, assembler.payloadOf(slot.getSpec()), snapshotRef)
             : driver.acquire(shellReq);
     slot.setCredentials(out.credentials());
     slot.setResourceName(out.resourceName());
 
     assembler.applyConnection(slot, out);
-
-    if (snapshotRef == null && payload != null && !driver.performsInlineSeedProvision()) {
-      log.info(
-          "[slot-service] driver provision slotId={}, category={}, resource={}, identity=slot",
-          slot.getSlotId(),
-          slot.getCategory(),
-          slot.getResourceName());
-      driver.provision(assembler.seedRequestOf(slot, out, shellReq.instance()), payload);
-    }
     return out;
+  }
+
+  public void driverProvisionAfterAcquire(SlotEntity slot, AcquireResult out) {
+    SlotDriver driver = driverResolver.resolve(slot);
+    SeedPayload payload = assembler.payloadOf(slot.getSpec());
+    if (payload == null || driver.performsInlineSeedProvision()) {
+      return;
+    }
+    log.info(
+        "[slot-service] driver provision slotId={}, category={}, resource={}, identity=slot",
+        slot.getSlotId(),
+        slot.getCategory(),
+        out.resourceName());
+    driver.provision(
+        assembler.seedRequestOf(slot, out, assembler.shellRequestOf(slot).instance()), payload);
+  }
+
+  public void persistAcquireWriteBack(String slotId, AcquireResult out) {
+    SlotEntity slot = requireStatus(slotId, SlotStatus.ALLOCATING, "persist write-back");
+    slot.setCredentials(out.credentials());
+    slot.setResourceName(out.resourceName());
+
+    assembler.applyConnection(slot, out);
+    slotRepository.save(slot);
+    log.info(
+        "[slot-service] acquire write-back persisted slotId={}, category={}, resource={}",
+        slotId,
+        slot.getCategory(),
+        slot.getResourceName());
   }
 
   public SlotEntity finalizeAcquire(
@@ -502,7 +556,12 @@ public class SlotService {
     return slot;
   }
 
-  public void abortAcquire(SlotEntity slot, RuntimeException cause, long startMillis) {
+  public void abortAcquire(
+      SlotEntity slot, RuntimeException cause, long startMillis, boolean deprovisionSucceeded) {
+    DeletedGroup deletedGroup =
+        deprovisionSucceeded
+            ? deleteSlotRowAndPruneGroup(slot.getSlotId(), TriggerSource.API)
+            : null;
 
     auditService.record(
         auditRecord(
@@ -512,9 +571,9 @@ public class SlotService {
                 TriggerSource.API,
                 startMillis)
             .failureReason(cause.toString())
-            .detailJson(acquireDetailJson(slot.getSpec(), slot, null))
+            .detailJson(
+                withDeletedGroupDetail(acquireDetailJson(slot.getSpec(), slot, null), deletedGroup))
             .build());
-    slotRepository.deleteById(slot.getSlotId());
   }
 
   private void validateTimeout(SlotSpec spec) {
@@ -589,7 +648,11 @@ public class SlotService {
   }
 
   private SlotEntity assembleSlot(
-      SlotSpec spec, PlacedInstance placed, String owner, PlacementIdentity identity) {
+      SlotSpec spec,
+      PlacedInstance placed,
+      String owner,
+      PlacementIdentity identity,
+      Long credentialGroupId) {
     String slotId = NanoIdGenerator.next("slot-");
     SlotEntity slot = new SlotEntity();
     slot.setSlotId(slotId);
@@ -610,6 +673,7 @@ public class SlotService {
     slot.setExpiresAt(slot.getCreatedAt().plus(Duration.ofSeconds(spec.timeoutSeconds())));
     slot.setResourceName(spec.resourceName(slotId));
     slot.setSpec(spec);
+    slot.setCredentialGroupId(credentialGroupId);
     if (placed != null) {
       slot.setInstanceName(placed.entity().getName());
 
@@ -757,6 +821,27 @@ public class SlotService {
   }
 
   public void driverDeprovision(SlotEntity slot) {
+    if (slot.getStatus() == SlotStatus.ALLOCATING) {
+      Optional<AcquireResult> succeeded =
+          agentOperationService.latestSucceededAcquireResult(slot.getSlotId());
+      Optional<AcquireResult> recovered =
+          succeeded.isPresent()
+              ? succeeded
+              : agentOperationService.latestFailedAcquireRecovery(slot.getSlotId());
+      recovered.ifPresent(
+          out -> {
+            slot.setCredentials(out.credentials());
+            slot.setResourceName(out.resourceName());
+            assembler.applyConnection(slot, out);
+            log.info(
+                "[slot-service] deprovision recovers acquire write-back from {} ACQUIRE journal,"
+                    + " slotId={}, category={}, resource={}",
+                succeeded.isPresent() ? "SUCCEEDED" : "FAILED",
+                slot.getSlotId(),
+                slot.getCategory(),
+                out.resourceName());
+          });
+    }
     driverResolver.resolve(slot).deprovision(assembler.shellRequestOf(slot));
   }
 
@@ -779,11 +864,24 @@ public class SlotService {
   public void revertRelease(
       String slotId, RuntimeException cause, TriggerSource triggerSource, long startMillis) {
     SlotEntity slot = lockSlotOrThrow(slotId);
-    reinstatePrevStatus(slot);
+    String detailJson;
+    if (slot.getCredentialGroupLeftAt() != null) {
 
-    slot.setExpiresAt(Instant.now().plus(timeoutProperties.getScanInterval()));
+      slot.setStatus(SlotStatus.FAILED);
+      slot.setPrevStatus(null);
+      slot.setStateChangedAt(Instant.now());
+      detailJson =
+          withDetailFields(
+              releaseDetailJson(slot),
+              Map.of(
+                  "credentialGroupLeft", true,
+                  "releaseResultUnknown", true));
+    } else {
+      reinstatePrevStatus(slot);
+      slot.setExpiresAt(Instant.now().plus(timeoutProperties.getScanInterval()));
+      detailJson = releaseDetailJson(slot);
+    }
     slotRepository.save(slot);
-
     log.error(
         "[slot-service] cleanup threw, slot {} resource {} may still exist",
         slot.getSlotId(),
@@ -797,27 +895,71 @@ public class SlotService {
                 triggerSource,
                 startMillis)
             .failureReason(cause.toString())
-            .detailJson(releaseDetailJson(slot))
+            .detailJson(detailJson)
             .build());
   }
 
   public void finalizeRelease(String slotId, TriggerSource triggerSource, long startMillis) {
     SlotEntity slot = requireStatus(slotId, SlotStatus.RELEASING, "finalize");
-    deleteSlotRow(slot, triggerSource);
-    recordReleaseSuccess(slot, triggerSource, startMillis);
+    DeletedGroup deletedGroup = deleteSlotRowAndPruneGroup(slot.getSlotId(), triggerSource);
+    recordReleaseSuccess(slot, triggerSource, startMillis, deletedGroup);
     log.info("[slot-service] return slotId={}", slotId);
   }
 
-  private void deleteSlotRow(SlotEntity slot, TriggerSource triggerSource) {
+  private DeletedGroup deleteSlotRowAndPruneGroup(String slotId, TriggerSource triggerSource) {
+
+    SlotEntity slot = lockSlotOrThrow(slotId);
     if (slot.getInstanceName() != null) {
       instanceService.lockInstance(slot.getCategory(), slot.getInstanceName());
     }
-    for (SnapshotEntity snap : snapshotRepository.findBySlotId(slot.getSlotId())) {
+    for (SnapshotEntity snap : snapshotRepository.findBySlotId(slotId)) {
       if (snap.isAutoDeleteOnRelease()) {
         deleteSnapshot(snap, true, triggerSource);
       }
     }
-    slotRepository.deleteById(slot.getSlotId());
+    slotRepository.deleteById(slotId);
+    slotRepository.flush();
+    Long groupId = slot.getCredentialGroupId();
+    if (groupId == null || slotRepository.existsByCredentialGroupId(groupId)) {
+      return null;
+    }
+    CredentialGroupEntity group =
+        credentialGroupRepository
+            .findByIdForUpdate(groupId)
+            .orElseThrow(
+                () ->
+                    new InternalErrorException(
+                        SystemErrorCode.ILLEGAL_STATE, "credential group not found: " + groupId));
+    if (group.getState() == CredentialGroupState.ACTIVE) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "empty ACTIVE credential group " + groupId + " is corrupt");
+    }
+    DeletedGroup deleted = new DeletedGroup(groupId, group.getState());
+    credentialGroupRepository.delete(group);
+    credentialGroupRepository.flush();
+    return deleted;
+  }
+
+  private record DeletedGroup(Long id, CredentialGroupState state) {}
+
+  private static String withDeletedGroupDetail(String detailJson, DeletedGroup deletedGroup) {
+    if (deletedGroup == null || deletedGroup.state() != CredentialGroupState.RELEASING) {
+      return detailJson;
+    }
+    return withDetailFields(
+        detailJson,
+        Map.of(
+            "credentialGroupId", deletedGroup.id(),
+            "credentialGroupState", deletedGroup.state().name(),
+            "accountMayRemain", true));
+  }
+
+  private static String withDetailFields(String detailJson, Map<String, Object> fields) {
+    ObjectMapper mapper = KailashMetaJson.mapper();
+    ObjectNode detail = (ObjectNode) mapper.readTree(detailJson);
+    fields.forEach((key, value) -> detail.set(key, mapper.valueToTree(value)));
+    return mapper.writeValueAsString(detail);
   }
 
   public void deleteSnapshot(SnapshotEntity snap, boolean cascade, TriggerSource triggerSource) {
@@ -880,7 +1022,7 @@ public class SlotService {
   }
 
   private void recordReleaseSuccess(
-      SlotEntity slot, TriggerSource triggerSource, long startMillis) {
+      SlotEntity slot, TriggerSource triggerSource, long startMillis, DeletedGroup deletedGroup) {
     auditService.record(
         auditRecord(
                 AuditEventType.RELEASE,
@@ -889,7 +1031,7 @@ public class SlotService {
                 triggerSource,
                 startMillis)
             .slotLifetimeMs(Duration.between(slot.getCreatedAt(), Instant.now()).toMillis())
-            .detailJson(releaseDetailJson(slot))
+            .detailJson(withDeletedGroupDetail(releaseDetailJson(slot), deletedGroup))
             .build());
   }
 
@@ -1268,10 +1410,11 @@ public class SlotService {
         == 1;
   }
 
-  public void reconcileAllocating(String slotId) {
+  public void reconcileAllocating(String slotId, long startMillis) {
     SlotEntity slot = requireStatus(slotId, SlotStatus.ALLOCATING, "reconcile");
 
-    deleteSlotRow(slot, TriggerSource.SWEEPER);
+    DeletedGroup deletedGroup = deleteSlotRowAndPruneGroup(slotId, TriggerSource.SWEEPER);
+    recordReleaseSuccess(slot, TriggerSource.SWEEPER, startMillis, deletedGroup);
   }
 
   public void reconcileProvisioning(String slotId) {

@@ -84,11 +84,19 @@ Two behavior notes:
 - Declarations are **idempotent** — re-declaring with identical parameters is
   a RabbitMQ no-op (the broker only errors when the parameters differ), so
   the driver adds no de-duplication of its own.
-- Declarations run in `exchanges → queues → bindings` order. After a separate
-  provision fails, the engine attempts deprovision to remove the vhost and its
-  topology and retains a `FAILED` record. Use release to remove the record and
-  retry any failed resource cleanup. Failure during acquire with an inline seed
-  runs resource cleanup and deletes the slot record.
+- Declarations run in `exchanges → queues → bindings` order. A first-party
+  driver's bare acquire only creates the vhost and prepares user permissions.
+  After the engine writes back and persists the real `resourceName`, credentials,
+  and connection details, it calls provision separately to declare the topology
+  and finalizes the slot as `PROVISIONED`.
+- If a separate provision fails, the engine first attempts deprovision to remove
+  the vhost and its topology. Successful cleanup removes the resources; failed
+  cleanup may leave residue. Both cases mark the slot `FAILED`. A later release
+  retries resource cleanup idempotently and removes the record. For a seed
+  failure in an acquire request, the engine first deprovisions outside the
+  transaction. Only after successful cleanup does a short transaction delete the
+  slot row and clear the credential group. If deprovision fails, the slot and
+  group rows remain for the sweeper.
 
 ## Credentials and connecting
 

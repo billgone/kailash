@@ -36,7 +36,7 @@ FORBIDDEN_PATTERNS: tuple[str, ...] = (
     "ka_instance", "ka_slot", "ka_snapshot", "ka_user", "ka_audit_event",
     "ka_credential_group",
 
-    "JpaCredentialGroupStore", "SlotDriverRegistry", "PluginManifestReader",
+    "SlotDriverRegistry", "PluginManifestReader",
     "ClasspathVersionConflictDetector", "KailashItApplication", "SlotTimeoutSweeper",
 
     "kailash-prod-init", "kailash_ops", "kailash-instance.py",

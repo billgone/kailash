@@ -19,6 +19,7 @@ import com.wxcount.kailash.engine.slot.EngineTestSpecModule;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -100,6 +101,7 @@ class SlotServiceVersionTest {
             new SlotTimeoutProperties(),
             instances,
             mock(InstanceRepository.class),
+            mock(CredentialGroupRepository.class),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),
@@ -238,7 +240,7 @@ class SlotServiceVersionTest {
           System.currentTimeMillis(),
           PlacementIdentity.PLATFORM);
     } catch (RuntimeException e) {
-      service.abortAcquire(slot, e, System.currentTimeMillis());
+      service.abortAcquire(slot, e, System.currentTimeMillis(), true);
       throw e;
     }
   }

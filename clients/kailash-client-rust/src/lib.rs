@@ -11,6 +11,8 @@
     clippy::into_iter_on_ref
 )]
 pub mod apis;
+pub mod credentials;
+pub mod errors;
 #[allow(
     clippy::needless_return,
     clippy::derivable_impls,
@@ -18,10 +20,10 @@ pub mod apis;
     clippy::into_iter_on_ref
 )]
 pub mod models;
-pub mod credentials;
-pub mod errors;
+pub mod slot;
 pub mod wrapper;
 
 pub use credentials::Credentials;
 pub use errors::KailashApiError;
+pub use slot::{KailashSlot, SlotReleaseError, SlotStateError};
 pub use wrapper::{KailashClient, KailashClientBuilder};

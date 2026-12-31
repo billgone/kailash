@@ -126,9 +126,17 @@ public class PgSlotSpec extends SlotSpec {
    * Placeholder resource name ({@code pg-pending-<slotId>}): once driver.acquire succeeds and
    * returns an AcquireResult, the engine overwrites it with the final resourceName (PG writes back
    * the full schema name; same precedent as minio {@code minio-bucket-}/redis {@code redis-db-}).
+   *
+   * <p>The driver treats this exact name as a no-op during deprovision because the acquire has not
+   * yet supplied an addressable schema or role.
    */
   @Override
   public String resourceName(String slotId) {
+    return pendingResourceName(slotId);
+  }
+
+  /** Returns the acquire placeholder shared by the spec and the driver's no-op check. */
+  public static String pendingResourceName(String slotId) {
     return "pg-pending-" + slotId;
   }
 

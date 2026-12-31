@@ -70,6 +70,44 @@ func main() {
 }
 ```
 
+## `KailashSlot`
+
+`AcquireSlot(ctx, client, request)` returns a `*KailashSlot` embedding the
+acquired `Slot` and adding `Release(ctx)`:
+
+```go
+slot, err := kailashclient.AcquireSlot(ctx, client, request)
+if err != nil {
+    log.Fatal(err)
+}
+fmt.Println(slot.SlotId, slot.ResourceName, slot.ExpiresAt, slot)
+
+defer func() {
+    if err := slot.Release(ctx); err != nil {
+        log.Printf("release failed (retry the same instance while ACTIVE): %v", err)
+    }
+}()
+```
+
+Close every connection using the slot before calling `Release(ctx)`. The
+`Release(ctx)` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and returns
+the original error, so the same instance can retry. A call while `RELEASING`
+or after `RELEASED` returns `ErrSlotReleasing` or `ErrSlotReleased` (use
+`errors.Is`), without sending another request. `ACTIVE` only means the client
+allows another request: the server may already have released the slot, and
+404/409 are not treated as success. A deferred call cannot retry after the
+surrounding function returns; retry at the call site before returning when
+cleanup must complete.
+
+`fmt.Println(slot)` and `%#v` use redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `[REDACTED]`, while `slot.Slot`
+remains the unchanged response DTO. `Slot.Urls` and `Slot.Credentials` can be
+nil; validate the fields your category needs after acquiring, and call
+`Release(ctx)` if validation fails. The generated
+`client.SlotControllerAPI.Acquire` / `Release` APIs remain available for
+one-shot acquire/release without local state tracking.
+
 `SlotSpec` is a oneOf wrapper — wrap a concrete spec with the `...AsSlotSpec`
 helpers (`DemoSlotSpecAsSlotSpec`, `PgSlotSpecAsSlotSpec`,
 `RedisSlotSpecAsSlotSpec`, ...).

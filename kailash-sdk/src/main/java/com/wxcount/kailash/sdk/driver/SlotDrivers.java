@@ -11,6 +11,7 @@ import java.util.Collection;
 import java.util.OptionalInt;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * SlotDriver composition helper — the standard four-step composition of acquire-with-snapshot
@@ -18,14 +19,22 @@ import java.util.stream.IntStream;
  * was consolidated here, with all nine drivers delegating in one line so the logic exists in a
  * single copy).
  *
- * <p><b>Four-step order (fixed by the 2026-10-08 snapshot-as-template design D4)</b>: {@link
- * SlotDriver#acquire} builds the shell → {@link SlotDriver#restoreCrossNamespace(ShellRequest,
- * String)} (distribution admin step) → {@link SlotDriver#restoreCrossNamespace(SeedRequest,
- * String)} (distribution slot step) → if the seed is non-empty, continues with {@link
- * SlotDriver#provision} (snapshot as the base + seed on top). On failure at any step, {@link
- * SlotDriver#deprovision} tears down the shell before rethrowing — the failure self-cleanup
- * contract is the same as acquire (the engine's abort leg only deletes meta rows and does not
- * repeat deprovision).
+ * <p><b>Four-step order</b>: {@link SlotDriver#acquire} builds the shell → {@link
+ * SlotDriver#restoreCrossNamespace(ShellRequest, String)} (distribution admin step) → {@link
+ * SlotDriver#restoreCrossNamespace(SeedRequest, String)} (distribution slot step) → if the seed is
+ * non-empty, continues with {@link SlotDriver#provision} (snapshot as the base + seed on top). On
+ * failure at any step, {@link SlotDriver#deprovision} first attempts to tear down the shell using
+ * the materialized write-back resource name, then the original failure is rethrown. A cleanup
+ * failure is logged and attached to the original failure as a suppressed exception unless both are
+ * the same object. When cleanup also fails, an {@link AcquireCleanupFailure} marker carrying the
+ * real write-back is attached so the agent can return it to the control plane for a later retry.
+ *
+ * <p>The engine's acquire abort may subsequently call {@link SlotDriver#deprovision} again using
+ * the entity's current resource name. If acquire fails before write-back, the entity still carries
+ * its placeholder name; whether that abort call tears anything down depends on the driver's
+ * placeholder-name semantics. If the agent receives the recovery marker, it first persists the real
+ * write-back before abort, so the retry uses the created resource identity rather than the
+ * placeholder.
  *
  * <p>Restore goes through the <b>cross</b> pair rather than the same pair — the distribution target
  * is a newly created empty resource whose structure must be rebuilt from the snapshot payload; only
@@ -34,6 +43,7 @@ import java.util.stream.IntStream;
  *
  * <p>Utility class, all static, stateless.
  */
+@Slf4j
 public final class SlotDrivers {
 
   private SlotDrivers() {}
@@ -67,6 +77,35 @@ public final class SlotDrivers {
   }
 
   /**
+   * The shell request materialized from the acquire write-back (consolidated into this single SDK
+   * source: the four-step composition below and the agent-side acquire cleanup used to hold one
+   * identical constructor each). {@code resourceName}/{@code slotUsername} carry the write-back
+   * final values; every other shell field is carried over from {@code req} unchanged.
+   *
+   * <p>Consumers: {@link #acquireWithSnapshotComposition} (restore/provision/deprovision locate the
+   * resource by the final name) and the agent-side {@code AgentOperationExecutor} acquire cleanup
+   * request (deprovisions the created resource when result serialization, result-size enforcement,
+   * or snapshot-composition failure occurs).
+   *
+   * @param req the original shell request (slotId + shell parameters + placeholder resource name +
+   *     instance handle)
+   * @param out the acquire write-back (driver-final resourceName/credentials)
+   * @return the materialized shell request (records are immutable — {@code req} is untouched)
+   */
+  public static ShellRequest shellRequestAfterAcquire(ShellRequest req, AcquireResult out) {
+
+    return new ShellRequest(
+        req.slotId(),
+        out.resourceName(),
+        out.credentials() == null ? null : out.credentials().username(),
+        req.spec(),
+        req.instance(),
+        req.consumerSpec(),
+        req.tenantId(),
+        req.credentialGroupId());
+  }
+
+  /**
    * The four-step acquire-with-snapshot composition (the standard implementation body of each
    * driver's {@code acquireWithSnapshot}).
    *
@@ -78,19 +117,13 @@ public final class SlotDrivers {
    *     consumer-supplied snapshotId and passes it back)
    * @return write-back result (same semantics as {@link SlotDriver#acquire})
    */
+  @SuppressWarnings(
+      "PMD.CompareObjectsWithEquals")
   public static AcquireResult acquireWithSnapshotComposition(
       SlotDriver driver, ShellRequest req, SeedPayload payload, String snapshotRef) {
     AcquireResult out = driver.acquire(req);
 
-    ShellRequest materialized =
-        new ShellRequest(
-            req.slotId(),
-            out.resourceName(),
-            out.credentials() == null ? null : out.credentials().username(),
-            req.spec(),
-            req.instance(),
-            req.consumerSpec(),
-            req.tenantId());
+    ShellRequest materialized = shellRequestAfterAcquire(req, out);
     SeedRequest seedReq = seedRequestOf(req, out);
     try {
       driver.restoreCrossNamespace(materialized, snapshotRef);
@@ -99,7 +132,21 @@ public final class SlotDrivers {
         driver.provision(seedReq, payload);
       }
     } catch (RuntimeException e) {
-      driver.deprovision(materialized);
+      try {
+        driver.deprovision(materialized);
+      } catch (RuntimeException cleanupEx) {
+        log.error(
+            "[slot-drivers] acquire-with-snapshot cleanup failed, slotId={}, category={},"
+                + " resourceName={}",
+            materialized.slotId(),
+            driver.categoryId(),
+            materialized.resourceName(),
+            cleanupEx);
+        if (cleanupEx != e) {
+          e.addSuppressed(cleanupEx);
+        }
+        e.addSuppressed(new AcquireCleanupFailure(out));
+      }
       throw e;
     }
     return out;

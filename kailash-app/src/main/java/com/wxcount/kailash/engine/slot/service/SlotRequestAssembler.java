@@ -6,7 +6,9 @@ package com.wxcount.kailash.engine.slot.service;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.kailash.engine.config.SpecModuleRegistry;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -22,6 +24,7 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.SpecModule;
 import java.util.Map;
 
@@ -29,10 +32,15 @@ final class SlotRequestAssembler {
 
   private final SpecModuleRegistry specModules;
   private final InstanceRepository instanceRepository;
+  private final CredentialGroupRepository credentialGroupRepository;
 
-  SlotRequestAssembler(SpecModuleRegistry specModules, InstanceRepository instanceRepository) {
+  SlotRequestAssembler(
+      SpecModuleRegistry specModules,
+      InstanceRepository instanceRepository,
+      CredentialGroupRepository credentialGroupRepository) {
     this.specModules = specModules;
     this.instanceRepository = instanceRepository;
+    this.credentialGroupRepository = credentialGroupRepository;
   }
 
   ShellRequest shellRequestOf(SlotEntity slot) {
@@ -43,7 +51,8 @@ final class SlotRequestAssembler {
         shellSpecOf(slot.getSpec()),
         routingHandleOf(slot),
         slot.getSpec(),
-        slot.getTenantId());
+        slot.getTenantId(),
+        slot.getCredentialGroupId());
   }
 
   SeedRequest seedRequestOf(SlotEntity slot) {
@@ -155,8 +164,26 @@ final class SlotRequestAssembler {
                     "no SpecModule registered for category: " + category));
   }
 
-  private static String slotUsernameOf(SlotEntity slot) {
-    return slot.getCredentials() == null ? null : slot.getCredentials().username();
+  private String slotUsernameOf(SlotEntity slot) {
+    String username = slot.getCredentials() == null ? null : slot.getCredentials().username();
+    if (username != null && !username.isBlank()) {
+      return username;
+    }
+    Long credentialGroupId = slot.getCredentialGroupId();
+    if (credentialGroupId == null) {
+      return username;
+    }
+    return credentialGroupRepository
+        .findById(credentialGroupId)
+        .orElseThrow(
+            () ->
+                new NotFoundException(
+                    SlotErrorCode.SLOT_NOT_FOUND,
+                    "credential group "
+                        + credentialGroupId
+                        + " not found while resolving slotUsername for slot "
+                        + slot.getSlotId()))
+        .getUsername();
   }
 
   private static InstanceDescriptor descriptorOf(InstanceEntity entity, boolean healthy) {

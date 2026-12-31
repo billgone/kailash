@@ -13,8 +13,8 @@ import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import org.junit.jupiter.api.Test;
@@ -69,7 +69,7 @@ class ElasticsearchSlotDriverSpiExplicitTest {
     when(catalog.require("elasticsearch", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     return new ElasticsearchSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new EsPluginProperties(),
         new InMemorySnapshotStore(),
         h -> mock(ElasticsearchClient.class),

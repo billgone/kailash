@@ -18,7 +18,8 @@
   "main": "src/index.js",
   "exports": {
     ".": "./src/index.js",
-    "./wrapper": "./src/wrapper.js"
+    "./wrapper": "./src/wrapper.js",
+    "./slot": "./src/slot.js"
   },
   "scripts": {
     "test": "node --experimental-loader ./test/extensionless-loader.mjs --test test/*.test.mjs"

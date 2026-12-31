@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.rabbitmq;
 
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.rabbitmq.driver.RabbitmqAdmin;
 import com.wxcount.kailash.plugin.rabbitmq.driver.RabbitmqPluginProperties;
@@ -19,8 +20,12 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -31,6 +36,8 @@ import org.mockito.InOrder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -67,7 +74,7 @@ class RabbitmqSlotDriverTest {
 
   private AtomicInteger adminFactoryCalls;
 
-  private InMemoryCredentialGroupStore groupStore;
+  private InMemoryCredentialGroupMembership groupMembership;
 
   private InstanceCatalog catalog;
   private RabbitmqSlotDriver driver;
@@ -80,11 +87,11 @@ class RabbitmqSlotDriverTest {
     when(catalog.require("rabbitmq", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
 
     adminFactoryCalls = new AtomicInteger();
-    groupStore = new InMemoryCredentialGroupStore();
+    groupMembership = new InMemoryCredentialGroupMembership();
     driver =
         new RabbitmqSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> {
@@ -179,6 +186,27 @@ class RabbitmqSlotDriverTest {
   }
 
   @Test
+  void acquire_sharedGroupWithoutRequestedCredentials_usesServerPassword() {
+    ShellRequest base = shell(newSlot(SLOT_ID, "placeholder"), new RabbitmqSlotSpec(null, null));
+    ShellRequest shared =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            base.tenantId(),
+            1L);
+
+    AcquireResult out = driver.acquire(shared);
+
+    assertThat(out.credentials().username()).isEqualTo("u1");
+    assertThat(out.credentials().password()).isNotBlank();
+    assertThat(groupMembership.events()).contains("join:1:" + SLOT_ID + ":CREATE");
+  }
+
+  @Test
   void acquire_secondSlotSameGroup_reusesUserGrantsOwnVhost() {
     SlotCredentials group = new SlotCredentials("shared-user", "shared-pass", null);
     RabbitmqSlotSpec spec1 = new RabbitmqSlotSpec(null, null);
@@ -237,9 +265,9 @@ class RabbitmqSlotDriverTest {
 
     verify(admin, never()).deleteUserIfExists( anyString());
 
-    assertThat(groupStore.list("rabbitmq", INSTANCE_NAME))
+    assertThat(groupMembership.hasGroup(1L))
         .as("rejected acquire must abandon the count=0 group row")
-        .isEmpty();
+        .isFalse();
     assertThatThrownBy(() -> driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec)))
         .as("retry after rejection must re-run check 2 (not adopt the foreign account via reuse)")
         .isInstanceOf(BadRequestException.class)
@@ -264,6 +292,36 @@ class RabbitmqSlotDriverTest {
             shell(newSlot("slot-bbbbccccddddeeeeffff00001111aaaabbbb", "placeholder"), spec2));
 
     assertThat(r2.credentials().username()).isEqualTo("shared-user");
+  }
+
+  @Test
+  void acquire_rollbackGroupRowMissing_continuesAfterCleanupFailure() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(anyLong(), anyString(), any()))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.CREATE, "u1", "p1", null, List.of()));
+    doThrow(new NotFoundException(SlotErrorCode.SLOT_NOT_FOUND, "gone"))
+        .when(membership)
+        .leave(anyLong(), anyString(), anyBoolean());
+    RabbitmqSlotDriver rollbackDriver =
+        new RabbitmqSlotDriver(
+            catalog,
+            membership,
+            new RabbitmqPluginProperties(),
+            new InMemorySnapshotStore(),
+            h -> admin,
+            mock(RabbitmqTopologyApplier.class));
+    doThrow(new IllegalStateException("create vhost boom")).when(admin).createVhost(anyString());
+    doThrow(new IllegalStateException("delete user boom"))
+        .when(admin)
+        .deleteUserIfExists(anyString());
+    RabbitmqSlotSpec spec = new RabbitmqSlotSpec(null, null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(() -> rollbackDriver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec)))
+        .isInstanceOf(InternalErrorException.class);
+    verify(admin).deleteUserIfExists("u1");
   }
 
   @Test
@@ -294,8 +352,8 @@ class RabbitmqSlotDriverTest {
     verify(admin, never()).deleteVhostIfExists( anyString());
 
     verify(admin).deleteUserIfExists("ku_" + DERIVED_HEX);
-    assertThat(groupStore.list("rabbitmq", INSTANCE_NAME))
-        .as("new group row must be rolled back when vhost name derivation fails")
+    assertThat(groupMembership.events())
+        .as("derived acquire must not call membership RPC")
         .isEmpty();
   }
 
@@ -308,9 +366,9 @@ class RabbitmqSlotDriverTest {
     assertThatThrownBy(() -> driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec)))
         .isInstanceOf(InternalErrorException.class);
     verify(admin).deleteUserIfExists("it-user");
-    assertThat(groupStore.list("rabbitmq", INSTANCE_NAME))
+    assertThat(groupMembership.hasGroup(1L))
         .as("consumer-specified group row must not remain after rollback either")
-        .isEmpty();
+        .isFalse();
   }
 
   @Test
@@ -367,7 +425,7 @@ class RabbitmqSlotDriverTest {
     RabbitmqSlotDriver restarted =
         new RabbitmqSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> admin,
@@ -380,7 +438,7 @@ class RabbitmqSlotDriverTest {
             vhost,
             null,
             null,
-            new SlotCredentials("ku_" + DERIVED_HEX, "somepass", null),
+            new SlotCredentials("group-user", "somepass", null),
             SlotStatus.PROVISIONED,
             null,
             null,
@@ -392,11 +450,11 @@ class RabbitmqSlotDriverTest {
 
     InOrder order = inOrder(admin);
     order.verify(admin).deleteVhostIfExists(vhost);
-    order.verify(admin).deleteUserIfExists("ku_" + DERIVED_HEX);
+    order.verify(admin).deleteUserIfExists("group-user");
 
     restarted.deprovision(shell(slot));
     verify(admin, times(2)).deleteVhostIfExists(vhost);
-    verify(admin, times(2)).deleteUserIfExists("ku_" + DERIVED_HEX);
+    verify(admin, times(2)).deleteUserIfExists("group-user");
   }
 
   private Slot newSlot(String id, String resourceName) {
@@ -432,13 +490,45 @@ class RabbitmqSlotDriverTest {
         INSTANCE);
   }
 
-  private static ShellRequest shell(Slot slot, RabbitmqSlotSpec spec) {
+  @Test
+  void deprovision_groupMissingRecovery_deleteUserFails_throwsDeprovisionFailed() {
+    doThrow(new IllegalStateException("delete user boom"))
+        .when(admin)
+        .deleteUserIfExists(anyString());
+    Slot slot =
+        new Slot(
+            SLOT_ID,
+            "rabbitmq",
+            "kg-" + DERIVED_HEX,
+            null,
+            null,
+            new SlotCredentials("group-user", "somepass", null),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
+
+    assertThatThrownBy(() -> driver.deprovision(shell(slot)))
+        .isInstanceOf(InternalErrorException.class);
+    verify(admin).deleteVhostIfExists("kg-" + DERIVED_HEX);
+  }
+
+  private ShellRequest shell(Slot slot, RabbitmqSlotSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null) {
+      groupMembership.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         RabbitmqSpecTranslator.toShellSpec(spec),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        requested == null ? null : 1L);
   }
 
   private static ShellRequest shell(Slot slot) {
@@ -447,6 +537,9 @@ class RabbitmqSlotDriverTest {
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        slot.credentials() != null && !slot.credentials().username().startsWith("ku_") ? 1L : null);
   }
 }

@@ -19,7 +19,9 @@ import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.Snapshot;
 import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.hc.core5.util.Timeout;
 
 public final class KailashSlot implements AutoCloseable {
@@ -32,27 +34,46 @@ public final class KailashSlot implements AutoCloseable {
 
   public static final String CATEGORY_HATCHET = "hatchet";
 
+  private enum State {
+    ACTIVE,
+    RELEASING,
+    RELEASED
+  }
+
   private final ApiClient apiClient;
   private final SlotControllerApi slotApi;
   private final SnapshotControllerApi snapshotApi;
   private final Slot slot;
   private final Snapshot snapshot;
+  private final boolean ownsClient;
+  private final AtomicReference<State> state = new AtomicReference<>(State.ACTIVE);
 
   private KailashSlot(
       ApiClient apiClient,
       SlotControllerApi slotApi,
       SnapshotControllerApi snapshotApi,
       Slot slot,
-      Snapshot snapshot) {
+      Snapshot snapshot,
+      boolean ownsClient) {
     this.apiClient = apiClient;
     this.slotApi = slotApi;
     this.snapshotApi = snapshotApi;
     this.slot = slot;
     this.snapshot = snapshot;
+    this.ownsClient = ownsClient;
   }
 
   public static KailashSlot acquire(String baseUrl, SlotSpec spec, Credentials credentials) {
     return assemble(baseUrl, KailashSlot::buildWith, spec, credentials);
+  }
+
+  public static KailashSlot acquire(KailashClient client, SlotSpec spec) {
+    return buildWith(
+        client.apiClient(),
+        new SlotControllerApi(client),
+        new SnapshotControllerApi(client),
+        spec,
+        false);
   }
 
   public static KailashSlot acquireWithoutSnapshot(
@@ -105,11 +126,16 @@ public final class KailashSlot implements AutoCloseable {
       SnapshotControllerApi snapshotApi,
       SlotSpec spec) {
     Slot slot = slotApi.acquire(new AcquireRequest(spec));
-    if (slot.connection() == null) {
+    try {
+      if (slot.connection() == null) {
 
-      throw new AssertionError("Kailash acquire response is missing connection, slot=" + slot);
+        throw new AssertionError("Kailash acquire response is missing connection, slot=" + slot);
+      }
+      return new KailashSlot(apiClient, slotApi, snapshotApi, slot, null, true);
+    } catch (RuntimeException | Error e) {
+      rollbackRelease(slotApi, slot.slotId(), e);
+      throw e;
     }
-    return new KailashSlot(apiClient, slotApi, snapshotApi, slot, null);
   }
 
   static KailashSlot forTesting(
@@ -125,17 +151,42 @@ public final class KailashSlot implements AutoCloseable {
       SlotControllerApi slotApi,
       SnapshotControllerApi snapshotApi,
       SlotSpec spec) {
-    Slot slot = slotApi.acquire(new AcquireRequest(spec));
-    if (slot.connection() == null) {
+    return buildWith(apiClient, slotApi, snapshotApi, spec, true);
+  }
 
-      throw new AssertionError("Kailash acquire response is missing connection, slot=" + slot);
+  private static KailashSlot buildWith(
+      ApiClient apiClient,
+      SlotControllerApi slotApi,
+      SnapshotControllerApi snapshotApi,
+      SlotSpec spec,
+      boolean ownsClient) {
+    Slot slot = slotApi.acquire(new AcquireRequest(spec));
+    try {
+      if (slot.connection() == null) {
+
+        throw new AssertionError("Kailash acquire response is missing connection, slot=" + slot);
+      }
+      Snapshot snapshot = slotApi.snapshot(slot.slotId(), SnapshotCreateRequest.DEFAULT);
+      if (snapshot.snapshotId() == null || snapshot.snapshotId().isBlank()) {
+        throw new AssertionError(
+            "Kailash snapshot response is missing snapshotId, snapshot=" + snapshot);
+      }
+      return new KailashSlot(apiClient, slotApi, snapshotApi, slot, snapshot, ownsClient);
+    } catch (RuntimeException | Error e) {
+      rollbackRelease(slotApi, slot.slotId(), e);
+      throw e;
     }
-    Snapshot snapshot = slotApi.snapshot(slot.slotId(), SnapshotCreateRequest.DEFAULT);
-    if (snapshot.snapshotId() == null || snapshot.snapshotId().isBlank()) {
-      throw new AssertionError(
-          "Kailash snapshot response is missing snapshotId, snapshot=" + snapshot);
+  }
+
+  private static void rollbackRelease(SlotControllerApi slotApi, String slotId, Throwable failure) {
+    if (slotId == null || slotId.isBlank()) {
+      return;
     }
-    return new KailashSlot(apiClient, slotApi, snapshotApi, slot, snapshot);
+    try {
+      slotApi.release(slotId);
+    } catch (RuntimeException releaseFailure) {
+      failure.addSuppressed(releaseFailure);
+    }
   }
 
   public void restore() {
@@ -149,12 +200,43 @@ public final class KailashSlot implements AutoCloseable {
     snapshotApi.restore(snapshot.snapshotId());
   }
 
+  public void release() {
+    if (!state.compareAndSet(State.ACTIVE, State.RELEASING)) {
+      State current = state.get();
+      String message =
+          current == State.RELEASED
+              ? "slot " + slot.slotId() + " is already released"
+              : "slot " + slot.slotId() + " is being released";
+      throw new InternalErrorException(SystemErrorCode.ILLEGAL_STATE, message);
+    }
+    try {
+      slotApi.release(slot.slotId());
+      state.set(State.RELEASED);
+    } catch (RuntimeException e) {
+      state.set(State.ACTIVE);
+      throw e;
+    }
+  }
+
   @Override
   public void close() throws Exception {
-
-    try (apiClient) {
-      slotApi.release(slot.slotId());
+    ApiClient clientToClose = ownsClient ? apiClient : null;
+    try (clientToClose) {
+      release();
     }
+  }
+
+  public String slotId() {
+    return slot.slotId();
+  }
+
+  public Instant expiresAt() {
+    return slot.expiresAt();
+  }
+
+  @Override
+  public String toString() {
+    return slot.toString();
   }
 
   public Slot slot() {

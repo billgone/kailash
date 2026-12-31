@@ -135,6 +135,7 @@ class SlotServiceTransitionTest {
         new SlotTimeoutProperties(),
         instanceService,
         mock(InstanceRepository.class),
+        ServiceTestStubs.credentialGroupRepository(),
         new MockEnvironment(),
         auditService,
         mock(AgentOperationService.class),
@@ -237,6 +238,7 @@ class SlotServiceTransitionTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             new MockEnvironment(),
             auditService,
             mock(AgentOperationService.class),
@@ -351,12 +353,42 @@ class SlotServiceTransitionTest {
   }
 
   @Test
+  @DisplayName(
+      "persistAcquireWriteBack: real write-back persisted; wrong status -> IllegalStateException")
+  void persistAcquireWriteBack_persistsRealWriteBack_andRejectsWrongStatus() {
+    SlotEntity allocating = seedSlot("acq-6c", SlotStatus.ALLOCATING, null);
+    Instant staleStamp = allocating.getStateChangedAt();
+    EngineTestConnection connection = new EngineTestConnection();
+    AcquireResult out =
+        new AcquireResult(
+            new SlotCredentials("real-u", "real-p", null), "kg_12345678_real", connection);
+
+    service.persistAcquireWriteBack("acq-6c", out);
+
+    SlotEntity row = slotStore.findById("acq-6c").orElseThrow();
+    assertThat(row.getResourceName())
+        .as("the DB row carries the real schema before the follow-up provision is dispatched")
+        .isEqualTo("kg_12345678_real");
+    assertThat(row.getCredentials().username()).isEqualTo("real-u");
+    assertThat(row.getConnection()).isSameAs(connection);
+    assertThat(row.getStatus()).as("仍是 ALLOCATING 过渡态").isEqualTo(SlotStatus.ALLOCATING);
+    assertThat(row.getPrevStatus()).isNull();
+    assertThat(row.getStateChangedAt()).as("sweeper 阈值锚点不动").isEqualTo(staleStamp);
+    assertThat(row.getResourceGeneration()).as("资源代际只归 tx2 finalize 推进").isZero();
+
+    seedSlot("acq-6d", SlotStatus.ALLOCATED, null);
+    assertThatThrownBy(() -> service.persistAcquireWriteBack("acq-6d", out))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("expected ALLOCATING at persist write-back");
+  }
+
+  @Test
   @DisplayName("abortAcquire: ALLOCATING row deleted + audit ACQUIRE/FAILURE")
   void abortAcquire_deletesRowAndAuditsFailure() {
     SlotEntity slot = seedSlot("acq-7", SlotStatus.ALLOCATING, null);
 
     service.abortAcquire(
-        slot, new IllegalStateException("driver-down"), System.currentTimeMillis());
+        slot, new IllegalStateException("driver-down"), System.currentTimeMillis(), true);
 
     assertThat(slotStore.findById("acq-7")).isEmpty();
     AuditEventRecord audit = lastAudit();
@@ -760,11 +792,11 @@ class SlotServiceTransitionTest {
   @DisplayName("reconcileAllocating: row deleted; wrong status -> IllegalStateException")
   void reconcileAllocating_deletesRow_andRejectsWrongStatus() {
     seedSlot("rec-24a", SlotStatus.ALLOCATING, null);
-    service.reconcileAllocating("rec-24a");
+    service.reconcileAllocating("rec-24a", System.currentTimeMillis());
     assertThat(slotStore.findById("rec-24a")).isEmpty();
 
     seedSlot("rec-24b", SlotStatus.ALLOCATED, null);
-    assertThatThrownBy(() -> service.reconcileAllocating("rec-24b"))
+    assertThatThrownBy(() -> service.reconcileAllocating("rec-24b", System.currentTimeMillis()))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("expected ALLOCATING at reconcile");
   }
@@ -958,6 +990,7 @@ class SlotServiceTransitionTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            ServiceTestStubs.credentialGroupRepository(),
             env,
             auditService,
             mock(AgentOperationService.class),

@@ -17,9 +17,15 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.dto.Snapshot;
+import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.apache.hc.core5.util.Timeout;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,11 +35,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -66,6 +74,10 @@ class KailashSlotTest {
   }
 
   private static Slot esSlot(String slotId, String resourceName) {
+    return esSlot(slotId, resourceName, null);
+  }
+
+  private static Slot esSlot(String slotId, String resourceName, Instant expiresAt) {
     return new Slot(
         slotId,
         "elasticsearch",
@@ -74,7 +86,7 @@ class KailashSlotTest {
         Map.of("http", "http://es:9200"),
         userPassCredentials(),
         SlotStatus.PROVISIONED,
-        null,
+        expiresAt,
         null,
         null,
         Boolean.TRUE,
@@ -143,7 +155,7 @@ class KailashSlotTest {
   }
 
   @Test
-  void acquire_failsIfConnectionMissing() {
+  void acquire_connectionMissing_releasesSlotBeforeThrowing() {
     SlotControllerApi slotApi = mock(SlotControllerApi.class);
     SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
     ApiClient apiClient = mock(ApiClient.class);
@@ -168,6 +180,65 @@ class KailashSlotTest {
     assertThatThrownBy(() -> KailashSlot.forTesting(apiClient, slotApi, snapshotApi, esSpec()))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("connection");
+    verify(slotApi).release("slot-1");
+  }
+
+  @Test
+  void acquireWithoutSnapshot_connectionMissing_releasesSlotBeforeThrowing() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    Slot slotStub =
+        new Slot(
+            "slot-1",
+            "elasticsearch",
+            "tenant_demo_kb",
+            null,
+            null,
+            userPassCredentials(),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            Boolean.TRUE,
+            null);
+    when(slotApi.acquire(any(AcquireRequest.class))).thenReturn(slotStub);
+
+    assertThatThrownBy(
+            () -> KailashSlot.forTestingWithoutSnapshot(apiClient, slotApi, snapshotApi, esSpec()))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("connection");
+    verify(slotApi).release("slot-1");
+  }
+
+  @Test
+  void acquireWithoutSnapshot_connectionMissingAndSlotIdMissing_skipsRollbackRelease() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    Slot slotStub =
+        new Slot(
+            null,
+            "elasticsearch",
+            "tenant_demo_kb",
+            null,
+            null,
+            userPassCredentials(),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            Boolean.TRUE,
+            null);
+    when(slotApi.acquire(any(AcquireRequest.class))).thenReturn(slotStub);
+
+    assertThatThrownBy(
+            () -> KailashSlot.forTestingWithoutSnapshot(apiClient, slotApi, snapshotApi, esSpec()))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("connection");
+
+    verify(slotApi, never()).release(any());
+
   }
 
   @Test
@@ -191,7 +262,7 @@ class KailashSlotTest {
   }
 
   @Test
-  void acquire_failsIfSnapshotIdMissing() {
+  void acquire_snapshotIdMissing_releasesSlotBeforeThrowing() {
     SlotControllerApi slotApi = mock(SlotControllerApi.class);
     SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
     ApiClient apiClient = mock(ApiClient.class);
@@ -204,6 +275,7 @@ class KailashSlotTest {
     assertThatThrownBy(() -> KailashSlot.forTesting(apiClient, slotApi, snapshotApi, esSpec()))
         .isInstanceOf(AssertionError.class)
         .hasMessageContaining("snapshotId");
+    verify(slotApi).release("slot-1");
   }
 
   @Test
@@ -247,6 +319,291 @@ class KailashSlotTest {
     kailashSlot.close();
 
     verify(slotApi).release("slot-1");
+  }
+
+  @Test
+  void close_releaseAndClientCloseFailure_preservesReleaseAndSuppressesCloseFailure()
+      throws IOException {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb"),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+    RuntimeException releaseFailure = new IllegalStateException("release failed");
+    IOException closeFailure = new IOException("client close failed");
+    doThrow(releaseFailure).when(slotApi).release("slot-1");
+    doThrow(closeFailure).when(apiClient).close();
+
+    assertThatThrownBy(kailashSlot::close)
+        .isSameAs(releaseFailure)
+        .satisfies(error -> assertThat(error.getSuppressed()).containsExactly(closeFailure));
+    verify(apiClient).close();
+  }
+
+  @Test
+  void acquire_rollbackReleaseFailure_isAddedAsSuppressed() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    Slot slotStub =
+        new Slot(
+            "slot-1",
+            "elasticsearch",
+            "tenant_demo_kb",
+            null,
+            null,
+            userPassCredentials(),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            Boolean.TRUE,
+            null);
+    RuntimeException releaseFailure = new IllegalStateException("rollback release failed");
+    when(slotApi.acquire(any(AcquireRequest.class))).thenReturn(slotStub);
+    doThrow(releaseFailure).when(slotApi).release("slot-1");
+
+    assertThatThrownBy(() -> KailashSlot.forTesting(apiClient, slotApi, snapshotApi, esSpec()))
+        .isInstanceOfSatisfying(
+            AssertionError.class,
+            error -> assertThat(error.getSuppressed()).containsExactly(releaseFailure));
+  }
+
+  @Test
+  void release_successThenSecondCallFailsWithAlreadyReleased() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb"),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+
+    kailashSlot.release();
+
+    assertThatThrownBy(kailashSlot::release)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("already released");
+    verify(slotApi, times(1)).release("slot-1");
+  }
+
+  @Test
+  void release_apiFailure_resetsToActiveSoRetrySucceeds() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb"),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+    RuntimeException releaseFailure = new IllegalStateException("release failed");
+    doThrow(releaseFailure).doNothing().when(slotApi).release("slot-1");
+
+    assertThatThrownBy(kailashSlot::release).isSameAs(releaseFailure);
+    kailashSlot.release();
+
+    verify(slotApi, times(2)).release("slot-1");
+  }
+
+  @Test
+  void release_secondCallWhileFirstInFlight_failsWithReleasing() throws Exception {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb"),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+    CountDownLatch releaseEntered = new CountDownLatch(1);
+    CountDownLatch allowRelease = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              releaseEntered.countDown();
+              assertThat(allowRelease.await(5, TimeUnit.SECONDS)).isTrue();
+              return null;
+            })
+        .when(slotApi)
+        .release("slot-1");
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> firstRelease = executor.submit(kailashSlot::release);
+      assertThat(releaseEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+      assertThatThrownBy(kailashSlot::release)
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("being released");
+
+      allowRelease.countDown();
+      firstRelease.get(5, TimeUnit.SECONDS);
+      verify(slotApi, times(1)).release("slot-1");
+    } finally {
+      allowRelease.countDown();
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  void release_waitingCallKeepsBeingReleasedWhenFirstReleaseFails() throws Exception {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb"),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+    RuntimeException releaseFailure = new IllegalStateException("first release failed");
+    CountDownLatch releaseEntered = new CountDownLatch(1);
+    CountDownLatch allowFailure = new CountDownLatch(1);
+    doAnswer(
+            invocation -> {
+              releaseEntered.countDown();
+              assertThat(allowFailure.await(5, TimeUnit.SECONDS)).isTrue();
+              throw releaseFailure;
+            })
+        .when(slotApi)
+        .release("slot-1");
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      Future<?> firstRelease = executor.submit(kailashSlot::release);
+      assertThat(releaseEntered.await(5, TimeUnit.SECONDS)).isTrue();
+
+      assertThatThrownBy(kailashSlot::release)
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("being released");
+
+      allowFailure.countDown();
+      assertThatThrownBy(() -> firstRelease.get(5, TimeUnit.SECONDS)).hasCause(releaseFailure);
+      verify(slotApi, times(1)).release("slot-1");
+    } finally {
+      allowFailure.countDown();
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  void acquire_withClient_doesNotCloseCallerClientOnClose() throws Exception {
+    KailashClient client = mock(KailashClient.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    HttpExchange exchange = mock(HttpExchange.class);
+    when(client.apiClient()).thenReturn(apiClient);
+    when(apiClient.exchange()).thenReturn(exchange);
+    when(exchange.post(eq("/api/slots"), any(AcquireRequest.class), eq(Slot.class)))
+        .thenReturn(esSlot("slot-1", "tenant_demo_kb"));
+    when(exchange.post(
+            eq("/api/slots/slot-1/snapshot"), any(SnapshotCreateRequest.class), eq(Snapshot.class)))
+        .thenReturn(new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+
+    KailashSlot kailashSlot = KailashSlot.acquire(client, esSpec());
+
+    verify(exchange)
+        .post(
+            eq("/api/slots/slot-1/snapshot"), any(SnapshotCreateRequest.class), eq(Snapshot.class));
+    kailashSlot.close();
+    verify(apiClient, never()).close();
+    verify(client, never()).close();
+  }
+
+  @Test
+  void acquire_withBaseUrl_closesOwnClientOnClose() throws Exception {
+    KailashClient.Builder builder = mock(KailashClient.Builder.class);
+    KailashClient client = mock(KailashClient.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    HttpExchange exchange = mock(HttpExchange.class);
+    when(builder.timeout(Timeout.ofSeconds(30))).thenReturn(builder);
+    when(builder.build()).thenReturn(client);
+    when(client.apiClient()).thenReturn(apiClient);
+    when(apiClient.exchange()).thenReturn(exchange);
+    when(exchange.post(eq("/api/slots"), any(AcquireRequest.class), eq(Slot.class)))
+        .thenReturn(esSlot("slot-1", "tenant_demo_kb"));
+    when(exchange.post(
+            eq("/api/slots/slot-1/snapshot"), any(SnapshotCreateRequest.class), eq(Snapshot.class)))
+        .thenReturn(new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+
+    try (MockedStatic<KailashClient> kailash = mockStatic(KailashClient.class)) {
+      kailash
+          .when(() -> KailashClient.builder(any(String.class), any(Credentials.class)))
+          .thenReturn(builder);
+      KailashSlot kailashSlot =
+          KailashSlot.acquire(
+              "http://127.0.0.1:1", esSpec(), Credentials.password("root", "it-root-pwd"));
+
+      kailashSlot.close();
+    }
+
+    verify(apiClient).close();
+  }
+
+  @Test
+  void slotId_and_expiresAt_returnDtoValues() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            esSpec(),
+            esSlot("slot-1", "tenant_demo_kb", FIXED_INSTANT),
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+
+    assertThat(kailashSlot.slotId()).isEqualTo("slot-1");
+    assertThat(kailashSlot.expiresAt()).isEqualTo(FIXED_INSTANT);
+  }
+
+  @Test
+  void toString_masksQueryWhenAuthUrlHasNoPath() {
+    SlotControllerApi slotApi = mock(SlotControllerApi.class);
+    SnapshotControllerApi snapshotApi = mock(SnapshotControllerApi.class);
+    ApiClient apiClient = mock(ApiClient.class);
+    Slot slotStub =
+        new Slot(
+            "slot-1",
+            KailashSlot.CATEGORY_POSTGRESQL,
+            "tenant_demo_kb",
+            ClientTestConnection.of("postgresql", "pg", 5432),
+            Map.of("jdbcAuth", "jdbc:postgresql://role:SECRET@pg:5432?user=a&password=b"),
+            userPassCredentials(),
+            SlotStatus.PROVISIONED,
+            FIXED_INSTANT,
+            null,
+            null,
+            Boolean.TRUE,
+            null);
+    KailashSlot kailashSlot =
+        freshKailashSlot(
+            slotApi,
+            snapshotApi,
+            apiClient,
+            pgSpec(),
+            slotStub,
+            new Snapshot("snap-1", "slot-1", FIXED_INSTANT, true, null, null, null, null));
+
+    assertThat(kailashSlot.toString())
+        .contains("jdbc:postgresql://***@pg:5432?user=***&password=***")
+        .doesNotContain("SECRET", "user=a", "password=b");
   }
 
   @Test

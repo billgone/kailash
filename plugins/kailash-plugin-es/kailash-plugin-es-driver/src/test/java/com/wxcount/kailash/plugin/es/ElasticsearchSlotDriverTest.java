@@ -24,7 +24,9 @@ import co.elastic.clients.elasticsearch.indices.IndexState;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.es.driver.ElasticsearchSlotDriver;
 import com.wxcount.kailash.plugin.es.driver.EsPluginProperties;
@@ -42,9 +44,14 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -71,8 +78,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -80,6 +90,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ElasticsearchSlotDriverTest {
@@ -102,6 +113,7 @@ class ElasticsearchSlotDriverTest {
   private InstanceHandle instanceHandle;
   private InstanceDescriptor instance;
   private ElasticsearchSlotDriver driver;
+  private InMemoryCredentialGroupMembership groupMembership;
   private HttpServer mockEs;
   private String mockEsEndpoint;
   private InMemorySnapshotStore snapshotStore;
@@ -197,10 +209,11 @@ class ElasticsearchSlotDriverTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("elasticsearch", INSTANCE_NAME)).thenReturn(instanceHandle);
 
+    groupMembership = new InMemoryCredentialGroupMembership();
     driver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            groupMembership,
             new EsPluginProperties(),
             snapshotStore,
             h -> esClient,
@@ -332,7 +345,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver broken =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             snapshotStore,
             h -> esClient,
@@ -373,7 +386,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver interrupting =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             snapshotStore,
             h -> esClient,
@@ -404,7 +417,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver hanging =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             snapshotStore,
             h -> esClient,
@@ -432,7 +445,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver rotating =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> {
@@ -1190,7 +1203,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver lowDriver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             lowLimit,
             snapshotStore,
             h -> esClient,
@@ -1318,7 +1331,7 @@ class ElasticsearchSlotDriverTest {
     ElasticsearchSlotDriver failingDriver =
         new ElasticsearchSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new EsPluginProperties(),
             failingStore,
             h -> esClient,
@@ -1924,6 +1937,28 @@ class ElasticsearchSlotDriverTest {
   }
 
   @Test
+  void deprovision_groupRowMissing_cleansSharedObjects() throws Exception {
+    when(indicesClient.getIndexTemplate(any(java.util.function.Function.class)))
+        .thenThrow(new ElasticsearchException("/test", notFoundResponse()));
+    when(indicesClient.delete(any(java.util.function.Function.class))).thenAnswer(inv -> null);
+    ShellRequest base = shell(recoverySlot("kg-" + DERIVED_HEX + "-it_x"));
+    ShellRequest shared =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            base.tenantId(),
+            1L);
+
+    driver.deprovision(shared);
+
+    assertThat(requests).contains("DELETE /_security/user/ku_" + DERIVED_HEX);
+  }
+
+  @Test
   void deprovision_groupTemplateSweep_listEsError_throwsDeprovisionFailed() throws Exception {
     when(indicesClient.getIndexTemplate(any(java.util.function.Function.class)))
         .thenThrow(
@@ -2052,6 +2087,35 @@ class ElasticsearchSlotDriverTest {
                                     t.name("kg-" + DERIVED_HEX + "-t2")
                                         .indexTemplate(
                                             i -> i.indexPatterns("kg-x-*").composedOf("c"))))));
+  }
+
+  @Test
+  void acquire_rollbackGroupRowMissing_cleansSharedObjects() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(anyLong(), anyString(), any()))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.CREATE, "u1", "p1", null, List.of()));
+    doThrow(
+            new NotFoundException(
+                com.wxcount.kailash.sdk.error.SlotErrorCode.SLOT_NOT_FOUND, "gone"))
+        .when(membership)
+        .leave(anyLong(), anyString(), anyBoolean());
+    ElasticsearchSlotDriver rollbackDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    installStatusOverride(
+        (method, path) -> "PUT".equals(method) && path.startsWith("/_security/role/") ? 500 : null);
+    EsSlotSpec spec = new EsSlotSpec("it_x", null, null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(() -> rollbackDriver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec)))
+        .isInstanceOf(InternalErrorException.class);
   }
 
   @Test
@@ -2264,12 +2328,19 @@ class ElasticsearchSlotDriverTest {
   }
 
   private ShellRequest shell(Slot slot, EsSlotSpec spec) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null) {
+      groupMembership.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         EsSpecTranslator.toShellSpec(spec),
-        instanceHandle);
+        instanceHandle,
+        null,
+        null,
+        requested == null ? null : 1L);
   }
 
   private ShellRequest shell(Slot slot) {
@@ -2278,7 +2349,10 @@ class ElasticsearchSlotDriverTest {
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        instanceHandle);
+        instanceHandle,
+        null,
+        null,
+        slot.credentials() != null && !slot.credentials().username().startsWith("ku_") ? 1L : null);
   }
 
   private SeedRequest seedReq(Slot slot) {
@@ -2321,5 +2395,210 @@ class ElasticsearchSlotDriverTest {
         null,
         null,
         null);
+  }
+
+  @Test
+  void sharedReuse_usesGroupHexReturnedByJoin() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, SLOT_ID, "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "shared", "secret", "deadbeef", List.of()));
+    ElasticsearchSlotDriver sharedDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it", null, null, null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    AcquireResult result =
+        sharedDriver.acquire(
+            new ShellRequest(
+                SLOT_ID,
+                spec.resourceName(SLOT_ID),
+                null,
+                EsSpecTranslator.toShellSpec(spec),
+                instanceHandle,
+                null,
+                null,
+                42L));
+
+    assertThat(result.resourceName()).isEqualTo("kg-deadbeef-it");
+    assertThat(requests).noneMatch(r -> r.startsWith("PUT /_security/"));
+    verify(membership, never()).confirm(any(Long.class), anyString(), anyString(), any());
+  }
+
+  @Test
+  void sharedDeprovision_notLast_keepsUserRoleAndNamespaceObjects() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.leave(42L, SLOT_ID, true))
+        .thenReturn(new CredentialGroupLeaveResult(false, List.of("other")));
+    ElasticsearchSlotDriver sharedDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it", null, null, null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    sharedDriver.deprovision(
+        new ShellRequest(
+            SLOT_ID,
+            "kg-deadbeef-it",
+            "shared",
+            EsSpecTranslator.toShellSpec(spec),
+            instanceHandle,
+            null,
+            null,
+            42L));
+
+    verify(membership).leave(42L, SLOT_ID, true);
+    assertThat(requests).noneMatch(r -> r.startsWith("DELETE /_security/"));
+    assertThat(requests).noneMatch(r -> r.contains("_template"));
+  }
+
+  @Test
+  void sharedCreate_confirmFailure_rollbackDeletesActualIndexAndLeavesWithAccountCreated()
+      throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, SLOT_ID, "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.CREATE, "shared", "secret", null, List.of()));
+    doThrow(new IllegalStateException("confirm failed"))
+        .when(membership)
+        .confirm(42L, SLOT_ID, "secret", "aaaabbbb");
+    when(membership.leave(42L, SLOT_ID, true))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    java.util.concurrent.atomic.AtomicReference<String> deletedIndex =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    when(indicesClient.delete(any(java.util.function.Function.class)))
+        .thenAnswer(
+            inv -> {
+              java.util.function.Function<DeleteIndexRequest.Builder, DeleteIndexRequest.Builder>
+                  fn = inv.getArgument(0);
+              deletedIndex.set(
+                  fn.apply(new DeleteIndexRequest.Builder()).build().index().getFirst());
+              return null;
+            });
+    ElasticsearchSlotDriver sharedDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it", null, null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                sharedDriver.acquire(
+                    new ShellRequest(
+                        SLOT_ID,
+                        spec.resourceName(SLOT_ID),
+                        null,
+                        EsSpecTranslator.toShellSpec(spec),
+                        instanceHandle,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasStackTraceContaining("confirm failed");
+
+    assertThat(deletedIndex.get()).isEqualTo("kg-aaaabbbb-it");
+    verify(membership).leave(42L, SLOT_ID, true);
+  }
+
+  @Test
+  void sharedInProgress_throwsTransitionalWithoutDriverCalls() {
+    clearInvocations(esClient);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, SLOT_ID, "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.IN_PROGRESS, "shared", null, null, List.of()));
+    ElasticsearchSlotDriver sharedDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it", null, null, null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                sharedDriver.acquire(
+                    new ShellRequest(
+                        SLOT_ID,
+                        spec.resourceName(SLOT_ID),
+                        null,
+                        EsSpecTranslator.toShellSpec(spec),
+                        instanceHandle,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(CredentialGroupInProgressException.class)
+        .satisfies(
+            e ->
+                assertThat(((ConflictException) e).getErrorCode())
+                    .isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL))
+        .hasMessageContaining("42")
+        .hasMessageContaining(SLOT_ID);
+    assertThat(requests).isEmpty();
+    verifyNoInteractions(esClient);
+    verify(membership, never()).confirm(any(Long.class), anyString(), anyString(), any());
+    verify(membership, never())
+        .leave(any(Long.class), anyString(), org.mockito.ArgumentMatchers.anyBoolean());
+  }
+
+  @Test
+  void rollback_leaveFailure_keepsOriginalExceptionAndSharedSecurityObjects() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(42L, SLOT_ID, "secret"))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.CREATE, "shared", "secret", null, List.of()));
+    when(membership.leave(42L, SLOT_ID, true)).thenThrow(new IllegalStateException("leave failed"));
+    installStatusOverride(
+        (method, path) -> "PUT".equals(method) && path.startsWith("/_security/role/") ? 500 : null);
+    ElasticsearchSlotDriver sharedDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it", null, null, null);
+    spec.setRequestedCredentials(new SlotCredentials("shared", "secret", null));
+
+    assertThatThrownBy(
+            () ->
+                sharedDriver.acquire(
+                    new ShellRequest(
+                        SLOT_ID,
+                        spec.resourceName(SLOT_ID),
+                        null,
+                        EsSpecTranslator.toShellSpec(spec),
+                        instanceHandle,
+                        null,
+                        null,
+                        42L)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasStackTraceContaining("put role failed");
+    verify(indicesClient).delete(any(java.util.function.Function.class));
+    assertThat(requests).noneMatch(r -> r.startsWith("DELETE /_security/"));
   }
 }

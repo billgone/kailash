@@ -69,9 +69,10 @@ continue using the slot:
   snapshot's mappings and settings**, then the documents are re-indexed;
   without a suffix it is a no-op — kailash owns no index to restore into.
 - **release** — deletes the index named by `resourceName` (idempotent). For
-  namespace-only slots the name is the bare prefix — never a real index — so
-  nothing is deleted; **indices you created yourself under the prefix are not
-  cleaned up by kailash**.
+  a namespace-only slot that name is the bare prefix, so no single index is
+  selected. When the **last member of the group** is released, kailash deletes
+  every index matching the group prefix `kg-<hex>-*`, including indices you
+  created yourself, and removes the shared user, role and group templates.
 
 ## Seed fields
 
@@ -97,10 +98,13 @@ The acquire response carries:
   ```text
   http://<your-host>:49200
   ```
-- `credentials` — `username` + `password` of the slot user
-  (`ku_<8hex>` for a standalone slot, or your group username). The backing
-  role (`kr_<8hex>`) grants index access to `kg-<8hex>-*` — the same 8-hex
-  group id appears in the user, role and index prefix.
+- `credentials` — `username` + `password` of the slot user. For an
+  auto-derived standalone slot these are `ku_<8hex>` and its generated password,
+  the backing role is `kr_<8hex>`, and the index prefix is `kg-<8hex>-*`: the
+  same hex appears in all three names. For a shared group the username is your
+  group username (for example `alice`), the role is `kr_alice`, and the index
+  prefix uses the group's separate hex (`kg-deadbeef-*`); that hex is not part
+  of the user or role name.
 - `status`, `expiresAt` — the usual slot bookkeeping.
 
 Talk to the cluster over plain HTTP with basic auth.

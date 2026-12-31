@@ -17,8 +17,8 @@ import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,19 +56,19 @@ class RabbitmqSlotDriverConnectionGuardsAndErrorPathsTest {
           INSTANCE_NAME, "rabbitmq", null, "amqp://ut:5672", "http://ut:15672", true, 0L, 1, null);
 
   private RabbitmqAdmin admin;
-  private InMemoryCredentialGroupStore groupStore;
+  private InMemoryCredentialGroupMembership groupMembership;
   private RabbitmqSlotDriver driver;
 
   @BeforeEach
   void setUp() {
     admin = mock(RabbitmqAdmin.class);
-    groupStore = new InMemoryCredentialGroupStore();
+    groupMembership = new InMemoryCredentialGroupMembership();
     InstanceCatalog catalog = mock(InstanceCatalog.class);
     when(catalog.require("rabbitmq", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     driver =
         new RabbitmqSlotDriver(
             catalog,
-            groupStore,
+            groupMembership,
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> admin,
@@ -81,7 +81,7 @@ class RabbitmqSlotDriverConnectionGuardsAndErrorPathsTest {
   }
 
   @Test
-  @DisplayName("deprovision 组归零删 user 失败 → DEPROVISION_FAILED（vhost 已删、组计数已减）")
+  @DisplayName("deprovision 组归零删 user 失败 → DEPROVISION_FAILED（vhost 已删、leave 已完成）")
   void deprovision_deleteUserThrows_propagatesInternalError() {
     AcquireResult result = driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec()));
     doThrow(new RuntimeException("broker down")).when(admin).deleteUserIfExists(anyString());
@@ -96,7 +96,7 @@ class RabbitmqSlotDriverConnectionGuardsAndErrorPathsTest {
     RabbitmqSlotDriver restarted =
         new RabbitmqSlotDriver(
             catalogFor(INSTANCE_HANDLE),
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new RabbitmqPluginProperties(),
             new InMemorySnapshotStore(),
             h -> admin,
@@ -164,7 +164,7 @@ class RabbitmqSlotDriverConnectionGuardsAndErrorPathsTest {
     InOrder order = inOrder(admin);
     order.verify(admin).deleteVhostIfExists("kg-" + DERIVED_HEX);
     order.verify(admin).deleteUserIfExists("ku_" + DERIVED_HEX);
-    assertThat(groupStore.list("rabbitmq", INSTANCE_NAME)).isEmpty();
+    assertThat(groupMembership.events()).isEmpty();
   }
 
   private InstanceCatalog catalogFor(InstanceHandle handle) {

@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -21,11 +21,18 @@ pub enum StatsError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn health(configuration: &configuration::Configuration, slot_id: &str) -> Result<models::HealthProbe, Error<HealthError>> {
+pub async fn health(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+) -> Result<models::HealthProbe, Error<HealthError>> {
 
     let p_path_slot_id = slot_id;
 
-    let uri_str = format!("{}/api/slots/{slotId}/health", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/health",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -53,18 +60,32 @@ pub async fn health(configuration: &configuration::Configuration, slot_id: &str)
     } else {
         let content = resp.text().await?;
         let entity: Option<HealthError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn logs(configuration: &configuration::Configuration, slot_id: &str, page: Option<i32>, size: Option<i32>, query: Option<&str>) -> Result<models::LogsProbe, Error<LogsError>> {
+pub async fn logs(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+    page: Option<i32>,
+    size: Option<i32>,
+    query: Option<&str>,
+) -> Result<models::LogsProbe, Error<LogsError>> {
 
     let p_path_slot_id = slot_id;
     let p_query_page = page;
     let p_query_size = size;
     let p_query_query = query;
 
-    let uri_str = format!("{}/api/slots/{slotId}/logs", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/logs",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref param_value) = p_query_page {
@@ -101,15 +122,26 @@ pub async fn logs(configuration: &configuration::Configuration, slot_id: &str, p
     } else {
         let content = resp.text().await?;
         let entity: Option<LogsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn stats(configuration: &configuration::Configuration, slot_id: &str) -> Result<models::StatsProbe, Error<StatsError>> {
+pub async fn stats(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+) -> Result<models::StatsProbe, Error<StatsError>> {
 
     let p_path_slot_id = slot_id;
 
-    let uri_str = format!("{}/api/slots/{slotId}/stats", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/stats",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -137,6 +169,10 @@ pub async fn stats(configuration: &configuration::Configuration, slot_id: &str) 
     } else {
         let content = resp.text().await?;
         let entity: Option<StatsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

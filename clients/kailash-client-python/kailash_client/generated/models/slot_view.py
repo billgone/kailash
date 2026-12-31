@@ -22,13 +22,13 @@ class SlotView(BaseModel):
     connection: Optional[ResourceConnection] = None
     created_at: Optional[datetime] = Field(default=None, alias="createdAt")
     credentials: Optional[SlotCredentials] = None
-    expires_at: Optional[datetime] = Field(default=None, alias="expiresAt")
+    expires_at: datetime = Field(alias="expiresAt")
     owner_nick_name: Optional[StrictStr] = Field(default=None, alias="ownerNickName")
     owner_username: Optional[StrictStr] = Field(default=None, alias="ownerUsername")
     provider: Optional[StrictBool] = None
-    resource_name: Optional[StrictStr] = Field(default=None, alias="resourceName")
+    resource_name: StrictStr = Field(alias="resourceName")
     site: Optional[StrictStr] = None
-    slot_id: Optional[StrictStr] = Field(default=None, alias="slotId")
+    slot_id: StrictStr = Field(alias="slotId")
     status: Optional[StrictStr] = None
     tenant_id: Optional[StrictStr] = Field(default=None, alias="tenantId")
     urls: Optional[Dict[str, StrictStr]] = None

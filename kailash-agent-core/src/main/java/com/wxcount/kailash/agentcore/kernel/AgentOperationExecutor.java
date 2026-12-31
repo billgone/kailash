@@ -15,7 +15,9 @@ import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.contract.AgentMessages;
 import com.wxcount.kailash.cdprelay.remote.RemoteErrors;
+import com.wxcount.kailash.sdk.driver.AcquireCleanupFailure;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.driver.SlotDrivers;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
@@ -95,7 +97,7 @@ public class AgentOperationExecutor {
 
   private final Set<String> received = ConcurrentHashMap.newKeySet();
 
-  private final Set<String> inflightReported = ConcurrentHashMap.newKeySet();
+  private final Map<String, Integer> inflightReported = new ConcurrentHashMap<>();
 
   @SuppressWarnings("PMD.AvoidUsingVolatile")
   private volatile Consumer<List<AgentMessages.OpReport>> resultsSink;
@@ -157,19 +159,26 @@ public class AgentOperationExecutor {
   }
 
   private AgentMessages.OpReport reconcileReportOf(String operationId) {
+    inflightReported.merge(operationId, 1, Integer::sum);
     ReconcileReport report = reconcileReport(operationId);
     return switch (report.state()) {
       case COMPLETED -> {
+        clearInflightRegistration(operationId);
         AgentMessages.ResultRequest outcome = report.outcome();
         yield new AgentMessages.OpReport(
             operationId, "completed", outcome.status(), reconciledResultOf(outcome));
       }
-      case INFLIGHT -> {
-        inflightReported.add(operationId);
-        yield new AgentMessages.OpReport(operationId, "inflight", null, null);
+      case INFLIGHT -> new AgentMessages.OpReport(operationId, "inflight", null, null);
+      case NOT_RECEIVED -> {
+        clearInflightRegistration(operationId);
+        yield new AgentMessages.OpReport(operationId, "notReceived", null, null);
       }
-      case NOT_RECEIVED -> new AgentMessages.OpReport(operationId, "notReceived", null, null);
     };
+  }
+
+  private void clearInflightRegistration(String operationId) {
+    inflightReported.computeIfPresent(
+        operationId, (id, registrations) -> registrations <= 1 ? null : registrations - 1);
   }
 
   public List<AgentMessages.OpReport> drainCompletedReports() {
@@ -222,8 +231,7 @@ public class AgentOperationExecutor {
 
   private AgentMessages.ResultRequest executeSafely(AgentMessages.OperationView operation) {
     try {
-      AgentMessages.ResultRequest outcome =
-          compactOversizedOutcome(operation, executeAndReport(operation));
+      AgentMessages.ResultRequest outcome = executeAndReport(operation);
       if (STATUS_SUCCEEDED.equals(outcome.status())) {
         log.info("[kailash-agent] operation {} succeeded", operation.id());
       }
@@ -271,7 +279,8 @@ public class AgentOperationExecutor {
             AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.httpStatus(),
             AgentErrorCode.AGENT_RESPONSE_TOO_LARGE.messageKey(),
             "agent result too large for reconciliation",
-            new Object[] {bytes, maxMessageBytes, operation.op()});
+            new Object[] {bytes, maxMessageBytes, operation.op()},
+            null);
     return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
   }
 
@@ -331,8 +340,7 @@ public class AgentOperationExecutor {
           operation.slotId(),
           () -> {
             AgentMessages.ResultRequest outcome = executeSafely(operation);
-            received.remove(operation.id());
-            unconfirmed.put(operation.id(), new UnconfirmedEntry(outcome));
+            recordCompleted(operation.id(), outcome);
             reportCompletionIfAsked(operation.id(), outcome);
             return toRpcResponse(request.id(), outcome);
           });
@@ -367,14 +375,18 @@ public class AgentOperationExecutor {
         operation.instanceName());
     received.add(operation.id());
     AgentMessages.ResultRequest outcome = executeSafely(operation);
-    received.remove(operation.id());
-    unconfirmed.put(operation.id(), new UnconfirmedEntry(outcome));
+    recordCompleted(operation.id(), outcome);
     reportCompletionIfAsked(operation.id(), outcome);
     return toRpcResponse(request.id(), outcome);
   }
 
+  private void recordCompleted(String operationId, AgentMessages.ResultRequest outcome) {
+    unconfirmed.put(operationId, new UnconfirmedEntry(outcome));
+    received.remove(operationId);
+  }
+
   private void reportCompletionIfAsked(String operationId, AgentMessages.ResultRequest outcome) {
-    if (!inflightReported.remove(operationId)) {
+    if (inflightReported.remove(operationId) == null) {
       return;
     }
     Consumer<List<AgentMessages.OpReport>> sink = resultsSink;
@@ -387,8 +399,7 @@ public class AgentOperationExecutor {
               new AgentMessages.OpReport(
                   operationId, "completed", outcome.status(), reconciledResultOf(outcome))));
       log.info(
-          "[kailash-agent] operation {} result reported via agent.results (was inflight at"
-              + " reconcile)",
+          "[kailash-agent] operation {} result reported via agent.results (registered during reconcile)",
           operationId);
     } catch (Exception e) {
       log.warn(
@@ -437,18 +448,40 @@ public class AgentOperationExecutor {
   }
 
   public ReconcileReport reconcileReport(String operationId) {
+    if (received.contains(operationId)) {
+      return new ReconcileReport(ReconcileState.INFLIGHT, null);
+    }
     UnconfirmedEntry entry = unconfirmed.get(operationId);
     if (entry != null) {
       return new ReconcileReport(ReconcileState.COMPLETED, entry.result());
     }
-    return received.contains(operationId)
-        ? new ReconcileReport(ReconcileState.INFLIGHT, null)
-        : new ReconcileReport(ReconcileState.NOT_RECEIVED, null);
+    return new ReconcileReport(ReconcileState.NOT_RECEIVED, null);
   }
 
   public record ReconcileReport(ReconcileState state, AgentMessages.ResultRequest outcome) {}
 
   private record UnconfirmedEntry(AgentMessages.ResultRequest result) {}
+
+  private record ExecutionResult(
+      String result, ShellRequest acquireCleanup, AcquireResult acquireResult) {
+
+    static ExecutionResult withoutAcquireCleanup(String result) {
+      return new ExecutionResult(result, null, null);
+    }
+  }
+
+  private static final class AcquireResultAssemblyFailure extends InternalErrorException {
+    private static final long serialVersionUID = 1L;
+
+    private final RuntimeException original;
+    private final transient AcquireResult acquireResult;
+
+    private AcquireResultAssemblyFailure(RuntimeException original, AcquireResult acquireResult) {
+      super(SystemErrorCode.ILLEGAL_STATE, original);
+      this.original = original;
+      this.acquireResult = acquireResult;
+    }
+  }
 
   public enum ReconcileState {
     COMPLETED,
@@ -492,51 +525,107 @@ public class AgentOperationExecutor {
   }
 
   private AgentMessages.ResultRequest executeAndReport(AgentMessages.OperationView operation) {
+    ExecutionResult execution = null;
     try {
-      String result = execute(operation);
-      return new AgentMessages.ResultRequest(STATUS_SUCCEEDED, result);
+      execution = execute(operation);
+      AgentMessages.ResultRequest outcome =
+          compactOversizedOutcome(
+              operation, new AgentMessages.ResultRequest(STATUS_SUCCEEDED, execution.result()));
+      if (execution.acquireCleanup() != null
+          && STATUS_FAILED.equals(outcome.status())
+          && !deprovisionAfterAcquireFailure(execution.acquireCleanup(), "result-too-large")) {
+        outcome =
+            new AgentMessages.ResultRequest(
+                STATUS_FAILED, withAcquireRecovery(outcome.result(), execution.acquireResult()));
+      }
+      return outcome;
     } catch (Exception e) {
-      RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
+      Exception failure = e;
+      AcquireResult recovery = acquireRecoveryOf(e);
+      if (e instanceof AcquireResultAssemblyFailure assemblyFailure) {
+        recovery = assemblyFailure.acquireResult;
+        failure = assemblyFailure.original;
+      }
+      if (execution != null
+          && execution.acquireCleanup() != null
+          && !deprovisionAfterAcquireFailure(
+              execution.acquireCleanup(), "outcome-assembly-failed", failure)) {
+        recovery = execution.acquireResult;
+      }
+      RemoteErrors.ErrorPayload error = RemoteErrors.fromException(failure);
       log.warn(
           "[kailash-agent] operation {} failed, httpStatus={}, messageKey={}, message={}",
           operation.id(),
           error.httpStatus(),
           error.messageKey(),
           error.message(),
-          e);
-      return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
+          failure);
+      String result = mapper.writeValueAsString(error);
+      if (recovery != null) {
+        result = withAcquireRecovery(result, recovery);
+      }
+      return new AgentMessages.ResultRequest(STATUS_FAILED, result);
     }
   }
 
-  private String execute(AgentMessages.OperationView operation) {
+  private String withAcquireRecovery(String errorJson, AcquireResult acquireResult) {
+    ObjectNode error = (ObjectNode) mapper.readTree(errorJson);
+    ObjectNode recovery = error.putObject("acquireRecovery");
+    recovery.put("resourceName", acquireResult.resourceName());
+    if (acquireResult.credentials() == null) {
+      recovery.putNull("credentials");
+    } else {
+      ObjectNode credentials = recovery.putObject("credentials");
+      credentials.put("username", acquireResult.credentials().username());
+      credentials.put("password", acquireResult.credentials().password());
+      credentials.put("token", acquireResult.credentials().token());
+    }
+    return mapper.writeValueAsString(error);
+  }
+
+  private static AcquireResult acquireRecoveryOf(Throwable failure) {
+    for (Throwable suppressed : failure.getSuppressed()) {
+      if (suppressed instanceof AcquireCleanupFailure cleanupFailure) {
+        return cleanupFailure.acquireResult();
+      }
+    }
+    return null;
+  }
+
+  private ExecutionResult execute(AgentMessages.OperationView operation) {
     JsonNode payload = mapper.readTree(operation.payload());
     String category = textOrThrow(payload, "category", operation);
     InstanceHandle instance = catalog.require(category, operation.instanceName());
     return switch (operation.op()) {
       case OP_ACQUIRE -> acquire(operation, payload, category, instance);
-      case OP_PROVISION -> provision(operation, payload, category, instance);
+      case OP_PROVISION ->
+          ExecutionResult.withoutAcquireCleanup(provision(operation, payload, category, instance));
       case OP_DEPROVISION -> {
         kernel.deprovision(shellRequest(operation, payload, category, instance));
-        yield null;
+        yield ExecutionResult.withoutAcquireCleanup(null);
       }
-      case OP_SNAPSHOT -> snapshot(operation, payload, category, instance);
+      case OP_SNAPSHOT ->
+          ExecutionResult.withoutAcquireCleanup(snapshot(operation, payload, category, instance));
       case OP_RESTORE -> {
         restore(operation, payload, category, instance);
-        yield null;
+        yield ExecutionResult.withoutAcquireCleanup(null);
       }
       case OP_PROBE_HEALTH ->
-          mapper.writeValueAsString(
-              kernel.probeHealth(slotOf(operation, payload, category, instance)));
+          ExecutionResult.withoutAcquireCleanup(
+              mapper.writeValueAsString(
+                  kernel.probeHealth(slotOf(operation, payload, category, instance))));
       case OP_PROBE_LOGS ->
-          mapper.writeValueAsString(
-              kernel.probeLogs(
-                  shellRequest(operation, payload, category, instance),
-                  intOrThrow(payload, "page", operation),
-                  intOrThrow(payload, "size", operation),
-                  textOrNull(payload.get("query"))));
+          ExecutionResult.withoutAcquireCleanup(
+              mapper.writeValueAsString(
+                  kernel.probeLogs(
+                      shellRequest(operation, payload, category, instance),
+                      intOrThrow(payload, "page", operation),
+                      intOrThrow(payload, "size", operation),
+                      textOrNull(payload.get("query")))));
       case OP_PROBE_STATS ->
-          mapper.writeValueAsString(
-              kernel.probeStats(slotOf(operation, payload, category, instance)));
+          ExecutionResult.withoutAcquireCleanup(
+              mapper.writeValueAsString(
+                  kernel.probeStats(slotOf(operation, payload, category, instance))));
       case OP_RECONCILE -> {
 
         JsonNode slotsNode = payload.get("slots");
@@ -546,7 +635,8 @@ public class AgentOperationExecutor {
               "RECONCILE payload is missing slots array, instance=" + operation.instanceName());
         }
         List<Slot> reconcileSlots = List.of(mapper.treeToValue(slotsNode, Slot[].class));
-        yield mapper.writeValueAsString(kernel.reconcile(instance, reconcileSlots));
+        yield ExecutionResult.withoutAcquireCleanup(
+            mapper.writeValueAsString(kernel.reconcile(instance, reconcileSlots)));
       }
       default ->
           throw new BadRequestException(
@@ -559,7 +649,7 @@ public class AgentOperationExecutor {
     };
   }
 
-  private String acquire(
+  private ExecutionResult acquire(
       AgentMessages.OperationView operation,
       JsonNode payload,
       String category,
@@ -580,23 +670,20 @@ public class AgentOperationExecutor {
         category,
         instance.name(),
         snapshotRef == null ? "-" : snapshotRef);
-    AcquireResult out;
-    if (snapshotRef != null) {
-      out = kernel.acquireWithSnapshot(request, seedPayloadOf(payload), snapshotRef);
-    } else {
-      out = kernel.acquire(request);
+    AcquireResult out =
+        snapshotRef != null
+            ? kernel.acquireWithSnapshot(request, seedPayloadOf(payload), snapshotRef)
+            : kernel.acquire(request);
 
-      SeedPayload content = specModuleOf(category).toSeedPayload(spec);
-      if (content != null) {
-        log.info(
-            "[kailash-agent] kernel provision slotId={}, category={}, resource={}, identity=slot",
-            operation.slotId(),
-            category,
-            out.resourceName());
-        kernel.provision(inlineSeedRequest(operation, out, instance, request.tenantId()), content);
+    ShellRequest cleanupRequest = SlotDrivers.shellRequestAfterAcquire(request, out);
+    try {
+      return new ExecutionResult(mapper.writeValueAsString(out), cleanupRequest, out);
+    } catch (RuntimeException failure) {
+      if (!deprovisionAfterAcquireFailure(cleanupRequest, "result-serialization-failed", failure)) {
+        throw new AcquireResultAssemblyFailure(failure, out);
       }
+      throw failure;
     }
-    return mapper.writeValueAsString(out);
   }
 
   private String provision(
@@ -748,6 +835,7 @@ public class AgentOperationExecutor {
         spec == null
             ? new ShellSpec(null, null, null, null, null, null)
             : specModuleOf(category).toShellSpec(spec);
+    Long credentialGroupId = credentialGroupIdOf(payload, operation);
     return new ShellRequest(
         operation.slotId(),
         textOrThrow(payload, "resourceName", operation),
@@ -755,7 +843,23 @@ public class AgentOperationExecutor {
         shellSpec,
         instance,
         null,
-        textOrNull(payload.get("tenantId")));
+        textOrNull(payload.get("tenantId")),
+        credentialGroupId);
+  }
+
+  private static Long credentialGroupIdOf(JsonNode payload, AgentMessages.OperationView operation) {
+    JsonNode node = payload.get("credentialGroupId");
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    if (!node.canConvertToLong()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "operation payload for slot "
+              + operation.slotId()
+              + " has invalid credentialGroupId; expected a nullable integer");
+    }
+    return node.longValue();
   }
 
   private SlotSpec specOrNull(JsonNode payload) {
@@ -768,18 +872,49 @@ public class AgentOperationExecutor {
     return seedNode == null ? null : mapper.treeToValue(seedNode, SeedPayload.class);
   }
 
-  private static SeedRequest inlineSeedRequest(
-      AgentMessages.OperationView operation,
-      AcquireResult out,
-      InstanceHandle instance,
-      String tenantId) {
-    return new SeedRequest(
-        operation.slotId(),
-        out.resourceName(),
-        out.credentials(),
-        out.connection(),
-        instance,
-        tenantId);
+  private boolean deprovisionAfterAcquireFailure(ShellRequest cleanupRequest, String trigger) {
+    try {
+      kernel.deprovision(cleanupRequest);
+      log.info(
+          "[kailash-agent] acquire rollback deprovision succeeded, slotId={}, resource={},"
+              + " trigger={}",
+          cleanupRequest.slotId(),
+          cleanupRequest.resourceName(),
+          trigger);
+      return true;
+    } catch (RuntimeException cleanupFailure) {
+      log.error(
+          "[kailash-agent] acquire cleanup failed, slotId={}, resource={}",
+          cleanupRequest.slotId(),
+          cleanupRequest.resourceName(),
+          cleanupFailure);
+      return false;
+    }
+  }
+
+  @SuppressWarnings("PMD.CompareObjectsWithEquals")
+  private boolean deprovisionAfterAcquireFailure(
+      ShellRequest cleanupRequest, String trigger, Throwable failure) {
+    try {
+      kernel.deprovision(cleanupRequest);
+      log.info(
+          "[kailash-agent] acquire rollback deprovision succeeded, slotId={}, resource={},"
+              + " trigger={}",
+          cleanupRequest.slotId(),
+          cleanupRequest.resourceName(),
+          trigger);
+      return true;
+    } catch (RuntimeException cleanupFailure) {
+      log.error(
+          "[kailash-agent] acquire cleanup failed, slotId={}, resource={}",
+          cleanupRequest.slotId(),
+          cleanupRequest.resourceName(),
+          cleanupFailure);
+      if (cleanupFailure != failure) {
+        failure.addSuppressed(cleanupFailure);
+      }
+      return false;
+    }
   }
 
   private ResourceConnection connectionOrNull(JsonNode payload) {

@@ -65,7 +65,8 @@ class EmbeddedAgentDispatcherTest {
             new ShellSpec("sfx", null, null, null, null, null),
             new InstanceHandle("inst-1", CATEGORY, null, null, null, null, Map.of()),
             null,
-            "tenant-enrich");
+            "tenant-enrich",
+            61L);
     dispatcher.acquire(minimal);
 
     ArgumentCaptor<ShellRequest> captor = ArgumentCaptor.forClass(ShellRequest.class);
@@ -79,6 +80,7 @@ class EmbeddedAgentDispatcherTest {
     org.assertj.core.api.Assertions.assertThat(forwarded.slotUsername()).isEqualTo("slot-user");
     org.assertj.core.api.Assertions.assertThat(forwarded.spec()).isEqualTo(minimal.spec());
     org.assertj.core.api.Assertions.assertThat(forwarded.tenantId()).isEqualTo("tenant-enrich");
+    org.assertj.core.api.Assertions.assertThat(forwarded.credentialGroupId()).isEqualTo(61L);
   }
 
   @Test

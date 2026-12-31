@@ -20,6 +20,7 @@ import com.wxcount.kailash.agentcore.contract.AgentMessages;
 import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
+import com.wxcount.kailash.engine.slot.facade.CredentialGroupFacade;
 import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.auth.UserRole;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -66,6 +68,8 @@ class AgentConnectionRegistryTest {
   private final AgentRegistryFacade agentRegistryFacade = mock(AgentRegistryFacade.class);
   private final AgentReconcileFacade agentReconcileFacade = mock(AgentReconcileFacade.class);
   private final AgentMetricsFacade agentMetricsFacade = mock(AgentMetricsFacade.class);
+  private final CredentialGroupFacade credentialGroupFacade = mock(CredentialGroupFacade.class);
+  private final ExecutorService credentialGroupCallExecutor = mock(ExecutorService.class);
 
   private final AtomicReference<JsonRpcCallListener> callSlot = new AtomicReference<>();
   private final AtomicReference<BiConsumer<String, JsonRpcRequest>> notifySlot =
@@ -112,6 +116,8 @@ class AgentConnectionRegistryTest {
             agentRegistryFacade,
             agentReconcileFacade,
             agentMetricsFacade,
+            credentialGroupFacade,
+            credentialGroupCallExecutor,
 
             JsonMapper.builder()
                 .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)

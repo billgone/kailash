@@ -7,6 +7,7 @@ package com.wxcount.kailash.plugin.minio.driver;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.minio.MinioBucketSuffixValidator;
 import com.wxcount.kailash.plugin.minio.MinioConnection;
@@ -27,8 +28,11 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupRegistry;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.EndpointShapeValidator;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
@@ -49,10 +53,11 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
+import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 
@@ -72,7 +77,7 @@ public class MinioSlotDriver implements SlotDriver {
 
   private final InstanceCatalog catalog;
 
-  private final CredentialGroupStore groupStore;
+  private final CredentialGroupMembership groupMembership;
 
   private final MinioPluginProperties properties;
 
@@ -84,12 +89,12 @@ public class MinioSlotDriver implements SlotDriver {
 
   public MinioSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MinioPluginProperties properties,
       SnapshotStore snapshotStore) {
     this(
         catalog,
-        groupStore,
+        groupMembership,
         properties,
         snapshotStore,
         MinioInstanceClients::adminDataClient,
@@ -98,17 +103,22 @@ public class MinioSlotDriver implements SlotDriver {
 
   public MinioSlotDriver(
       InstanceCatalog catalog,
-      CredentialGroupStore groupStore,
+      CredentialGroupMembership groupMembership,
       MinioPluginProperties properties,
       SnapshotStore snapshotStore,
       Function<InstanceHandle, MinioClient> dataClientFactory,
       Function<InstanceHandle, MinioAdminClient> adminClientFactory) {
     this.catalog = catalog;
-    this.groupStore = groupStore;
+    this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.properties = properties;
     this.snapshotOps = new MinioSnapshotOps(snapshotStore, properties);
     this.clients = new MinioInstanceClients(dataClientFactory, adminClientFactory);
-    this.groupState = new MinioGroupState(groupStore);
+    this.groupState = new MinioGroupState();
+  }
+
+  @Override
+  public void prepareInstance(InstanceHandle instance) {
+
   }
 
   @Override
@@ -197,115 +207,139 @@ public class MinioSlotDriver implements SlotDriver {
     return endpoint.endsWith("/") ? endpoint.substring(0, endpoint.length() - 1) : endpoint;
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public AcquireResult acquire(ShellRequest req) {
     ShellSpec spec = req.spec();
-
     InstanceHandle instance = requireShellInstance(req);
-
     MinioConnection connection = MinioInstanceClients.connectionOf(instance);
     InstanceContext ctx = contextFor(instance);
-    String instanceName = instance.name();
     String suffix = spec.suffix();
-
-    synchronized (groupState.lock()) {
-      String tenantId = req.tenantId();
-      SlotCredentials requested = spec.requestedCredentials();
-
-      String[] derivedHex = new String[1];
-      CredentialGroupRegistry.GroupMembership membership =
-          ctx.groups()
-              .joinGroup(
-                  requested,
-                  () ->
-                      groupState.deriveNewGroupCredentials(
-                          ctx, instanceName, req.slotId(), derivedHex),
-                  tenantId);
-      boolean newGroup = membership.newGroup();
+    ReentrantLock lock = MinioGroupState.lockFor(instance);
+    lock.lock();
+    try {
+      GroupMembership membership = joinGroup(req, ctx);
       String accessKey = membership.username();
       String secretKey = membership.password();
-      String scopedGroupKey = MinioGroupState.groupKey(tenantId, accessKey);
-      ConcurrentMap<String, String> groupHexes = groupState.groupHexesFor(instanceName);
-      ConcurrentMap<String, Set<String>> groupBuckets = groupState.groupBucketsFor(instanceName);
-
-      String hex;
-      if (newGroup) {
-        hex =
-            requested == null
-                ? derivedHex[0]
-                : groupState.deriveGroupHex(ctx, instanceName, req.slotId());
-      } else {
-        hex = groupState.resolveReuseGroupHex(instanceName, tenantId, accessKey, groupHexes);
-      }
-
+      String hex = membership.groupHex();
       String policyName = POLICY_PREFIX + hex;
       String bucket = SlotNameDeriver.GROUP_PREFIX + hex + "-" + suffix;
-
-      Set<String> existingBuckets =
-          newGroup
-              ? Set.of()
-              : groupState.resolveExistingBuckets(
-                  ctx, instanceName, tenantId, accessKey, hex, groupBuckets);
-
+      Set<String> existingBuckets = Set.of();
+      boolean[] policyTouched = {false};
+      java.util.concurrent.atomic.AtomicBoolean accountCreated =
+          new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
       boolean bucketCreated = false;
       try {
-        if (newGroup) {
+        existingBuckets = scanBuckets(ctx, hex);
+        if (membership.createAccount()) {
           String adminAccessKey =
               instance.adminCredentials() == null ? null : instance.adminCredentials().username();
           groupState.createNewGroupOnInstance(
-              ctx, spec, adminAccessKey, accessKey, secretKey, policyName, existingBuckets, bucket);
+              ctx,
+              spec,
+              adminAccessKey,
+              accessKey,
+              secretKey,
+              policyName,
+              existingBuckets,
+              bucket,
+              () -> {
+                policyTouched[0] = true;
+              },
+              () -> {
+                accountCreated.set(true);
+                if (membership.shared()) {
+                  groupMembership.confirm(req.credentialGroupId(), req.slotId(), secretKey, hex);
+                }
+              });
         } else {
-
+          policyTouched[0] = true;
           ctx.adminClient()
               .addCannedPolicy(
                   policyName,
                   MinioGroupState.policyJson(MinioGroupState.bucketArns(existingBuckets, bucket)));
         }
-
         if (Boolean.TRUE.equals(spec.precreateResource())) {
           ctx.dataClient().makeBucket(MakeBucketArgs.builder().bucket(bucket).build());
           bucketCreated = true;
         }
       } catch (BadRequestException e) {
-
-        if (newGroup) {
-          ctx.groups().abandonGroup(accessKey, tenantId);
-        }
+        leaveGroup(req, membership, accountCreated.get());
         throw e;
       } catch (Exception e) {
         rollbackAcquire(
             ctx,
-            instanceName,
-            tenantId,
-            accessKey,
+            req,
+            membership,
             policyName,
-            newGroup,
             existingBuckets,
             bucket,
             bucketCreated,
+            accountCreated.get(),
+            policyTouched[0],
             e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
-      ctx.groups().confirmJoin(accessKey, tenantId);
-      if (newGroup) {
-
-        groupStore.saveGroupHex(CATEGORY_ID, instanceName, tenantId, accessKey, hex);
-        groupHexes.put(scopedGroupKey, hex);
-        groupBuckets.put(scopedGroupKey, ConcurrentHashMap.newKeySet());
-      }
-
-      groupBuckets.computeIfAbsent(scopedGroupKey, k -> ConcurrentHashMap.newKeySet()).add(bucket);
-      groupState.slotToBucket().put(req.slotId(), bucket);
-      groupState.slotToGroupFor(instanceName).put(req.slotId(), accessKey);
       log.info(
           "[minio-driver] acquire ok: slotId={}, instance={}, group={}, bucket={}",
           req.slotId(),
-          instanceName,
+          instance.name(),
           accessKey,
           bucket);
-
       return new AcquireResult(new SlotCredentials(accessKey, secretKey, null), bucket, connection);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private GroupMembership joinGroup(ShellRequest req, InstanceContext ctx) {
+    SlotCredentials requested = req.spec().requestedCredentials();
+    if (req.credentialGroupId() == null) {
+      String hex = groupState.deriveGroupHex(ctx, req.slotId());
+      SlotCredentials credentials =
+          requested != null
+              ? requested
+              : new SlotCredentials(
+                  USER_PREFIX + hex, UUID.randomUUID().toString().replace("-", ""), null);
+      return new GroupMembership(
+          true, false, false, credentials.username(), credentials.password(), hex);
+    }
+    CredentialGroupJoinResult result =
+        groupMembership.join(
+            req.credentialGroupId(),
+            req.slotId(),
+            requested == null
+                ? UUID.randomUUID().toString().replace("-", "")
+                : requested.password());
+    if (result.decision() == CredentialGroupJoinDecision.IN_PROGRESS) {
+      throw new CredentialGroupInProgressException(req.credentialGroupId(), req.slotId());
+    }
+    boolean create = result.decision() == CredentialGroupJoinDecision.CREATE;
+    String hex = create ? groupState.deriveGroupHex(ctx, req.slotId()) : result.groupHex();
+    if (!create && hex == null) {
+      throw new SystemException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "shared credential group join returned no group hex (missing group hex)");
+    }
+    return new GroupMembership(
+        create,
+        result.decision() == CredentialGroupJoinDecision.REUSE,
+        true,
+        result.username(),
+        result.password(),
+        hex);
+  }
+
+  private Set<String> scanBuckets(InstanceContext ctx, String hex) {
+    try {
+      return groupState.scanGroupBucketNames(ctx.dataClient(), hex);
+    } catch (Exception e) {
+      throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
+    }
+  }
+
+  private void leaveGroup(ShellRequest req, GroupMembership membership, boolean accountCreated) {
+    if (membership.shared()) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated);
     }
   }
 
@@ -343,99 +377,83 @@ public class MinioSlotDriver implements SlotDriver {
     }
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
   @Override
   public void deprovision(ShellRequest req) {
+    if (req.credentialGroupId() != null
+        && ("minio-bucket-" + req.slotId()).equals(req.resourceName())) {
+      groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      return;
+    }
     InstanceHandle instance = requireShellInstance(req);
     InstanceContext ctx = contextFor(instance);
-    String instanceName = instance.name();
     String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
-    String accessKey = groupState.resolveAccessKey(req, bucket, instanceName);
+    String accessKey = requireSlotUsername(req);
     try {
       MinioBucketOps.emptyAndRemoveBucket(ctx.dataClient(), bucket);
     } catch (Exception e) {
       log.error("[minio-driver] deprovision failed: slotId={}, bucket={}", req.slotId(), bucket, e);
-      log.warn(
-          "[minio-driver] deprovision failed to empty bucket, keeping dirty mapping slotId={}→bucket={} for later cleanup",
-          req.slotId(),
-          bucket);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
-
-    synchronized (groupState.lock()) {
-      String tenantId = req.tenantId();
-      String scopedGroupKey = MinioGroupState.groupKey(tenantId, accessKey);
-      ConcurrentMap<String, String> groupHexes = groupState.groupHexesFor(instanceName);
-      ConcurrentMap<String, Set<String>> groupBuckets = groupState.groupBucketsFor(instanceName);
-      boolean knownGroup = groupHexes.containsKey(scopedGroupKey);
-      if (knownGroup) {
-
-        Set<String> finalRemainingArns =
+    ReentrantLock lock = MinioGroupState.lockFor(instance);
+    lock.lock();
+    try {
+      String hex = SlotNameDeriver.hexOf(bucket);
+      Set<String> remainingArns;
+      try {
+        remainingArns =
             MinioGroupState.minusBucketArns(
                 MinioGroupState.bucketArns(
-                    groupBuckets.getOrDefault(scopedGroupKey, Set.of()), null),
+                    groupState.scanGroupBucketNames(ctx.dataClient(), hex), null),
                 bucket);
+      } catch (Exception e) {
+        throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
+      }
+      try {
+        if (!remainingArns.isEmpty()) {
+          ctx.adminClient()
+              .addCannedPolicy(POLICY_PREFIX + hex, MinioGroupState.policyJson(remainingArns));
+        }
+      } catch (Exception adminFailure) {
+        logDeprovisionDirty(req, bucket, adminFailure);
+        throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
+      }
+      boolean last;
+      try {
+        CredentialGroupLeaveResult result =
+            req.credentialGroupId() == null
+                ? new CredentialGroupLeaveResult(true, List.of())
+                : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
+        last = result.last();
+      } catch (NotFoundException missingGroup) {
+        last = true;
+      }
+      if (last) {
         try {
-          if (!finalRemainingArns.isEmpty()) {
-
-            ctx.adminClient()
-                .addCannedPolicy(
-                    POLICY_PREFIX + groupHexes.get(scopedGroupKey),
-                    MinioGroupState.policyJson(finalRemainingArns));
-          }
+          groupState.deleteUserIdempotently(ctx.adminClient(), accessKey);
+          groupState.removeCannedPolicyIdempotently(ctx.adminClient(), POLICY_PREFIX + hex);
         } catch (Exception adminFailure) {
-
           logDeprovisionDirty(req, bucket, adminFailure);
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
         }
-        boolean groupEmpty;
-        try {
-
-          groupEmpty = ctx.groups().leaveGroup(accessKey, tenantId);
-        } catch (SystemException groupMissing) {
-          log.info(
-              "[minio-driver] deprovision retry recovery: group {} not in registry (already zeroed and removed last time, cleanup failure left dirty mapping), idempotent re-delete",
-              accessKey);
-          groupEmpty = true;
-        }
-        if (groupEmpty) {
-          try {
-            groupState.deleteUserIdempotently(ctx.adminClient(), accessKey);
-            groupState.removeCannedPolicyIdempotently(
-                ctx.adminClient(), POLICY_PREFIX + groupHexes.get(scopedGroupKey));
-          } catch (Exception adminFailure) {
-            logDeprovisionDirty(req, bucket, adminFailure);
-            throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
-          }
-          groupHexes.remove(scopedGroupKey);
-          groupBuckets.remove(scopedGroupKey);
-        } else {
-          groupBuckets.getOrDefault(scopedGroupKey, Set.of()).remove(bucket);
-        }
-      } else {
-
-        Set<String> finalRemainingArns =
-            MinioGroupState.minusBucketArns(
-                groupState.scanGroupBucketArns(ctx.dataClient(), bucket), bucket);
-        if (finalRemainingArns.isEmpty()) {
-          try {
-            groupState.deleteUserIdempotently(ctx.adminClient(), accessKey);
-            groupState.removeCannedPolicyIdempotently(
-                ctx.adminClient(), POLICY_PREFIX + SlotNameDeriver.hexOf(bucket));
-          } catch (Exception adminFailure) {
-            logDeprovisionDirty(req, bucket, adminFailure);
-            throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
-          }
-        }
       }
+    } finally {
+      lock.unlock();
     }
-    groupState.slotToBucket().remove(req.slotId());
-    groupState.slotToGroupFor(instanceName).remove(req.slotId());
     log.info(
         "[minio-driver] deprovision ok: slotId={}, instance={}, bucket={}",
         req.slotId(),
-        instanceName,
+        instance.name(),
         bucket);
+  }
+
+  private static String requireSlotUsername(ShellRequest req) {
+    if (req.slotUsername() == null) {
+      throw new SystemException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "minio deprovision cannot locate credential group: requires slotUsername, slotId="
+              + req.slotId());
+    }
+    return req.slotUsername();
   }
 
   private void logDeprovisionDirty(ShellRequest req, String bucket, Exception adminFailure) {
@@ -587,52 +605,74 @@ public class MinioSlotDriver implements SlotDriver {
   }
 
   private InstanceContext contextFor(InstanceHandle instance) {
-    return new InstanceContext(
-        clients.dataClientFor(instance),
-        clients.adminClientFor(instance),
-        groupState.groupsFor(instance));
+    return new InstanceContext(clients.dataClientFor(instance), clients.adminClientFor(instance));
   }
+
+  private record GroupMembership(
+      boolean createAccount,
+      boolean reuse,
+      boolean shared,
+      String username,
+      String password,
+      String groupHex) {}
 
   private void rollbackAcquire(
       InstanceContext ctx,
-      String instanceName,
-      String tenantId,
-      String accessKey,
+      ShellRequest req,
+      GroupMembership membership,
       String policyName,
-      boolean newGroup,
       Set<String> existingBuckets,
       String bucket,
       boolean bucketCreated,
+      boolean accountCreated,
+      boolean policyTouched,
       Exception cause) {
     log.error(
-        "[minio-driver] acquire failed, rolling back: instance={}, group={}, newGroup={}, bucket={}, bucketCreated={}",
-        instanceName,
-        accessKey,
-        newGroup,
+        "[minio-driver] acquire failed, rolling back: slotId={}, group={}, bucket={}, createAccount={}",
+        req.slotId(),
+        membership.username(),
         bucket,
-        bucketCreated,
+        membership.createAccount(),
         cause);
     if (bucketCreated) {
-
       try {
         MinioBucketOps.emptyAndRemoveBucket(ctx.dataClient(), bucket);
-      } catch (Exception bucketCleanupFailure) {
+      } catch (Exception cleanupFailure) {
         log.error(
-            "[minio-driver] acquire rollback failed to delete bucket (orphan bucket may remain, manual cleanup required): bucket={}",
+            "[minio-driver] acquire rollback failed to delete bucket: bucket={}",
             bucket,
-            bucketCleanupFailure);
+            cleanupFailure);
       }
     }
-    if (newGroup) {
-      adminClientQuietly(
-          () -> ctx.adminClient().removeCannedPolicy(policyName),
-          "acquire rollback delete policy",
-          policyName);
-      adminClientQuietly(
-          () -> ctx.adminClient().deleteUser(accessKey), "acquire rollback delete user", accessKey);
-      ctx.groups().abandonGroup(accessKey, tenantId);
-    } else {
-
+    boolean last = !membership.shared();
+    if (membership.shared()) {
+      try {
+        last = groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated).last();
+      } catch (NotFoundException missingGroup) {
+        last = true;
+      } catch (RuntimeException leaveFailure) {
+        log.error(
+            "[minio-driver] acquire rollback leave failed: slotId={}, credentialGroupId={}",
+            req.slotId(),
+            req.credentialGroupId(),
+            leaveFailure);
+        last = false;
+      }
+    }
+    if (last) {
+      if (policyTouched) {
+        adminClientQuietly(
+            () -> groupState.removeCannedPolicyIdempotently(ctx.adminClient(), policyName),
+            "acquire rollback delete policy",
+            policyName);
+      }
+      if (accountCreated) {
+        adminClientQuietly(
+            () -> groupState.deleteUserIdempotently(ctx.adminClient(), membership.username()),
+            "acquire rollback delete user",
+            membership.username());
+      }
+    } else if (policyTouched) {
       adminClientQuietly(
           () ->
               ctx.adminClient()
@@ -661,22 +701,5 @@ public class MinioSlotDriver implements SlotDriver {
   @FunctionalInterface
   private interface AdminAction {
     void run() throws Exception;
-  }
-
-  Map<String, String> debugGroupsByAccessKey() {
-    return groupState.debugGroupsByAccessKey();
-  }
-
-  Map<String, String> debugSlotToBucket() {
-    return groupState.debugSlotToBucket();
-  }
-
-  Map<String, String> debugSlotToGroup() {
-    return groupState.debugSlotToGroup();
-  }
-
-  @Override
-  public void prepareInstance(InstanceHandle instance) {
-
   }
 }

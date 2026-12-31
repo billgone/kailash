@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -15,7 +15,16 @@ pub enum ListSamplesError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn list_hourly(configuration: &configuration::Configuration, category: Option<Vec<String>>, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>, page: Option<i32>, size: Option<i32>, sort: Option<&str>, owner: Option<&str>) -> Result<models::SlotStatsHourlyPage, Error<ListHourlyError>> {
+pub async fn list_hourly(
+    configuration: &configuration::Configuration,
+    category: Option<Vec<String>>,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    page: Option<i32>,
+    size: Option<i32>,
+    sort: Option<&str>,
+    owner: Option<&str>,
+) -> Result<models::SlotStatsHourlyPage, Error<ListHourlyError>> {
 
     let p_query_category = category;
     let p_query_from = from;
@@ -30,8 +39,21 @@ pub async fn list_hourly(configuration: &configuration::Configuration, category:
 
     if let Some(ref param_value) = p_query_category {
         req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("category".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("category", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            "multi" => req_builder.query(
+                &param_value
+                    .into_iter()
+                    .map(|p| ("category".to_owned(), p.to_string()))
+                    .collect::<Vec<(std::string::String, std::string::String)>>(),
+            ),
+            _ => req_builder.query(&[(
+                "category",
+                &param_value
+                    .into_iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<String>>()
+                    .join(",")
+                    .to_string(),
+            )]),
         };
     }
     if let Some(ref param_value) = p_query_from {
@@ -77,11 +99,25 @@ pub async fn list_hourly(configuration: &configuration::Configuration, category:
     } else {
         let content = resp.text().await?;
         let entity: Option<ListHourlyError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn list_samples(configuration: &configuration::Configuration, slot_id: Option<&str>, category: Option<Vec<String>>, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>, page: Option<i32>, size: Option<i32>, sort: Option<&str>, owner: Option<&str>) -> Result<models::SlotStatsSamplePage, Error<ListSamplesError>> {
+pub async fn list_samples(
+    configuration: &configuration::Configuration,
+    slot_id: Option<&str>,
+    category: Option<Vec<String>>,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    page: Option<i32>,
+    size: Option<i32>,
+    sort: Option<&str>,
+    owner: Option<&str>,
+) -> Result<models::SlotStatsSamplePage, Error<ListSamplesError>> {
 
     let p_query_slot_id = slot_id;
     let p_query_category = category;
@@ -100,8 +136,21 @@ pub async fn list_samples(configuration: &configuration::Configuration, slot_id:
     }
     if let Some(ref param_value) = p_query_category {
         req_builder = match "multi" {
-            "multi" => req_builder.query(&param_value.into_iter().map(|p| ("category".to_owned(), p.to_string())).collect::<Vec<(std::string::String, std::string::String)>>()),
-            _ => req_builder.query(&[("category", &param_value.into_iter().map(|p| p.to_string()).collect::<Vec<String>>().join(",").to_string())]),
+            "multi" => req_builder.query(
+                &param_value
+                    .into_iter()
+                    .map(|p| ("category".to_owned(), p.to_string()))
+                    .collect::<Vec<(std::string::String, std::string::String)>>(),
+            ),
+            _ => req_builder.query(&[(
+                "category",
+                &param_value
+                    .into_iter()
+                    .map(|p| p.to_string())
+                    .collect::<Vec<String>>()
+                    .join(",")
+                    .to_string(),
+            )]),
         };
     }
     if let Some(ref param_value) = p_query_from {
@@ -147,6 +196,10 @@ pub async fn list_samples(configuration: &configuration::Configuration, slot_id:
     } else {
         let content = resp.text().await?;
         let entity: Option<ListSamplesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

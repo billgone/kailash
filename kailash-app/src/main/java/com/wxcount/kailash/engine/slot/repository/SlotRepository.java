@@ -117,4 +117,12 @@ public interface SlotRepository
       String owner, String category, String idempotencyKey);
 
   List<SlotEntity> findByStatusIn(Collection<SlotStatus> statuses);
+
+  List<SlotEntity> findByCredentialGroupIdAndCredentialGroupLeftAtIsNullAndStatusNot(
+      Long credentialGroupId, SlotStatus status);
+
+  boolean existsByCredentialGroupId(Long credentialGroupId);
+
+  List<SlotEntity> findByCredentialGroupIdAndStatusOrderByCreatedAtAscSlotIdAsc(
+      Long credentialGroupId, SlotStatus status);
 }

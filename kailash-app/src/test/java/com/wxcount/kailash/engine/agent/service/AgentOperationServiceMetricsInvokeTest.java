@@ -12,6 +12,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import java.time.Duration;
 import java.util.NoSuchElementException;
@@ -35,6 +36,7 @@ class AgentOperationServiceMetricsInvokeTest {
   private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
   private final OperationRepository repository = mock(OperationRepository.class);
+  private final SlotRepository slotRepository = mock(SlotRepository.class);
   private final SnapshotRepository snapshotRepository = mock(SnapshotRepository.class);
   private final AuditService auditService = mock(AuditService.class);
   private final AuditEventRepository auditEventRepository = mock(AuditEventRepository.class);
@@ -61,6 +63,7 @@ class AgentOperationServiceMetricsInvokeTest {
   private AgentOperationService newService() {
     return new AgentOperationService(
         repository,
+        slotRepository,
         snapshotRepository,
         new AgentOperationProperties(),
         new EmbeddedAgentProperties(),

@@ -91,6 +91,11 @@ class SpecModuleDefaultMethodTest {
   }
 
   @Test
+  void usesGroupHex_defaultIsFalse() {
+    assertThat(module.usesGroupHex()).isFalse();
+  }
+
+  @Test
   void gaugeFields_defaultIsEmptyList() {
 
     assertThat(module.gaugeFields()).isEmpty();

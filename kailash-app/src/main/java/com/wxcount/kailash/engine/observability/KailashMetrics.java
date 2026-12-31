@@ -83,6 +83,14 @@ public class KailashMetrics {
     }
   }
 
+  public void recordCredentialGroupOperation(String operation, String outcome, long durationMs) {
+    Timer.builder("kailash.slot.credential-group.operation")
+        .tag("operation", operation)
+        .tag("outcome", outcome)
+        .register(registry)
+        .record(durationMs, TimeUnit.MILLISECONDS);
+  }
+
   public void recordAcquire(long durationMs) {
     slotAcquireTimer.record(durationMs, TimeUnit.MILLISECONDS);
   }

@@ -11,8 +11,9 @@ contents, visibility, and lifetimes are covered in [Snapshots](../concepts/snaps
 
 ## The main line: seed → snapshot → stamp out
 
-**Step 1 — acquire with an inline seed.** The seed rides in the spec, so the
-slot lands at `PROVISIONED` already loaded:
+**Step 1 — acquire with a seed in the request.** The seed rides in the spec.
+The engine creates the shell, writes back the real resource details, runs a separate
+provision, and finalizes the slot. The slot is returned at `PROVISIONED`:
 
 The Kailash API curl examples require `curl` and `jq`. Replace `<user>` and `<password>` with your Kailash account credentials. The token is valid for 12 hours; log in again after it expires.
 
@@ -66,18 +67,23 @@ JSON
 ```
 
 The response contains a new `slotId`, schema, and credentials, at
-`PROVISIONED` with the snapshot's data. Use the template request on the next
-run instead of repeating table creation and row inserts.
+`PROVISIONED` with the snapshot's data. On this path,
+`acquireWithSnapshot` calls provision after acquiring the shell and restoring the
+snapshot; the engine does not call `driverProvisionAfterAcquire` again. Use the
+template request on the next run instead of repeating table creation and row
+inserts.
 
 ## Snapshot + seed in one acquire
 
-You can pass both `snapshotId` and an inline `seed`. The order is fixed:
-**restore the snapshot, then execute the seed**. The seed is not limited to
-appending data. The slot is returned as `PROVISIONED` after both steps succeed.
+You can pass both `snapshotId` and a `seed` in the request. The order is fixed:
+**restore the snapshot, then execute the seed**. `acquireWithSnapshot` calls
+provision after acquiring the shell and restoring the snapshot; the engine does
+not repeat that call. The seed is not limited to appending data. The slot is
+returned as `PROVISIONED` after both steps succeed.
 
 ## Seed request limits { #seed-request-limits }
 
-Both inline seeds in `acquire` and seeds sent to `POST /api/slots/{slotId}/provision`
+Both seeds in `acquire` requests and seeds sent to `POST /api/slots/{slotId}/provision`
 are checked before any state change or driver call. The serialized seed JSON
 must be at most **64 MiB** and contain at most **10,000 entries** by default.
 RabbitMQ counts exchanges, queues and bindings together.

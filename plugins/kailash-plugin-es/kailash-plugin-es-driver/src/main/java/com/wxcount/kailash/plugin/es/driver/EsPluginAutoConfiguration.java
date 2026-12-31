@@ -6,7 +6,7 @@ package com.wxcount.kailash.plugin.es.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import org.springframework.beans.factory.ObjectProvider;
@@ -24,15 +24,13 @@ public class EsPluginAutoConfiguration {
   ElasticsearchSlotDriver esSlotDriver(
       InstanceCatalog catalog,
       EsPluginProperties properties,
-      ObjectProvider<CredentialGroupStore> groupStoreProvider,
+      ObjectProvider<CredentialGroupMembership> groupMembershipProvider,
       ObjectProvider<SnapshotStore> snapshotStoreProvider) {
-    CredentialGroupStore groupStore = groupStoreProvider.getIfAvailable();
-    if (groupStore == null) {
+    CredentialGroupMembership membership = groupMembershipProvider.getIfAvailable();
+    if (membership == null) {
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE,
-          "CredentialGroupStore bean missing — elasticsearch plugin requires kailash-app's "
-              + "JpaCredentialGroupStore (driver UT: construct the driver manually with new "
-              + "InMemoryCredentialGroupStore())");
+          "host-provided CredentialGroupMembership bean missing — plugin requires app CredentialGroupFacade or standalone agent RemoteCredentialGroupMembership");
     }
     SnapshotStore snapshotStore = snapshotStoreProvider.getIfAvailable();
     if (snapshotStore == null) {
@@ -42,6 +40,6 @@ public class EsPluginAutoConfiguration {
               + "FileSystemSnapshotStore (driver UT: construct the driver manually with an in-memory "
               + "SnapshotStore stub)");
     }
-    return new ElasticsearchSlotDriver(catalog, groupStore, properties, snapshotStore);
+    return new ElasticsearchSlotDriver(catalog, membership, properties, snapshotStore);
   }
 }

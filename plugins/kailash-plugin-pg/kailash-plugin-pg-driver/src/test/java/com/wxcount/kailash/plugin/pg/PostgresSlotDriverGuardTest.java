@@ -23,10 +23,10 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
@@ -46,7 +46,6 @@ import org.postgresql.PGConnection;
 import org.postgresql.copy.CopyManager;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
-import org.springframework.dao.NonTransientDataAccessResourceException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -150,7 +149,7 @@ class PostgresSlotDriverGuardTest {
     driver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new PgPluginProperties(),
             store,
             handle -> jdbc,
@@ -231,7 +230,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver seedConnDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -264,7 +263,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver seedConnDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -321,7 +320,7 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
-  void acquire_initialDropSchemaFails_rollbackCleanupAlsoFails() {
+  void acquire_batchExecuteFails_beforeResourcesConfirmed_doesNotDropResources() {
     doThrow(new DataAccessException("drop boom") {})
         .when(jdbc)
         .execute(any(ConnectionCallback.class));
@@ -333,10 +332,8 @@ class PostgresSlotDriverGuardTest {
                     shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
         .isInstanceOf(InternalErrorException.class);
 
-    String schema = "kg_" + DERIVED_HEX + "_it_x";
-
-    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
-    verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
+    verify(jdbc, never()).execute(startsWith("DROP SCHEMA"));
+    verify(jdbc, never()).execute(startsWith("DROP ROLE"));
   }
 
   @Test
@@ -502,7 +499,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver failingDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new PgPluginProperties(),
             failingStore,
             handle -> jdbc,
@@ -959,7 +956,7 @@ class PostgresSlotDriverGuardTest {
   private PostgresSlotDriver restoreDriver(Connection conn) {
     return new PostgresSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new PgPluginProperties(),
         store,
         handle -> jdbc,
@@ -971,7 +968,7 @@ class PostgresSlotDriverGuardTest {
   private PostgresSlotDriver restoreDriverNoConnection(SnapshotStore snapshotStore) {
     return new PostgresSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new PgPluginProperties(),
         snapshotStore,
         handle -> jdbc,
@@ -985,7 +982,7 @@ class PostgresSlotDriverGuardTest {
   private PostgresSlotDriver restoreDriverConnectFails() {
     return new PostgresSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         new PgPluginProperties(),
         store,
         handle -> jdbc,
@@ -1045,7 +1042,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver slotCredDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new com.wxcount.kailash.plugin.pg.driver.PgPluginProperties(),
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1080,7 +1077,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver nullExtDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             props,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1091,31 +1088,6 @@ class PostgresSlotDriverGuardTest {
         .hasMessageContaining("invalid extension name");
 
     verify(jdbc, never()).execute(anyString());
-  }
-
-  @Test
-  void acquire_grantVerificationNotEffective_throwsProvisionFailedAndRollsBack() {
-    Slot slot = newSlot(SLOT_ID, "placeholder");
-
-    doThrow(
-            new NonTransientDataAccessResourceException(
-                "createSchemaPrivilege=true but GRANT CREATE ON DATABASE did not take effect"))
-        .when(jdbc)
-        .execute(any(ConnectionCallback.class));
-
-    assertThatThrownBy(
-            () ->
-                driver.acquire(
-                    shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), Boolean.TRUE))))
-        .isInstanceOf(InternalErrorException.class)
-        .hasCauseInstanceOf(NonTransientDataAccessResourceException.class)
-        .extracting(e -> ((InternalErrorException) e).getErrorCode())
-        .isEqualTo(SlotErrorCode.PROVISION_FAILED);
-
-    String schema = "kg_" + DERIVED_HEX + "_it_x";
-
-    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
-    verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
   }
 
   @Test
@@ -1151,7 +1123,7 @@ class PostgresSlotDriverGuardTest {
     PostgresSlotDriver nullDumpDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             new PgPluginProperties(),
             store,
             handle -> jdbc,

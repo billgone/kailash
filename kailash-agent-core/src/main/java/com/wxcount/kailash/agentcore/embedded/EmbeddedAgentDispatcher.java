@@ -149,7 +149,8 @@ public class EmbeddedAgentDispatcher implements SlotDriver {
         req.spec(),
         full,
         req.consumerSpec(),
-        req.tenantId());
+        req.tenantId(),
+        req.credentialGroupId());
   }
 
   private SeedRequest enrich(SeedRequest req) {

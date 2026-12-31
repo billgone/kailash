@@ -9,3 +9,4 @@ export * from "./models";
 export { KailashClient, KailashClientBuilder } from "./client";
 export { Credentials } from "./credentials";
 export { KailashApiError } from "./errors";
+export { KailashSlot, SlotStateError } from "./slot";

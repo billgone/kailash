@@ -340,12 +340,13 @@ class AgentMetricsFacadeTest {
       interrupter.start();
 
       AgentMetricsRefreshResponse response = virtualExecutorFacade.refresh(null);
+      boolean interrupted = Thread.interrupted();
       interrupter.join();
 
       assertThat(response.results().get(0).reason()).isEqualTo("timeout");
       assertThat(response.results().get(0).outcome()).isEqualTo("failed");
       assertThat(response.results().get(0).elapsedMs()).as("打断腿未等满窗，elapsedMs 记 0").isZero();
-      assertThat(Thread.interrupted()).as("中断标志应被 await 恢复给调用方").isTrue();
+      assertThat(interrupted).as("中断标志应被 await 恢复给调用方").isTrue();
     } finally {
       executor.shutdownNow();
       Thread.interrupted();

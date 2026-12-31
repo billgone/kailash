@@ -151,37 +151,43 @@ sweeper 在测试中途回收 slot 就是经典的"一分钟前还好用"事故�
 
 | 语言 | 安装 | 构造 | 释放 |
 |---|---|---|---|
-| Java | `com.wxcount:kailash-client-java`（Maven） | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `finally` 里 `slots.release(slotId)` |
-| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `finally` 里 `client.slots.release(id)` |
-| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await client.slots.release({slotId})` |
-| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`；纯 Node 用深层导入 `kailash-client-js/wrapper` | 回调式——包一层 Promise，形状相同 |
-| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))`，再 `Build(ctx)` | `defer` 里 `client.SlotControllerAPI.Release(ctx, id).Execute()` |
-| Rust | `kailash-client = "X.Y.Z"`（cargo） | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `let slot_id = slot.slot_id.clone().unwrap_or_default();`，再 `slot_controller_api::release(&client.configuration, &slot_id).await?;`——没有 `finally`，每条退出路径都要调 |
+| Java | `com.wxcount:kailash-client-java`（Maven） | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `KailashSlot.acquire(client, spec)`，再 `slot.release()` |
+| Python | `pip install kailash-client` | `KailashClient.builder(url, Credentials.password(u, p)).build()` | `KailashSlot.acquire(client, request)`，再 `slot.release()` |
+| TypeScript | `npm i kailash-client-ts` | `await KailashClient.builder(url, Credentials.password(u, p)).build()` | `await KailashSlot.acquire(client, request)`，再 `await slot.release()` |
+| JavaScript | `npm i kailash-client-js` | `await KailashClient.builder(url, Credentials.password(u, p)).build()`；纯 Node 用深层导入 `kailash-client-js/wrapper` | 从 `kailash-client-js/slot` 导入 `KailashSlot`，`await KailashSlot.acquire(client, request)`，再 `await slot.release()` |
+| Go | `go get github.com/billgone/kailash/clients/kailash-client-go` | `NewKailashClientBuilder(url, Password(u, p))`，再 `Build(ctx)` | `AcquireSlot(ctx, client, request)`，再 `slot.Release(ctx)` |
+| Rust | `kailash-client = "X.Y.Z"`（cargo） | `KailashClient::builder(url, Credentials::Password { username, password }).build().await?` | `KailashSlot::acquire(&client, request).await?`，再 `slot.release().await?` |
 
-端到端的往返（以 redis 为例；换成你的 category 的 spec——字段形状以 `describe_category` 为准）：
+申请后用 `KailashSlot`，不要直接调生成层的 release API。调用 `release()` 前先关闭所有使用该 slot 的连接。
+服务端释放失败时原错误返回，同一实例回到 `ACTIVE`，可以重试；`ACTIVE` 不代表服务端一定还保留该 slot。
+正在 `RELEASING` 或已经 `RELEASED` 时再调只在本地报错，不发请求。
+只需要一次性 acquire/release 时，仍可直接用裸 generated API。
+
+用 `KailashSlot` 跑完整生命周期（以 redis 为例；换成你的 category 的 spec——字段形状以 `describe_category` 为准）：
 
 ```java
 // Java——model 不生成：DTO 来自 kailash-sdk + 该 category 的 plugin sdk artifact
+import com.wxcount.kailash.client.test.KailashSlot;
+
 KailashClient client = KailashClient.builder(url, Credentials.password(u, p)).build();
-SlotControllerApi slots = new SlotControllerApi(client);
 RedisSlotSpec spec = new RedisSlotSpec(null);   // PgSlotSpec 的 schemaSuffix 走构造函数
 spec.setCallerApp("my-app"); spec.setCallerRun("run-1"); spec.setTimeoutSeconds(600);
-Slot slot = slots.acquire(new AcquireRequest(spec));
-try { /* 用 slot.urls() + slot.credentials() 连 */ }
-finally { slots.release(slot.slotId()); }
+KailashSlot slot = KailashSlot.acquire(client, spec);
+try { System.out.println(slot); }
+finally { slot.release(); }
 ```
 
 ```python
 # Python——具体 spec model 随 client 包一起发
-from kailash_client import AcquireRequest, Credentials, KailashClient, RedisSlotSpec, SlotSpec
+from kailash_client import AcquireRequest, Credentials, KailashClient, KailashSlot, RedisSlotSpec, SlotSpec
 
 client = KailashClient.builder(url, Credentials.password(u, p)).build()
-slot = client.slots.acquire(AcquireRequest(spec=SlotSpec(RedisSlotSpec(
+slot = KailashSlot.acquire(client, AcquireRequest(spec=SlotSpec(RedisSlotSpec(
     caller_app="my-app", caller_run="run-1", timeout_seconds=600))))
 try:
-    print(slot.slot_id, slot.urls["redis"])
+    print(slot)
 finally:
-    client.slots.release(slot.slot_id)
+    slot.release()
 ```
 
 TypeScript、JavaScript、Go、Rust 是同一个形状——build、acquire、用、释放——builder 形式见上

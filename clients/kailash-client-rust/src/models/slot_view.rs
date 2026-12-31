@@ -15,20 +15,20 @@ pub struct SlotView {
     pub created_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     #[serde(rename = "credentials", skip_serializing_if = "Option::is_none")]
     pub credentials: Option<Box<models::SlotCredentials>>,
-    #[serde(rename = "expiresAt", skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<chrono::DateTime<chrono::FixedOffset>>,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: chrono::DateTime<chrono::FixedOffset>,
     #[serde(rename = "ownerNickName", skip_serializing_if = "Option::is_none")]
     pub owner_nick_name: Option<String>,
     #[serde(rename = "ownerUsername", skip_serializing_if = "Option::is_none")]
     pub owner_username: Option<String>,
     #[serde(rename = "provider", skip_serializing_if = "Option::is_none")]
     pub provider: Option<bool>,
-    #[serde(rename = "resourceName", skip_serializing_if = "Option::is_none")]
-    pub resource_name: Option<String>,
+    #[serde(rename = "resourceName")]
+    pub resource_name: String,
     #[serde(rename = "site", skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
-    #[serde(rename = "slotId", skip_serializing_if = "Option::is_none")]
-    pub slot_id: Option<String>,
+    #[serde(rename = "slotId")]
+    pub slot_id: String,
     #[serde(rename = "status", skip_serializing_if = "Option::is_none")]
     pub status: Option<Status>,
     #[serde(rename = "tenantId", skip_serializing_if = "Option::is_none")]
@@ -38,7 +38,11 @@ pub struct SlotView {
 }
 
 impl SlotView {
-    pub fn new() -> SlotView {
+    pub fn new(
+        expires_at: chrono::DateTime<chrono::FixedOffset>,
+        resource_name: String,
+        slot_id: String,
+    ) -> SlotView {
         SlotView {
             caller_app: None,
             caller_run: None,
@@ -46,13 +50,13 @@ impl SlotView {
             connection: None,
             created_at: None,
             credentials: None,
-            expires_at: None,
+            expires_at,
             owner_nick_name: None,
             owner_username: None,
             provider: None,
-            resource_name: None,
+            resource_name,
             site: None,
-            slot_id: None,
+            slot_id,
             status: None,
             tenant_id: None,
             urls: None,

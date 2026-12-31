@@ -48,7 +48,7 @@ acquire 响应里有：
 
 ## 最小例子
 
-给 slot 一个 label，再放入两个字符串。内联 seed 执行成功后，返回 `PROVISIONED`：
+给 slot 一个 label，再放入两个字符串。acquire 请求中的 seed 执行成功后，返回 `PROVISIONED`：
 
 调用 Kailash API 的 curl 示例需要 `curl` 和 `jq`。把 `<user>` 和 `<password>` 换成你的 Kailash 账号信息。token 有效 12 小时；到期后重新登录。
 

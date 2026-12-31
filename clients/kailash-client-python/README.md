@@ -53,6 +53,54 @@ print(slot.slot_id, slot.urls)
 client.slots.release(slot.slot_id)
 ```
 
+## `KailashSlot`
+
+`KailashSlot.acquire(client, request)` returns an object holding the acquired
+`Slot` and exposes `slot_id`, `resource_name`, `expires_at`, and `release()`:
+
+```python
+from kailash_client import AcquireRequest, Credentials, KailashClient, KailashSlot, SlotSpec
+from kailash_client.generated.models import DemoSlotSpec
+
+client = KailashClient.builder(
+    "http://localhost:18080", Credentials.password("user", "password")
+).build()
+slot = KailashSlot.acquire(
+    client,
+    AcquireRequest(
+        spec=SlotSpec(
+            DemoSlotSpec(
+                caller_app="my-app",
+                caller_run="run-1",
+                timeout_seconds=600,
+            )
+        )
+    ),
+)
+print(slot.slot_id, slot.resource_name, slot.expires_at)
+
+try:
+    print(slot)
+finally:
+    slot.release()
+```
+
+Close every connection using the slot before calling `release()`. The
+`release()` method has three local states: `ACTIVE` sends the release request and
+becomes `RELEASED` on success; on failure it returns to `ACTIVE` and rethrows
+the original error, so the same instance can retry. A call while `RELEASING`
+or after `RELEASED` raises `SlotStateError` with `.state` set to `"RELEASING"`
+or `"RELEASED"`, without sending another request. `ACTIVE` only means the
+client allows another request: the server may already have released the slot,
+and 404/409 are not treated as success.
+
+`print(slot)` uses redacted debug output: credential values and
+credential-bearing `Auth` URLs appear as `***`, while `slot.slot` remains the
+unchanged response DTO. `urls` and `credentials` can be absent; validate the
+fields your category needs after acquiring, and call `release()` if validation
+fails. The generated `client.slots.acquire` / `client.slots.release` APIs
+remain available for one-shot acquire/release without local state tracking.
+
 `SlotSpec(...)` wraps one concrete spec (polymorphic oneOf); every category has
 its own spec model, e.g. `PgSlotSpec`, `RedisSlotSpec`, `EsSlotSpec`.
 

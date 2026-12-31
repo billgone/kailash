@@ -18,6 +18,7 @@ from kailash_client.generated.models import (
     SlotCredentials,
     SlotSpec,
 )
+from kailash_client.slot import KailashSlot, SlotStateError
 
 __all__ = [
     "AcquireRequest",
@@ -27,6 +28,7 @@ __all__ = [
     "KailashApiError",
     "KailashClient",
     "KailashClientBuilder",
+    "KailashSlot",
     "MinioSlotSpec",
     "RedisNsSlotSpec",
     "RedisPinnedSlotSpec",
@@ -34,4 +36,5 @@ __all__ = [
     "Slot",
     "SlotCredentials",
     "SlotSpec",
+    "SlotStateError",
 ]

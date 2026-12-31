@@ -74,7 +74,8 @@ to test a branch. Provide its collaborators like this:
 
 - `InstanceCatalog` — a Mockito mock, or a tiny fixed-handle implementation
   returning the `InstanceHandle` your test built.
-- `CredentialGroupStore` — `new InMemoryCredentialGroupStore()`.
+- `CredentialGroupMembership` — `new InMemoryCredentialGroupMembership()` from
+  `com.wxcount.kailash.test`; this in-memory membership fake is test-only.
 
 The demo plugin's `DemoSlotDriverTest` (driver) and the sdk-module tests
 (`DemoSlotSpecJsonTest` — the `@JsonTypeName` round-trip through the mapper —
@@ -91,7 +92,7 @@ a meta DB, or REST, so you can use them while developing the driver.
 
 | Level | What runs | Has | Does not have | Location |
 |---|---|---|---|---|
-| 1 driver unit tests | the driver's pure logic branches | Mockito catalog, in-memory stores | containers, Spring, network | `src/test` (surefire) |
+| 1 driver unit tests | the driver's pure logic branches | Mockito catalog, in-memory membership fake | containers, Spring, network | `src/test` (surefire) |
 | 2 driver contract ITs | direct `SlotDriver` calls through the engine's two-phase sequence + data-plane assertions | real containers (Testcontainers), real credentials and permissions | engine, Spring context, meta DB, REST | `src/it` (failsafe) |
 | 3 engine smoke | one class per driver through the real full chain | full chain: Spring context + meta DB + REST + real containers | — | `src/it` (failsafe) |
 | 4 black-box e2e | a containerized whole stack over plain HTTP | the compose stack | — | optional, outside the Maven build |
@@ -182,7 +183,7 @@ class YourCatDriverContractIT {
         "it-yourcat", "yourcat", "1",               // name, category, version
         cat.getEndpoint(), null,                    // endpoint, managementUrl
         new SlotCredentials("admin", "admin-password", null), Map.of());
-    driver = new YourCatSlotDriver(fixedCatalog(), new InMemoryCredentialGroupStore());
+    driver = new YourCatSlotDriver(fixedCatalog(), new InMemoryCredentialGroupMembership());
   }
 
   @Test

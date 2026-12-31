@@ -39,31 +39,42 @@ import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.slot.repository.SlotEntity;
+import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
+import com.wxcount.kailash.engine.slot.service.AcquireRecoveryException;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
+import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.dto.SlotCredentials;
+import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.AgentErrorCode;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -97,6 +108,8 @@ public class AgentOperationService {
 
   private static final Duration STUCK_ALERT_THRESHOLD = Duration.ofHours(1);
 
+  private static final int COMPENSATION_LOCK_STRIPES = 256;
+
   private static final List<ErrorCode[]> REMOTE_ERROR_CODE_REGISTRIES =
       List.of(
           AgentErrorCode.values(),
@@ -111,6 +124,7 @@ public class AgentOperationService {
       OperationEntity sent, CompletableFuture<JsonRpcResponse> invocation) {}
 
   private final OperationRepository repository;
+  private final SlotRepository slotRepository;
   private final SnapshotRepository snapshotRepository;
   private final AgentOperationProperties properties;
   private final EmbeddedAgentProperties embeddedProperties;
@@ -119,6 +133,7 @@ public class AgentOperationService {
   private final AuditEventRepository auditEventRepository;
   private final JsonRpcServer jsonRpcServer;
   private final KailashMetrics metrics;
+  private final ReentrantLock[] compensationLocks = new ReentrantLock[COMPENSATION_LOCK_STRIPES];
 
   private final ObjectProvider<AgentSnapshotReconciler> embeddedSnapshotReconciler;
 
@@ -127,6 +142,7 @@ public class AgentOperationService {
   @SuppressWarnings("PMD.ExcessiveParameterList")
   public AgentOperationService(
       OperationRepository repository,
+      SlotRepository slotRepository,
       SnapshotRepository snapshotRepository,
       AgentOperationProperties properties,
       EmbeddedAgentProperties embeddedProperties,
@@ -137,7 +153,11 @@ public class AgentOperationService {
       KailashMetrics metrics,
       ObjectProvider<AgentSnapshotReconciler> embeddedSnapshotReconciler,
       ObjectProvider<AgentStripeExecutor> embeddedStripes) {
+    for (int i = 0; i < compensationLocks.length; i++) {
+      compensationLocks[i] = new ReentrantLock();
+    }
     this.repository = repository;
+    this.slotRepository = slotRepository;
     this.snapshotRepository = snapshotRepository;
     this.properties = properties;
     this.embeddedProperties = embeddedProperties;
@@ -153,6 +173,24 @@ public class AgentOperationService {
   public String executeAndAwait(
       String op, String slotId, String agentId, String instanceName, String payloadJson) {
     OperationType operationType = parseOperationType(op);
+    if (operationType == OperationType.DEPROVISION) {
+      ReentrantLock lock = compensationLock(slotId);
+      lock.lock();
+      try {
+        return executeAndAwait(operationType, slotId, agentId, instanceName, payloadJson);
+      } finally {
+        lock.unlock();
+      }
+    }
+    return executeAndAwait(operationType, slotId, agentId, instanceName, payloadJson);
+  }
+
+  private String executeAndAwait(
+      OperationType operationType,
+      String slotId,
+      String agentId,
+      String instanceName,
+      String payloadJson) {
     Duration timeout =
         properties.resolveOperationTimeout(
             operationType, operationType == OperationType.ACQUIRE && hasSnapshotRef(payloadJson));
@@ -310,6 +348,130 @@ public class AgentOperationService {
       }
     }
     return null;
+  }
+
+  public Optional<AcquireResult> latestSucceededAcquireResult(String slotId) {
+    List<OperationEntity> rows =
+        repository.findBySlotIdAndOpAndStatusIn(
+            slotId, OperationType.ACQUIRE, List.of(OperationStatus.SUCCEEDED));
+    return rows.stream()
+        .max(
+            Comparator.comparing(
+                    OperationEntity::getFinishedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(
+                    OperationEntity::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+        .map(this::readAcquireResult);
+  }
+
+  public Optional<AcquireResult> latestFailedAcquireRecovery(String slotId) {
+    List<OperationEntity> rows =
+        repository.findBySlotIdAndOpAndStatusIn(
+            slotId, OperationType.ACQUIRE, List.of(OperationStatus.FAILED));
+    return rows.stream()
+        .max(
+            Comparator.comparing(
+                    OperationEntity::getFinishedAt, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(
+                    OperationEntity::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+        .flatMap(this::readFailedAcquireRecovery);
+  }
+
+  private Optional<AcquireResult> readFailedAcquireRecovery(OperationEntity row) {
+    String result = row.getResult();
+    if (result == null) {
+      return Optional.empty();
+    }
+    JsonNode root;
+    try {
+      root = objectMapper.readTree(result);
+    } catch (JacksonException e) {
+      throw corruptAcquireRecovery(
+          row, "cannot be read as JSON (" + e.getClass().getName() + " at " + locationOf(e) + ")");
+    }
+    JsonNode error = root.get("error") == null ? root : root.get("error");
+    JsonNode recovery = error.get("acquireRecovery");
+    if (recovery == null || !recovery.isObject()) {
+      return Optional.empty();
+    }
+    JsonNode resourceName = recovery.get("resourceName");
+    if (resourceName == null || !resourceName.isString() || resourceName.asString().isBlank()) {
+      throw corruptAcquireRecovery(row, "has a null, blank or non-string resourceName");
+    }
+    JsonNode credentials = recovery.get("credentials");
+    Optional<SlotCredentials> slotCredentials;
+    try {
+      slotCredentials =
+          credentials == null || credentials.isNull()
+              ? Optional.empty()
+              : Optional.of(objectMapper.convertValue(credentials, SlotCredentials.class));
+    } catch (JacksonException e) {
+      throw corruptAcquireRecovery(
+          row,
+          "has unreadable credentials (" + e.getClass().getName() + " at " + locationOf(e) + ")");
+    }
+    return Optional.of(
+        new AcquireResult(slotCredentials.orElse(null), resourceName.asString(), null));
+  }
+
+  private AcquireResult readAcquireResult(OperationEntity row) {
+    String result = row.getResult();
+    if (result == null) {
+      throw corruptAcquireResult(row, "has no result");
+    }
+    AcquireResult out;
+    try {
+      out = objectMapper.readValue(result, AcquireResult.class);
+    } catch (JacksonException e) {
+
+      throw corruptAcquireResult(
+          row,
+          "cannot be read as AcquireResult ("
+              + e.getClass().getName()
+              + " at "
+              + locationOf(e)
+              + ")");
+    }
+    if (out == null) {
+      throw corruptAcquireResult(row, "is JSON null");
+    }
+    String resourceName = out.resourceName();
+    if (resourceName == null || resourceName.isBlank()) {
+      throw corruptAcquireResult(row, "has a null or blank resourceName");
+    }
+    return out;
+  }
+
+  private static String locationOf(JacksonException e) {
+    TokenStreamLocation location = e.getLocation();
+    return location == null || location.getLineNr() < 0
+        ? "unknown location"
+        : "line " + location.getLineNr() + ", column " + location.getColumnNr();
+  }
+
+  private static InternalErrorException corruptAcquireResult(OperationEntity row, String problem) {
+    return new InternalErrorException(
+        SystemErrorCode.ILLEGAL_STATE,
+        "corrupt SUCCEEDED ACQUIRE journal result "
+            + problem
+            + ", slotId="
+            + row.getSlotId()
+            + ", operationId="
+            + row.getId()
+            + "; expected the agent's AcquireResult JSON with a non-blank resourceName and a"
+            + " registered connection subtype — inspect ka_operation before retrying");
+  }
+
+  private static InternalErrorException corruptAcquireRecovery(
+      OperationEntity row, String problem) {
+    return new InternalErrorException(
+        SystemErrorCode.ILLEGAL_STATE,
+        "corrupt FAILED ACQUIRE acquireRecovery "
+            + problem
+            + ", slotId="
+            + row.getSlotId()
+            + ", operationId="
+            + row.getId()
+            + "; inspect ka_operation before retrying");
   }
 
   public CompletableFuture<JsonRpcResponse> invokeAgentMetricsSnapshot(
@@ -500,11 +662,17 @@ public class AgentOperationService {
         operationId,
         recorded == 1,
         operation.getAgentId());
-    if (recorded == 1 && succeeded) {
-      maybeCompensateAcquire(operation, resultJson);
-      if (operation.getOp() == OperationType.SNAPSHOT) {
+    if (recorded == 1) {
+      if (succeeded) {
+        maybeCompensateAcquire(operation, resultJson);
+        maybeCompensateAcquirePhaseProvision(operation);
+        if (operation.getOp() == OperationType.SNAPSHOT) {
 
-        pushSnapshotRefs(operation.getAgentId());
+          pushSnapshotRefs(operation.getAgentId());
+        }
+      } else {
+        maybeCompensateAcquireFailure(operation, resultJson);
+        retryAllocatingDeprovisionIfNeeded(operation);
       }
     }
   }
@@ -716,8 +884,14 @@ public class AgentOperationService {
     if (current.getStatus() == OperationStatus.CANCELLED) {
       int recorded = repository.recordCancelledResult(current.getId(), resultJson);
       jsonRpcServer.sendResultAck(current.getAgentId(), current.getId());
-      if (recorded == 1 && succeeded) {
-        maybeCompensateAcquire(current, resultJson);
+      if (recorded == 1) {
+        if (succeeded) {
+          maybeCompensateAcquire(current, resultJson);
+          maybeCompensateAcquirePhaseProvision(current);
+        } else {
+          maybeCompensateAcquireFailure(current, resultJson);
+          retryAllocatingDeprovisionIfNeeded(current);
+        }
       }
       throw timeoutException(current.getId(), current.getOp(), timeout, null);
     }
@@ -751,6 +925,7 @@ public class AgentOperationService {
               "[agent-operation] reconcile notReceived cancelled, operationId={}, agentId={}",
               operation.getId(),
               agentId);
+          retryAllocatingDeprovisionIfNeeded(operation);
         }
       }
       case "inflight" ->
@@ -791,7 +966,15 @@ public class AgentOperationService {
 
         maybeCompensateAcquire(operation, report.result());
       }
+      if (finalization.applied() && succeeded) {
+        maybeCompensateAcquirePhaseProvision(operation);
+      }
     } catch (BaseException | UnsupportedOperationException exception) {
+
+      if (!succeeded) {
+        maybeCompensateAcquireFailure(operation, report.result());
+        retryAllocatingDeprovisionIfNeeded(operation);
+      }
 
       log.warn(
           "[agent-operation] reconcile completed with failure, operationId={}, agentId={}",
@@ -802,6 +985,16 @@ public class AgentOperationService {
   }
 
   private void maybeCompensateAcquire(OperationEntity operation, String resultJson) {
+    ReentrantLock lock = compensationLock(operation.getSlotId());
+    lock.lock();
+    try {
+      maybeCompensateAcquireLocked(operation, resultJson);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void maybeCompensateAcquireLocked(OperationEntity operation, String resultJson) {
     if (operation.getOp() != OperationType.ACQUIRE || resultJson == null) {
       return;
     }
@@ -820,31 +1013,185 @@ public class AgentOperationService {
     if (resourceName.isBlank() || hasActiveDeprovision(operation, resourceName)) {
       return;
     }
+    dispatchAcquireCompensation(
+        operation, resourceName, slotUsernameOf(result), "late ACQUIRE success");
+  }
 
+  private void maybeCompensateAcquirePhaseProvision(OperationEntity operation) {
+    ReentrantLock lock = compensationLock(operation.getSlotId());
+    lock.lock();
+    try {
+      maybeCompensateAcquirePhaseProvisionLocked(operation);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void maybeCompensateAcquirePhaseProvisionLocked(OperationEntity operation) {
+    if (operation.getOp() != OperationType.PROVISION) {
+      return;
+    }
+    Optional<SlotEntity> found = slotRepository.findById(operation.getSlotId());
+    if (found.isEmpty()) {
+      return;
+    }
+    SlotEntity slot = found.get();
+    if (slot.getStatus() != SlotStatus.ALLOCATING || slot.getResourceName() == null) {
+      return;
+    }
+    String resourceName = slot.getResourceName();
+    if (resourceName.isBlank() || hasActiveDeprovision(operation, resourceName)) {
+      return;
+    }
+    SlotCredentials credentials = slot.getCredentials();
+    String slotUsername = credentials == null ? null : credentials.username();
+    Long credentialGroupId = slot.getCredentialGroupId();
+    JsonNode credentialGroupNode =
+        credentialGroupId == null ? null : objectMapper.valueToTree(credentialGroupId);
+    dispatchCompensation(
+        operation,
+        slot.getCategory(),
+        objectMapper.valueToTree(slot.getSpec()),
+        credentialGroupNode,
+        slot.getTenantId(),
+        resourceName,
+        slotUsername,
+        "late acquire-phase PROVISION success");
+  }
+
+  private void retryAllocatingDeprovisionIfNeeded(OperationEntity operation) {
+    ReentrantLock lock = compensationLock(operation.getSlotId());
+    lock.lock();
+    try {
+      retryAllocatingDeprovisionIfNeededLocked(operation);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void retryAllocatingDeprovisionIfNeededLocked(OperationEntity operation) {
+    if (operation.getOp() != OperationType.DEPROVISION || isCompensation(operation)) {
+      return;
+    }
+    Optional<SlotEntity> found = slotRepository.findById(operation.getSlotId());
+    if (found.isEmpty()) {
+      return;
+    }
+    SlotEntity slot = found.get();
+    if (slot.getStatus() != SlotStatus.ALLOCATING || slot.getResourceName() == null) {
+      return;
+    }
+    JsonNode payload = objectMapper.readTree(operation.getPayload());
+    JsonNode resourceNameNode = payload.get("resourceName");
+    if (resourceNameNode == null
+        || !resourceNameNode.isString()
+        || !slot.getResourceName().equals(resourceNameNode.asString())
+        || hasActiveDeprovision(operation, slot.getResourceName())) {
+      return;
+    }
+    JsonNode slotUsernameNode = payload.get("slotUsername");
+    String slotUsername =
+        slotUsernameNode == null || !slotUsernameNode.isString()
+            ? null
+            : slotUsernameNode.asString();
+    dispatchCompensation(
+        operation,
+        requiredField(payload, "category", "DEPROVISION payload").asString(),
+        requiredField(payload, "spec", "DEPROVISION payload"),
+        payload.get("credentialGroupId"),
+        tenantIdOf(payload),
+        slot.getResourceName(),
+        slotUsername,
+        "retry abort DEPROVISION for ALLOCATING slot");
+  }
+
+  private void maybeCompensateAcquireFailure(OperationEntity operation, String resultJson) {
+    ReentrantLock lock = compensationLock(operation.getSlotId());
+    lock.lock();
+    try {
+      maybeCompensateAcquireFailureLocked(operation, resultJson);
+    } finally {
+      lock.unlock();
+    }
+  }
+
+  private void maybeCompensateAcquireFailureLocked(OperationEntity operation, String resultJson) {
+    if (operation.getOp() != OperationType.ACQUIRE || resultJson == null) {
+      return;
+    }
+    JsonNode result = objectMapper.readTree(resultJson);
+    JsonNode error = result.get("error") == null ? result : result.get("error");
+    JsonNode recovery = error.get("acquireRecovery");
+    if (recovery == null || !recovery.isObject()) {
+      return;
+    }
+    JsonNode resourceNameNode = recovery.get("resourceName");
+    if (resourceNameNode == null
+        || !resourceNameNode.isString()
+        || resourceNameNode.asString().isBlank()) {
+      log.warn(
+          "[agent-operation] cancelled ACQUIRE failure carries malformed acquireRecovery; no"
+              + " compensation possible, cancelledOperationId={}, agentId={}, instanceName={}",
+          operation.getId(),
+          operation.getAgentId(),
+          operation.getInstanceName());
+      return;
+    }
+    String resourceName = resourceNameNode.asString();
+    if (hasActiveDeprovision(operation, resourceName)) {
+      return;
+    }
+    dispatchAcquireCompensation(
+        operation, resourceName, slotUsernameOf(recovery), "late ACQUIRE cleanup failure");
+  }
+
+  private void dispatchAcquireCompensation(
+      OperationEntity operation, String resourceName, String slotUsername, String reason) {
     JsonNode acquirePayload = objectMapper.readTree(operation.getPayload());
-    ObjectNode compensationPayload = objectMapper.createObjectNode();
-    compensationPayload.set(
-        "category", requiredField(acquirePayload, "category", "ACQUIRE payload"));
-    compensationPayload.set("spec", requiredField(acquirePayload, "spec", "ACQUIRE payload"));
-    compensationPayload.put("resourceName", resourceName);
-    JsonNode tenantIdNode = acquirePayload.get("tenantId");
-    if (tenantIdNode == null || !tenantIdNode.isString()) {
+    dispatchCompensation(
+        operation,
+        requiredField(acquirePayload, "category", "ACQUIRE payload").asString(),
+        requiredField(acquirePayload, "spec", "ACQUIRE payload"),
+        acquirePayload.get("credentialGroupId"),
+        tenantIdOf(acquirePayload),
+        resourceName,
+        slotUsername,
+        reason);
+  }
 
+  private void dispatchCompensation(
+      OperationEntity operation,
+      String category,
+      JsonNode spec,
+      JsonNode credentialGroupId,
+      String tenantId,
+      String resourceName,
+      String slotUsername,
+      String reason) {
+    ObjectNode compensationPayload = objectMapper.createObjectNode();
+    compensationPayload.put("category", category);
+    compensationPayload.set("spec", spec);
+    if (credentialGroupId == null) {
+      compensationPayload.putNull("credentialGroupId");
+    } else {
+      compensationPayload.set("credentialGroupId", credentialGroupId);
+    }
+    compensationPayload.put("resourceName", resourceName);
+    if (tenantId == null) {
       compensationPayload.putNull("tenantId");
     } else {
-      compensationPayload.put("tenantId", tenantIdNode.asString());
+      compensationPayload.put("tenantId", tenantId);
     }
-    String slotUsername = slotUsernameOf(result);
     if (slotUsername == null) {
       compensationPayload.putNull("slotUsername");
       log.warn(
           "[agent-operation] compensation created without slotUsername; driver may reject cleanup,"
-              + " cancelledOperationId={}, agentId={}, instanceName={}, resourceName={},"
-              + " reason=late ACQUIRE result has no non-blank credentials.username",
+              + " cancelledOperationId={}, agentId={}, instanceName={}, resourceName={}, reason={}",
           operation.getId(),
           operation.getAgentId(),
           operation.getInstanceName(),
-          resourceName);
+          resourceName,
+          reason);
     } else {
       compensationPayload.put("slotUsername", slotUsername);
     }
@@ -859,12 +1206,18 @@ public class AgentOperationService {
                 objectMapper.writeValueAsString(compensationPayload)));
     log.info(
         "[agent-operation] compensation created, cancelledOperationId={}, compensationOperationId={},"
-            + " agentId={}, instanceName={}",
+            + " agentId={}, instanceName={}, reason={}",
         operation.getId(),
         compensation.getId(),
         operation.getAgentId(),
-        operation.getInstanceName());
+        operation.getInstanceName(),
+        reason);
     dispatchCompensation(compensation);
+  }
+
+  private static String tenantIdOf(JsonNode payload) {
+    JsonNode tenantId = payload.get("tenantId");
+    return tenantId == null || !tenantId.isString() ? null : tenantId.asString();
   }
 
   private void dispatchCompensation(OperationEntity compensation) {
@@ -1075,11 +1428,43 @@ public class AgentOperationService {
     String key = messageKey.asString(null);
     String text = message == null || message.isNull() ? null : message.asString(null);
     Object[] args = argsOf(error.get("args"));
+    JsonNode credentialGroupInProgress = error.get("credentialGroupInProgress");
+    if (httpStatus.asInt() == 409
+        && SlotErrorCode.SLOT_TRANSITIONAL.messageKey().equals(key)
+        && credentialGroupInProgress != null
+        && credentialGroupInProgress.isBoolean()
+        && credentialGroupInProgress.asBoolean()) {
+      return withAcquireRecovery(
+          new CredentialGroupInProgressException(SlotErrorCode.SLOT_TRANSITIONAL, text), error);
+    }
 
     if (UnsupportedOperationException.class.getName().equals(key)) {
-      throw unsupported(text == null ? "agent operation unsupported (driver contract)" : text);
+      throw withAcquireRecovery(
+          unsupported(text == null ? "agent operation unsupported (driver contract)" : text),
+          error);
     }
-    return remoteFailure(httpStatus.asInt(), key, text, args);
+    return withAcquireRecovery(remoteFailure(httpStatus.asInt(), key, text, args), error);
+  }
+
+  private <T extends Throwable> T withAcquireRecovery(T failure, JsonNode error) {
+    JsonNode recovery = error.get("acquireRecovery");
+    if (recovery == null || !recovery.isObject()) {
+      return failure;
+    }
+    JsonNode resourceName = recovery.get("resourceName");
+    if (resourceName == null || !resourceName.isString() || resourceName.asString().isBlank()) {
+      log.warn("[agent-operation] FAILED result carries malformed acquireRecovery.resourceName");
+      return failure;
+    }
+    JsonNode credentials = recovery.get("credentials");
+    SlotCredentials slotCredentials =
+        credentials == null || credentials.isNull()
+            ? null
+            : objectMapper.convertValue(credentials, SlotCredentials.class);
+    failure.addSuppressed(
+        new AcquireRecoveryException(
+            new AcquireResult(slotCredentials, resourceName.asString(), null)));
+    return failure;
   }
 
   private static UnsupportedOperationException unsupported(String message) {
@@ -1186,6 +1571,10 @@ public class AgentOperationService {
       case 504 -> KailashErrorCode.GATEWAY_TIMEOUT;
       default -> KailashErrorCode.SERVICE_UNAVAILABLE;
     };
+  }
+
+  private ReentrantLock compensationLock(String slotId) {
+    return compensationLocks[Math.floorMod(slotId.hashCode(), compensationLocks.length)];
   }
 
   private boolean hasActiveDeprovision(OperationEntity operation, String resourceName) {

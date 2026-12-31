@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.sdk.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -84,14 +85,14 @@ import java.util.Map;
 
 @SuppressWarnings("PMD.ExcessiveParameterList")
 public record Slot(
-    String slotId,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String slotId,
     String category,
-    String resourceName,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String resourceName,
     ResourceConnection connection,
     Map<String, String> urls,
     SlotCredentials credentials,
     SlotStatus status,
-    Instant expiresAt,
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt,
     String tenantId,
     String site,
     Boolean provider,

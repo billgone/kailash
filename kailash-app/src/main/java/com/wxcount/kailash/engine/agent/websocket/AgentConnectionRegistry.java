@@ -19,10 +19,13 @@ import com.wxcount.kailash.app.web.UnknownFieldMessages;
 import com.wxcount.kailash.engine.agent.facade.AgentMetricsFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentReconcileFacade;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
+import com.wxcount.kailash.engine.slot.facade.CredentialGroupFacade;
 import com.wxcount.kailash.sdk.auth.AuthContext;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
@@ -33,8 +36,12 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketHandler;
@@ -57,6 +64,14 @@ public class AgentConnectionRegistry {
 
   static final String NOTIFY_HEARTBEAT = "agent.heartbeat";
 
+  static final String METHOD_CREDENTIAL_GROUP_JOIN = "credentialGroup.join";
+
+  static final String METHOD_CREDENTIAL_GROUP_CONFIRM = "credentialGroup.confirm";
+
+  static final String METHOD_CREDENTIAL_GROUP_LEAVE = "credentialGroup.leave";
+
+  private static final String CREDENTIAL_GROUP_INTERNAL_ERROR_MESSAGE = "凭证组回调处理失败，请稍后重试";
+
   static final String NOTIFY_AGENT_RESULTS = "agent.results";
 
   private static final int CLOSE_REASON_MAX = 120;
@@ -65,6 +80,8 @@ public class AgentConnectionRegistry {
   private final AgentRegistryFacade agentRegistryFacade;
   private final AgentReconcileFacade agentReconcileFacade;
   private final AgentMetricsFacade agentMetricsFacade;
+  private final CredentialGroupFacade credentialGroupFacade;
+  private final ExecutorService credentialGroupCallExecutor;
   private final ObjectMapper objectMapper;
   private final Validator validator;
   private final Map<String, AgentConnection> connections = new ConcurrentHashMap<>();
@@ -80,12 +97,16 @@ public class AgentConnectionRegistry {
       AgentRegistryFacade agentRegistryFacade,
       AgentReconcileFacade agentReconcileFacade,
       AgentMetricsFacade agentMetricsFacade,
+      CredentialGroupFacade credentialGroupFacade,
+      @Qualifier("credentialGroupCallExecutor") ExecutorService credentialGroupCallExecutor,
       ObjectMapper objectMapper,
       Validator validator) {
     this.jsonRpcServer = jsonRpcServer;
     this.agentRegistryFacade = agentRegistryFacade;
     this.agentReconcileFacade = agentReconcileFacade;
     this.agentMetricsFacade = agentMetricsFacade;
+    this.credentialGroupFacade = credentialGroupFacade;
+    this.credentialGroupCallExecutor = credentialGroupCallExecutor;
     this.objectMapper = objectMapper;
     this.validator = validator;
     jsonRpcServer.onCall(this::routeCall);
@@ -236,8 +257,160 @@ public class AgentConnectionRegistry {
                         "message", e.getMessage())));
           }
         });
+    registerCredentialGroupHandlers(dispatcher, principal);
     return dispatcher;
   }
+
+  private void registerCredentialGroupHandlers(
+      JsonRpcDispatcher dispatcher, AuthContext.CurrentUser principal) {
+    dispatcher.register(
+        METHOD_CREDENTIAL_GROUP_JOIN,
+        request -> {
+          try {
+            JoinParams params = decode(request.params(), JoinParams.class);
+            return submitCredentialGroupCall(
+                request,
+                () ->
+                    JsonRpcResponse.success(
+                        request.id(),
+                        credentialGroupFacade.join(
+                            principal,
+                            params.credentialGroupId(),
+                            params.slotId(),
+                            params.requestedPassword())));
+          } catch (BaseException e) {
+            return credentialGroupFailure(request, e);
+          }
+        });
+    dispatcher.register(
+        METHOD_CREDENTIAL_GROUP_CONFIRM,
+        request -> {
+          try {
+            ConfirmParams params = decode(request.params(), ConfirmParams.class);
+            return submitCredentialGroupCall(
+                request,
+                () -> {
+                  credentialGroupFacade.confirm(
+                      principal,
+                      params.credentialGroupId(),
+                      params.slotId(),
+                      params.actualPassword(),
+                      params.groupHex());
+                  return JsonRpcResponse.success(request.id(), null);
+                });
+          } catch (BaseException e) {
+            return credentialGroupFailure(request, e);
+          }
+        });
+    dispatcher.register(
+        METHOD_CREDENTIAL_GROUP_LEAVE,
+        request -> {
+          try {
+            LeaveParams params = decode(request.params(), LeaveParams.class);
+            return submitCredentialGroupCall(
+                request,
+                () ->
+                    JsonRpcResponse.success(
+                        request.id(),
+                        credentialGroupFacade.leave(
+                            principal,
+                            params.credentialGroupId(),
+                            params.slotId(),
+                            params.accountCreated())));
+          } catch (BaseException e) {
+            return credentialGroupFailure(request, e);
+          }
+        });
+  }
+
+  private CompletableFuture<JsonRpcResponse> submitCredentialGroupCall(
+      JsonRpcRequest request, Supplier<JsonRpcResponse> operation) {
+    try {
+      return CompletableFuture.supplyAsync(
+          () -> {
+            try {
+              return operation.get();
+            } catch (BaseException e) {
+              return credentialGroupFailure(request, e);
+            } catch (RuntimeException e) {
+              return credentialGroupInternalFailure(request, e);
+            }
+          },
+          credentialGroupCallExecutor);
+    } catch (RejectedExecutionException e) {
+      log.warn(
+          "[credential-group-rpc] callback executor rejected task, method={}, id={}",
+          request.method(),
+          request.id(),
+          e);
+      String message = "凭证组回调执行器已拒绝任务，请稍后重试";
+      return CompletableFuture.completedFuture(
+          JsonRpcResponse.failure(
+              request.id(),
+              JsonRpcError.applicationError(
+                  message,
+                  Map.of(
+                      "httpStatus",
+                      503,
+                      "messageKey",
+                      KailashErrorCode.SERVICE_UNAVAILABLE.messageKey(),
+                      "message",
+                      message))));
+    }
+  }
+
+  private JsonRpcResponse credentialGroupInternalFailure(
+      JsonRpcRequest request, RuntimeException e) {
+    log.error(
+        "[credential-group-rpc] callback failed unexpectedly, method={}, id={}",
+        request.method(),
+        request.id(),
+        e);
+    return JsonRpcResponse.failure(
+        request.id(),
+        JsonRpcError.applicationError(
+            CREDENTIAL_GROUP_INTERNAL_ERROR_MESSAGE,
+            Map.of(
+                "httpStatus",
+                500,
+                "messageKey",
+                KailashErrorCode.INTERNAL_ERROR.messageKey(),
+                "message",
+                CREDENTIAL_GROUP_INTERNAL_ERROR_MESSAGE)));
+  }
+
+  private JsonRpcResponse credentialGroupFailure(JsonRpcRequest request, BaseException e) {
+    log.warn(
+        "[credential-group-rpc] callback rejected, method={}, id={}, httpStatus={}, messageKey={},"
+            + " detail={}",
+        request.method(),
+        request.id(),
+        e.getHttpStatus(),
+        e.getErrorCode().messageKey(),
+        e.getMessage());
+    return JsonRpcResponse.failure(
+        request.id(),
+        JsonRpcError.applicationError(
+            e.getMessage(),
+            Map.of(
+                "httpStatus", e.getHttpStatus(),
+                "messageKey", e.getErrorCode().messageKey(),
+                "message", e.getMessage())));
+  }
+
+  private record JoinParams(
+      @NotNull Long credentialGroupId,
+      @NotBlank String slotId,
+      @NotBlank String requestedPassword) {}
+
+  private record ConfirmParams(
+      @NotNull Long credentialGroupId,
+      @NotBlank String slotId,
+      @NotBlank String actualPassword,
+      String groupHex) {}
+
+  private record LeaveParams(
+      @NotNull Long credentialGroupId, @NotBlank String slotId, @NotNull Boolean accountCreated) {}
 
   private static long elapsedMillis(long startedNanos) {
     return (System.nanoTime() - startedNanos) / 1_000_000;

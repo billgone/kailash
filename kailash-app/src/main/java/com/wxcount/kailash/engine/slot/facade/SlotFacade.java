@@ -6,6 +6,7 @@ package com.wxcount.kailash.engine.slot.facade;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.BusinessException;
 import com.wxcount.common.exception.ConflictException;
 import com.wxcount.common.exception.ForbiddenException;
@@ -24,6 +25,7 @@ import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.engine.slot.repository.SnapshotEntity;
+import com.wxcount.kailash.engine.slot.service.AcquireRecoveryException;
 import com.wxcount.kailash.engine.slot.service.SlotProvisioningException;
 import com.wxcount.kailash.engine.slot.service.SlotService;
 import com.wxcount.kailash.sdk.api.SlotApi;
@@ -43,6 +45,7 @@ import com.wxcount.kailash.sdk.dto.SnapshotCreateRequest;
 import com.wxcount.kailash.sdk.dto.WhenFull;
 import com.wxcount.kailash.sdk.error.AuthErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
+import com.wxcount.kailash.sdk.slot.CredentialGroupInProgressException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -230,6 +233,22 @@ public class SlotFacade implements SlotApi {
         }
         throw templateDistributionUnsupported(request.spec().category(), e);
       }
+
+      timeSlotPhase(
+          "acquire",
+          "write-back",
+          () -> self.getObject().acquireWriteBackInTransaction(slot.getSlotId(), out));
+
+      if (snapshot.snapshotRef() == null) {
+        timeSlotPhase(
+            "acquire",
+            "provision",
+            () ->
+                withInstanceReadLock(
+                    slot.getCategory(),
+                    slot.getInstanceName(),
+                    () -> slotService.driverProvisionAfterAcquire(slot, out)));
+      }
       SeedSpec seed = request.spec().seed();
       boolean seeded = snapshot.snapshotRef() != null || (seed != null && !seed.isEmpty());
       return timeSlotPhase(
@@ -239,25 +258,51 @@ public class SlotFacade implements SlotApi {
               self.getObject()
                   .acquireFinalizeInTransaction(
                       slot.getSlotId(), out, seeded, request.snapshotId(), startMillis, identity));
+    } catch (CredentialGroupInProgressException e) {
+
+      log.info(
+          "[slot-facade] credential group still in progress, no resources to deprovision,"
+              + " deleting ALLOCATING row: slotId={}, category={}",
+          slot.getSlotId(),
+          request.spec().category());
+      self.getObject().acquireAbortInTransaction(slot, e, startMillis, true);
+      throw e;
     } catch (RuntimeException e) {
 
       log.warn(
-          "[slot-facade] acquire failed, slotId={}, category={}, aborting (deprovision + delete"
-              + " ALLOCATING row, no residue)",
+          "[slot-facade] acquire failed, slotId={}, category={}, aborting (deprovision, then"
+              + " delete or retain ALLOCATING row)",
           slot.getSlotId(),
           request.spec().category(),
           e);
 
+      AcquireResult recovery = acquireRecoveryOf(e);
+      if (recovery != null) {
+        try {
+          self.getObject().acquireWriteBackInTransaction(slot.getSlotId(), recovery);
+        } catch (RuntimeException recoveryFailure) {
+          log.warn(
+              "[slot-facade] failed to persist agent acquire recovery, slotId={}, resource={}",
+              slot.getSlotId(),
+              recovery.resourceName(),
+              recoveryFailure);
+          e.addSuppressed(recoveryFailure);
+        }
+        slot.setResourceName(recovery.resourceName());
+        slot.setCredentials(recovery.credentials());
+      }
+      boolean deprovisionSucceeded = false;
       try {
         deprovisionWithGuard(slot);
+        deprovisionSucceeded = true;
       } catch (RuntimeException cleanupEx) {
         log.warn(
-            "[slot-facade] acquire abort deprovision failed (half-built resources may remain,"
-                + " sweeper reconcile will retry): slotId={}",
+            "[slot-facade] acquire abort deprovision failed (half-built resources may remain;"
+                + " retaining ALLOCATING row for sweeper retry): slotId={}",
             slot.getSlotId(),
             cleanupEx);
       }
-      self.getObject().acquireAbortInTransaction(slot, e, startMillis);
+      self.getObject().acquireAbortInTransaction(slot, e, startMillis, deprovisionSucceeded);
       throw e;
     }
   }
@@ -354,6 +399,11 @@ public class SlotFacade implements SlotApi {
   }
 
   @Transactional
+  public void acquireWriteBackInTransaction(String slotId, AcquireResult out) {
+    slotService.persistAcquireWriteBack(slotId, out);
+  }
+
+  @Transactional
   public Slot acquireFinalizeInTransaction(
       String slotId,
       AcquireResult out,
@@ -367,8 +417,9 @@ public class SlotFacade implements SlotApi {
   }
 
   @Transactional
-  public void acquireAbortInTransaction(SlotEntity slot, RuntimeException cause, long startMillis) {
-    slotService.abortAcquire(slot, cause, startMillis);
+  public void acquireAbortInTransaction(
+      SlotEntity slot, RuntimeException cause, long startMillis, boolean deprovisionSucceeded) {
+    slotService.abortAcquire(slot, cause, startMillis, deprovisionSucceeded);
   }
 
   public Slot acquireWithWait(AcquireRequest request, String owner) {
@@ -381,28 +432,29 @@ public class SlotFacade implements SlotApi {
         return acquireOnce(request, owner, identity);
       }
       Instant deadline = Instant.now().plus(waitProperties.getWaitTimeout());
-      ServiceUnavailableException last = null;
+      BaseException last = null;
       while (Instant.now().isBefore(deadline)) {
         try {
           return acquireOnce(request, owner, identity);
-        } catch (ServiceUnavailableException e) {
-          if (e.getErrorCode() != SlotErrorCode.NO_CAPACITY) {
+        } catch (ServiceUnavailableException | ConflictException e) {
+          if (!isWaitRetryable(e)) {
             throw e;
           }
           last = e;
 
           log.info(
-              "[slot-facade] WAIT retry, category={}, capacity still full, message={}",
+              "[slot-facade] WAIT retry, category={}, errorCode={}",
               request.spec().category(),
-              e.getMessage());
+              e.getErrorCode());
           try {
             sleeper.sleep(waitProperties.getWaitPollInterval());
           } catch (InterruptedException ie) {
 
             Thread.currentThread().interrupt();
             log.warn(
-                "[slot-facade] WAIT interrupted, category={}, giving up with last NO_CAPACITY",
+                "[slot-facade] WAIT interrupted, category={}, errorCode={}",
                 request.spec().category(),
+                e.getErrorCode(),
                 ie);
             throw e;
           }
@@ -410,17 +462,22 @@ public class SlotFacade implements SlotApi {
       }
 
       log.warn(
-          "[slot-facade] WAIT timeout after {}, category={}",
+          "[slot-facade] WAIT timeout after {}, category={}, lastErrorCode={}",
           waitProperties.getWaitTimeout(),
-          request.spec().category());
+          request.spec().category(),
+          last == null ? null : last.getErrorCode());
       throw new ServiceUnavailableException(
-          SlotErrorCode.NO_CAPACITY,
-          "wait timeout after " + waitProperties.getWaitTimeout() + " (capacity still full)",
-          last);
+          SlotErrorCode.NO_CAPACITY, "wait timeout after " + waitProperties.getWaitTimeout(), last);
     } finally {
 
       metrics.recordAcquire(System.currentTimeMillis() - metricsStart);
     }
+  }
+
+  private static boolean isWaitRetryable(BaseException failure) {
+    return failure.getErrorCode() == SlotErrorCode.NO_CAPACITY
+        || (failure instanceof ConflictException
+            && failure.getErrorCode() == SlotErrorCode.SLOT_TRANSITIONAL);
   }
 
   @Override
@@ -545,6 +602,15 @@ public class SlotFacade implements SlotApi {
     return slot;
   }
 
+  private static AcquireResult acquireRecoveryOf(Throwable failure) {
+    for (Throwable suppressed : failure.getSuppressed()) {
+      if (suppressed instanceof AcquireRecoveryException recovery) {
+        return recovery.acquireResult();
+      }
+    }
+    return null;
+  }
+
   void deprovisionWithGuard(SlotEntity slot) {
     deprovisionWithGuard(slot, () -> {});
   }
@@ -607,6 +673,7 @@ public class SlotFacade implements SlotApi {
   }
 
   public void reconcileStuckSlot(SlotEntity stuck) {
+    long startMillis = System.currentTimeMillis();
     String slotId = stuck.getSlotId();
     SlotStatus status = stuck.getStatus();
     switch (status) {
@@ -616,9 +683,9 @@ public class SlotFacade implements SlotApi {
         }
 
         deprovisionWithGuard(stuck);
-        self.getObject().reconcileAllocatingInTransaction(slotId);
+        self.getObject().reconcileAllocatingInTransaction(slotId, startMillis);
         log.info(
-            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=deprovision+delete",
+            "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=try-driver-deprovision+delete (PG derived-group acquire placeholder is no-op)",
             slotId,
             status);
       }
@@ -628,9 +695,7 @@ public class SlotFacade implements SlotApi {
         }
 
         deprovisionWithGuard(stuck);
-        self.getObject()
-            .releaseFinalizeInTransaction(
-                slotId, TriggerSource.SWEEPER, System.currentTimeMillis());
+        self.getObject().releaseFinalizeInTransaction(slotId, TriggerSource.SWEEPER, startMillis);
         log.info(
             "[slot-timeout] reconciled stuck slot: slotId={}, status={}, action=deprovision+delete",
             slotId,
@@ -689,8 +754,8 @@ public class SlotFacade implements SlotApi {
   }
 
   @Transactional
-  public void reconcileAllocatingInTransaction(String slotId) {
-    slotService.reconcileAllocating(slotId);
+  public void reconcileAllocatingInTransaction(String slotId, long startMillis) {
+    slotService.reconcileAllocating(slotId, startMillis);
   }
 
   @Transactional

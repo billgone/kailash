@@ -32,7 +32,7 @@ Chrome 和 Hatchet 不支持模板分发，这种请求返回 `501 SLOT-1020`。
 
 ## 快照 + seed：固定顺序
 
-同一次 acquire 可以同时传 `snapshotId` 和内联 `seed`。执行顺序固定：**先恢复快照，再执行 seed**。seed 可以执行其 category 支持的初始化操作，不限于追加数据。两步全部成功后，返回的 slot 状态为 `PROVISIONED`。
+同一次 acquire 可以同时传 `snapshotId` 和 `seed`。执行顺序固定：**先恢复快照，再执行 seed**。`acquireWithSnapshot` 组合在建壳和 restore 之后调用 provision，引擎不重复调用。seed 可以执行其 category 支持的初始化操作，不限于追加数据。两步全部成功后，返回的 slot 状态为 `PROVISIONED`。
 
 ## 生命周期：缺省随 release 消亡，模板显式 opt-in
 

@@ -103,9 +103,17 @@ each constructed over the shared `ApiClient` transport.
 To avoid repeating acquire/restore/release in every test class, choose one
 of these JUnit 5 fixtures:
 
-- `KailashSlot` (manual, `AutoCloseable`) — one call acquires and snapshots;
-  `restore()` rolls the slot back to that snapshot before each test;
-  `close()` releases.
+- `KailashSlot` (manual, `AutoCloseable`) — one call acquires and snapshots.
+  Use `acquire(client, spec)` to reuse a client you already own; `close()` does
+  not close that client. `restore()` rolls the slot back to that snapshot before
+  each test. `release()` releases only the slot: a server failure returns it to
+  `ACTIVE` for retry, while calling it during `RELEASING` or after `RELEASED`
+  throws `InternalErrorException` with `SystemErrorCode.ILLEGAL_STATE` without
+  sending a request. `close()` calls `release()` and also closes a client created
+  by the fixture itself, so a failed `close()` on that self-created-client path
+  cannot be retried; use `acquire(client, spec)` and `release()` when retries
+  matter. If acquire succeeds but validation or snapshot creation fails, the
+  factory releases the slot and preserves the original failure.
 - `KailashSlotExtension` (declarative) — the same lifecycle wired into JUnit
   callbacks, so the test class only declares:
 

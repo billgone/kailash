@@ -24,6 +24,7 @@ import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.pool.InstanceService.InstanceOrigin;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
@@ -57,7 +58,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -121,6 +121,7 @@ class SlotServiceAgentDispatchTest {
             new SlotTimeoutProperties(),
             instanceService,
             mock(InstanceRepository.class),
+            mock(CredentialGroupRepository.class),
             new MockEnvironment(),
             mock(AuditService.class),
             agentOperationService,
@@ -211,15 +212,78 @@ class SlotServiceAgentDispatchTest {
   }
 
   @Test
-  @DisplayName("driverAcquire with self-seeding driver: follow-up provision skipped")
-  void driverAcquire_selfSeedingDriver_skipsFollowUpProvision() {
+  @DisplayName("driverAcquire: acquire only, no inline provision")
+  void driverAcquire_acquireOnly_noProvision() {
     stubBoundInstanceView();
     SlotEntity slot = boundSlot();
-    when(driver.performsInlineSeedProvision()).thenReturn(true);
+    slot.setSpec(new EngineTestSlotSpec("idx-agent", new EngineTestSeedSpec(false)));
+    when(driver.performsInlineSeedProvision()).thenReturn(false);
     when(driver.acquire(any(ShellRequest.class)))
-        .thenReturn(new AcquireResult(null, "agent-renamed"));
+        .thenReturn(
+            new AcquireResult(
+                new SlotCredentials("real-slot-u", "real-slot-p", null),
+                "kg_12345678_real",
+                new EngineTestConnection()));
 
-    assertThatCode(() -> service.driverAcquire(slot, null)).doesNotThrowAnyException();
+    AcquireResult out = service.driverAcquire(slot, null);
+
+    assertThat(out.resourceName()).isEqualTo("kg_12345678_real");
+    assertThat(slot.getResourceName()).isEqualTo("kg_12345678_real");
+    assertThat(slot.getCredentials().username()).isEqualTo("real-slot-u");
+    assertThat(slot.getConnection()).isInstanceOf(EngineTestConnection.class);
+
+    verify(driver, never()).provision( any(SeedRequest.class), any());
+
+  }
+
+  @Test
+  @DisplayName(
+      "driverProvisionAfterAcquire(slot, out): seeds with the real acquired resource identity")
+  void driverProvision_afterAcquire_seedsWithRealResourceIdentity() {
+    stubBoundInstanceView();
+    SlotEntity slot = boundSlot();
+    slot.setSpec(new EngineTestSlotSpec("idx-agent", new EngineTestSeedSpec(false)));
+    when(driver.performsInlineSeedProvision()).thenReturn(false);
+    AcquireResult out =
+        new AcquireResult(
+            new SlotCredentials("real-slot-u", "real-slot-p", null),
+            "kg_12345678_real",
+            new EngineTestConnection());
+    slot.setCredentials(out.credentials());
+    slot.setResourceName(out.resourceName());
+    slot.setConnection(out.connection());
+
+    service.driverProvisionAfterAcquire(slot, out);
+
+    ArgumentCaptor<SeedRequest> seed = ArgumentCaptor.forClass(SeedRequest.class);
+    verify(driver).provision(seed.capture(), any());
+    assertThat(seed.getValue().resourceName()).isEqualTo("kg_12345678_real");
+    assertThat(seed.getValue().slotCredentials().username()).isEqualTo("real-slot-u");
+    assertThat(seed.getValue().connection()).isInstanceOf(EngineTestConnection.class);
+  }
+
+  @Test
+  @DisplayName("driverProvisionAfterAcquire(slot, out): inline-seeding driver skipped")
+  void driverProvision_afterAcquire_inlineSeedingDriverSkipped() {
+    stubBoundInstanceView();
+    SlotEntity slot = boundSlot();
+    slot.setSpec(new EngineTestSlotSpec("idx-agent", new EngineTestSeedSpec(false)));
+    when(driver.performsInlineSeedProvision()).thenReturn(true);
+
+    service.driverProvisionAfterAcquire(slot, new AcquireResult(null, "agent-renamed"));
+
+    verify(driver, never()).provision( any(SeedRequest.class), any());
+
+  }
+
+  @Test
+  @DisplayName("driverProvisionAfterAcquire(slot, out): empty seed no-op")
+  void driverProvision_afterAcquire_emptySeedNoop() {
+    stubBoundInstanceView();
+    SlotEntity slot = boundSlot();
+    when(driver.performsInlineSeedProvision()).thenReturn(false);
+
+    service.driverProvisionAfterAcquire(slot, new AcquireResult(null, "agent-renamed"));
 
     verify(driver, never()).provision( any(SeedRequest.class), any());
 
@@ -244,6 +308,104 @@ class SlotServiceAgentDispatchTest {
 
     verify(driver).restoreSameNamespace(any(ShellRequest.class), eq("snap-ref-7"));
     verify(driver).restoreSameNamespace(any(SeedRequest.class), eq("snap-ref-7"));
+  }
+
+  private SlotEntity allocatingPlaceholderSlot(String slotId) {
+    SlotEntity slot = new SlotEntity();
+    slot.setSlotId(slotId);
+    slot.setCategory(CATEGORY);
+    slot.setOwner("u2");
+    slot.setResourceName("idx-pending-" + slotId);
+    slot.setSpec(new EngineTestSlotSpec("idx-pending-" + slotId, null));
+    slot.setStatus(SlotStatus.ALLOCATING);
+    slot.setInstanceName(INSTANCE_NAME);
+    slot.setCreatedAt(Instant.now());
+    slot.setStateChangedAt(Instant.now());
+    slot.setExpiresAt(slot.getCreatedAt().plusSeconds(3600));
+    slotStore.save(slot);
+    return slot;
+  }
+
+  @Test
+  @DisplayName(
+      "driverDeprovision ALLOCATING: journal SUCCEEDED ACQUIRE overrides the placeholder row")
+  void driverDeprovision_allocating_withSucceededAcquireJournal_usesRealWriteBack() {
+    stubBoundInstanceView();
+    SlotEntity slot = allocatingPlaceholderSlot("slot-alloc-journal");
+    AcquireResult journal =
+        new AcquireResult(
+            new SlotCredentials("kg_journal_role", "journal-pw", null),
+            "kg_12345678_real",
+            new EngineTestConnection());
+    when(agentOperationService.latestSucceededAcquireResult(slot.getSlotId()))
+        .thenReturn(Optional.of(journal));
+
+    service.driverDeprovision(slot);
+
+    ArgumentCaptor<ShellRequest> shell = ArgumentCaptor.forClass(ShellRequest.class);
+    verify(driver).deprovision(shell.capture());
+    assertThat(shell.getValue().resourceName()).isEqualTo("kg_12345678_real");
+    assertThat(shell.getValue().slotUsername()).isEqualTo("kg_journal_role");
+    assertThat(slot.getResourceName()).isEqualTo("kg_12345678_real");
+    assertThat(slot.getCredentials().username()).isEqualTo("kg_journal_role");
+    assertThat(slot.getConnection()).isInstanceOf(EngineTestConnection.class);
+  }
+
+  @Test
+  @DisplayName("driverDeprovision ALLOCATING: FAILED acquireRecovery overrides the placeholder row")
+  void driverDeprovision_allocating_withFailedAcquireRecovery_usesRealWriteBack() {
+    stubBoundInstanceView();
+    SlotEntity slot = allocatingPlaceholderSlot("slot-alloc-failed-journal");
+    AcquireResult recovery =
+        new AcquireResult(
+            new SlotCredentials("kg_failed_role", "failed-pw", null), "kg_12345678_failed", null);
+    when(agentOperationService.latestSucceededAcquireResult(slot.getSlotId()))
+        .thenReturn(Optional.empty());
+    when(agentOperationService.latestFailedAcquireRecovery(slot.getSlotId()))
+        .thenReturn(Optional.of(recovery));
+
+    service.driverDeprovision(slot);
+
+    ArgumentCaptor<ShellRequest> shell = ArgumentCaptor.forClass(ShellRequest.class);
+    verify(driver).deprovision(shell.capture());
+    assertThat(shell.getValue().resourceName()).isEqualTo("kg_12345678_failed");
+    assertThat(shell.getValue().slotUsername()).isEqualTo("kg_failed_role");
+    assertThat(slot.getResourceName()).isEqualTo("kg_12345678_failed");
+    assertThat(slot.getCredentials().username()).isEqualTo("kg_failed_role");
+  }
+
+  @Test
+  @DisplayName("driverDeprovision ALLOCATING without SUCCEEDED ACQUIRE journal: row values kept")
+  void driverDeprovision_allocating_withoutSucceededAcquireJournal_keepsRowValues() {
+    stubBoundInstanceView();
+    SlotEntity slot = allocatingPlaceholderSlot("slot-alloc-nojournal");
+    slot.setCredentials(new SlotCredentials("row-user", "row-pw", null));
+    when(agentOperationService.latestSucceededAcquireResult(slot.getSlotId()))
+        .thenReturn(Optional.empty());
+    when(agentOperationService.latestFailedAcquireRecovery(slot.getSlotId()))
+        .thenReturn(Optional.empty());
+
+    service.driverDeprovision(slot);
+
+    ArgumentCaptor<ShellRequest> shell = ArgumentCaptor.forClass(ShellRequest.class);
+    verify(driver).deprovision(shell.capture());
+    assertThat(shell.getValue().resourceName()).isEqualTo("idx-pending-slot-alloc-nojournal");
+    assertThat(shell.getValue().slotUsername()).isEqualTo("row-user");
+    assertThat(slot.getConnection()).as("无 journal 写回可覆盖，connection 保持行值").isNull();
+    verify(agentOperationService).latestFailedAcquireRecovery(slot.getSlotId());
+  }
+
+  @Test
+  @DisplayName("driverDeprovision non-ALLOCATING: acquire journal not consulted")
+  void driverDeprovision_nonAllocating_doesNotConsultAcquireJournal() {
+    SlotEntity slot = boundSlot();
+    slot.setInstanceName(null);
+
+    service.driverDeprovision(slot);
+
+    verify(agentOperationService, never()).latestSucceededAcquireResult(anyString());
+    verify(agentOperationService, never()).latestFailedAcquireRecovery(anyString());
+    verify(driver).deprovision(argThat(req -> "idx-agent".equals(req.resourceName())));
   }
 
   @Test

@@ -8,7 +8,7 @@ If your app accepts one username/password pair but tests need several
 resources, you needn't change the app's configuration scheme. Supply
 `requestedCredentials` to share an account among eligible slots. Groups are
 identified by category, instance name, tenant, and username. Start with the
-example below; grouping and counters are covered in
+example below; group lifecycle and membership are covered in
 [Specs & Credentials](../concepts/specs-credentials.md).
 
 ## When you need a group
@@ -94,16 +94,36 @@ can have the same values, but addresses and resource names still come from each 
   `minio`, `mysql` and `rabbitmq` do; `redis`, `hatchet`, `chrome` and `demo`
   answer any non-null `requestedCredentials` with a fail-fast `400` — never a
   silent ignore.
-- **The last slot release removes the group account.** The engine joins a
-  group at acquire, confirms the count after infrastructure account creation,
-  and decrements it at release. At zero, the account or role is deleted; it is
-  retained while other group slots still use it.
+- **Membership is tracked by slot-to-group links, leave timestamps, and group
+  state.** The control plane stores the group's state and each slot's foreign
+  key to that group; there is no separate member counter. `leave` marks a slot
+  as having left by writing `credential_group_left_at`; it does not clear the
+  slot's `credential_group_id`. That foreign key disappears only when the slot
+  row is deleted. The last-member check counts only slots linked to the group
+  whose leave timestamp is null and whose status is not `FAILED`. A new group
+  starts in `PENDING` while its creator builds the account, then `confirm`
+  changes it to `ACTIVE`. An acquire that arrives while the account is being
+  created or released receives a retryable conflict and must be attempted again.
+- **Releasing the last slot successfully removes the group account.** At acquire
+  the driver joins the shared group and confirms only after account creation
+  succeeds. At release, `leave` writes the slot's leave timestamp. If other
+  members remain, the group stays `ACTIVE` and the shared account is retained.
+  If the departing slot is the last member, the group enters `RELEASING`, new
+  joins are rejected, and the driver deletes the shared account or role before
+  the slot row and empty group are removed. If release fails after the slot has
+  left the group, the slot becomes `FAILED`, the group remains `RELEASING`, and
+  the sweeper retries cleanup. No separate member count is incremented,
+  decremented, or checked.
 
 ## Cleaning up
 
-Release each slot, or let the client fixture's teardown do it. The last
-release brings the count to zero and removes the account; no separate
-"delete group" operation is needed.
+Release each slot, or let the client fixture's teardown do it. Releasing a
+non-final slot writes only that slot's leave timestamp; its group foreign key
+remains until the slot row is deleted. Successfully releasing the final slot
+moves the group through `RELEASING`, removes the shared account, and then removes
+the slot row and group. If that release fails after leaving the group, the slot
+becomes `FAILED`, the group stays `RELEASING`, and the sweeper retries cleanup.
+No separate "delete group" operation is needed.
 
 ## What's next
 

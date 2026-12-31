@@ -5,11 +5,9 @@
 package com.wxcount.kailash.agent.config;
 
 import com.wxcount.ijsonrpc.JsonRpcDispatcher;
-import com.wxcount.ijsonrpc.JsonRpcMessageLimits;
 import com.wxcount.ijsonrpc.JsonRpcRequest;
 import com.wxcount.ijsonrpc.JsonRpcResponse;
 import com.wxcount.kailash.agentcore.kernel.AgentMetricsSnapshotter;
-import com.wxcount.kailash.agentcore.kernel.AgentOperationExecutor;
 import com.wxcount.kailash.agentcore.kernel.AgentSnapshotReconciler;
 import com.wxcount.kailash.agentcore.kernel.AgentStripeExecutor;
 import io.prometheus.metrics.model.registry.PrometheusRegistry;
@@ -30,19 +28,17 @@ class AgentMetricsHandlerRegistrationTest {
     AgentMetricsSnapshotter snapshotter =
         new AgentMetricsSnapshotter(new PrometheusRegistry(), new ObjectMapper());
     try {
-      JsonRpcDispatcher dispatcher =
-          configuration.agentRpcDispatcher(
-              new AgentOperationExecutor(
-                  null,
-                  null,
-                  null,
-                  null,
-                  null,
-                  stripes,
-                  JsonRpcMessageLimits.DEFAULT_MAX_MESSAGE_BYTES),
-              new AgentSnapshotReconciler(snapshotDir),
-              stripes,
-              snapshotter);
+      JsonRpcDispatcher dispatcher = configuration.agentRpcDispatcher();
+      configuration.agentOperationExecutor(
+          null,
+          null,
+          null,
+          null,
+          null,
+          stripes,
+          dispatcher,
+          new AgentSnapshotReconciler(snapshotDir),
+          snapshotter);
 
       JsonRpcResponse response =
           dispatcher

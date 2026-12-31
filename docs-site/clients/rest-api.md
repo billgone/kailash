@@ -65,13 +65,17 @@ Response `200` (values abbreviated):
 }
 ```
 
+`slotId`, `resourceName`, and `expiresAt` are always present; `credentials` and
+`urls` may be absent depending on the category.
+
 The `spec` object is polymorphic, keyed by `category` — each category's
 fields are documented under [Categories](../categories/redis.md), and the
 full acquire lifecycle (seed, snapshot, transitional states) in
 [Your First Slot](../getting-started/first-slot.md) and
-[Slots & Lifecycle](../concepts/slots-lifecycle.md). No inline seed here, so
-the slot lands at `ALLOCATED`; an inline `seed` object would reach
-`PROVISIONED` in the same call.
+[Slots & Lifecycle](../concepts/slots-lifecycle.md). No seed here, so the slot
+lands at `ALLOCATED`. With a `seed` object in `spec`, the engine persists the
+real resource details, runs a separate provision, and returns `PROVISIONED`
+in the same call.
 
 Next to `spec` the body may carry optional top-level fields — `snapshotId`,
 `whenFull`, `clientId` and `idempotencyKey`. The last one makes retries

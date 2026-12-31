@@ -22,6 +22,30 @@ import static org.mockito.Mockito.mock;
 class KailashMetricsTest {
 
   @Test
+  void recordCredentialGroupOperationUsesOnlyOperationAndOutcomeTags() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    try {
+      KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
+
+      metrics.recordCredentialGroupOperation("join", "in_progress", 3);
+      metrics.recordCredentialGroupOperation("join", "in_progress", 5);
+
+      Timer timer =
+          registry
+              .get("kailash.slot.credential-group.operation")
+              .tags("operation", "join", "outcome", "in_progress")
+              .timer();
+      assertThat(timer.getId().getTags())
+          .extracting(Tag::getKey)
+          .containsExactlyInAnyOrder("operation", "outcome");
+      assertThat(timer.count()).isEqualTo(2);
+      assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(8);
+    } finally {
+      registry.close();
+    }
+  }
+
+  @Test
   void recordAgentOperationUsesOperationPhaseAndOutcomeTags() {
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
     KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));

@@ -5,9 +5,12 @@
 package com.wxcount.kailash.engine.slot.repository;
 
 import com.wxcount.kailash.engine.config.MetaTextEncryptionConverter;
+import com.wxcount.kailash.sdk.slot.CredentialGroupState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -45,8 +48,9 @@ public class CredentialGroupEntity {
   @Column(nullable = false, columnDefinition = "varchar(1536)")
   private String password;
 
-  @Column(nullable = false)
-  private int slotCount;
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 16)
+  private CredentialGroupState state = CredentialGroupState.PENDING;
 
   @Column private String groupHex;
 
@@ -55,18 +59,12 @@ public class CredentialGroupEntity {
   }
 
   public CredentialGroupEntity(
-      String category,
-      String instanceName,
-      String tenantId,
-      String username,
-      String password,
-      int slotCount) {
+      String category, String instanceName, String tenantId, String username, String password) {
     this.category = category;
     this.instanceName = instanceName;
     this.tenantId = tenantId;
     this.username = username;
     this.password = password;
-    this.slotCount = slotCount;
   }
 
   public Long getId() {
@@ -117,12 +115,12 @@ public class CredentialGroupEntity {
     this.password = password;
   }
 
-  public int getSlotCount() {
-    return slotCount;
+  public CredentialGroupState getState() {
+    return state;
   }
 
-  public void setSlotCount(int slotCount) {
-    this.slotCount = slotCount;
+  public void setState(CredentialGroupState state) {
+    this.state = state;
   }
 
   public String getGroupHex() {

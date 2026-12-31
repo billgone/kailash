@@ -6,7 +6,7 @@ package com.wxcount.kailash.plugin.pg.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -25,16 +25,14 @@ public class PgPluginAutoConfiguration {
   PostgresSlotDriver pgSlotDriver(
       InstanceCatalog catalog,
       PgPluginProperties properties,
-      ObjectProvider<CredentialGroupStore> groupStoreProvider,
+      ObjectProvider<CredentialGroupMembership> groupMembershipProvider,
       ObjectProvider<SnapshotStore> snapshotStoreProvider,
       MeterRegistry meterRegistry) {
-    CredentialGroupStore groupStore = groupStoreProvider.getIfAvailable();
-    if (groupStore == null) {
+    CredentialGroupMembership membership = groupMembershipProvider.getIfAvailable();
+    if (membership == null) {
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE,
-          "CredentialGroupStore bean missing — postgresql plugin requires kailash-app's "
-              + "JpaCredentialGroupStore (driver UT: construct the driver manually with new "
-              + "InMemoryCredentialGroupStore())");
+          "host-provided CredentialGroupMembership bean missing — plugin requires app CredentialGroupFacade or standalone agent RemoteCredentialGroupMembership");
     }
     SnapshotStore snapshotStore = snapshotStoreProvider.getIfAvailable();
     if (snapshotStore == null) {
@@ -44,6 +42,6 @@ public class PgPluginAutoConfiguration {
               + "FileSystemSnapshotStore (driver UT: construct the driver manually with an in-memory "
               + "SnapshotStore stub)");
     }
-    return new PostgresSlotDriver(catalog, groupStore, properties, snapshotStore, meterRegistry);
+    return new PostgresSlotDriver(catalog, membership, properties, snapshotStore, meterRegistry);
   }
 }

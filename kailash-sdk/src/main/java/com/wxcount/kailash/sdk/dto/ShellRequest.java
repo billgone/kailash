@@ -36,13 +36,18 @@ package com.wxcount.kailash.sdk.dto;
  *     value; nullable). Drivers never read it — it is the wire source for the remote dispatch
  *     channel (agent-only C2 Task 3): the remote dispatcher serializes it as the operation
  *     payload's {@code spec} key (with the {@code category} type id), and the agent side derives
- *     the shell parameters and the inline seed content from it via its own {@code SpecModule}
- *     translation — the translated {@link ShellSpec} is not polymorphic and cannot carry the type
- *     id, while the inline seed translation needs the full consumer spec. The embedded channel
- *     ignores it (the kernel consumes the already-translated {@code spec}).
+ *     only the shell parameters from it via its own {@code SpecModule} translation — the translated
+ *     {@link ShellSpec} is not polymorphic and cannot carry the type id. The seed content is not
+ *     derived on the agent side: a bare remote ACQUIRE only builds the shell and reports the real
+ *     write-back; the engine translates the seed itself and sends it as a separate PROVISION after
+ *     persisting that write-back (see {@link
+ *     com.wxcount.kailash.sdk.driver.SlotDriver#performsInlineSeedProvision()}). The embedded
+ *     channel ignores it (the kernel consumes the already-translated {@code spec}).
  * @param tenantId the slot's tenant identifier ({@code ka_slot.tenant_id}; {@code null} for ROOT /
  *     platform-scoped slots). Used by drivers for tenant-scoped credential group isolation (H6) and
  *     per-tenant allowlists such as chrome proxyPort (M1).
+ * @param credentialGroupId the shared credential group row identifier; {@code null} selects a
+ *     derived group, while a non-null value enables membership callbacks.
  * @author kailash-sdk
  * @since 0.3.0
  */
@@ -53,7 +58,30 @@ public record ShellRequest(
     ShellSpec spec,
     InstanceHandle instance,
     SlotSpec consumerSpec,
-    String tenantId) {
+    String tenantId,
+    Long credentialGroupId) {
+
+  /**
+   * Compatibility constructor without credentialGroupId (defaults to {@code null} — derived group).
+   *
+   * @param slotId slot unique identifier
+   * @param resourceName resource name
+   * @param slotUsername slot account name
+   * @param spec shell parameters
+   * @param instance bound instance handle
+   * @param consumerSpec consumer polymorphic spec
+   * @param tenantId tenant identifier
+   */
+  public ShellRequest(
+      String slotId,
+      String resourceName,
+      String slotUsername,
+      ShellSpec spec,
+      InstanceHandle instance,
+      SlotSpec consumerSpec,
+      String tenantId) {
+    this(slotId, resourceName, slotUsername, spec, instance, consumerSpec, tenantId, null);
+  }
 
   /**
    * Compatibility constructor without tenantId (defaults to {@code null} — platform scope).
@@ -72,13 +100,13 @@ public record ShellRequest(
       ShellSpec spec,
       InstanceHandle instance,
       SlotSpec consumerSpec) {
-    this(slotId, resourceName, slotUsername, spec, instance, consumerSpec, null);
+    this(slotId, resourceName, slotUsername, spec, instance, consumerSpec, null, null);
   }
 
   /**
-   * Compatibility constructor without the consumer spec or tenantId (the pre-0.6.0 shape) — for
-   * direct construction call sites (driver L2 ITs / UTs) that never cross the remote wire.
-   * Production assembly always uses the canonical constructor.
+   * Compatibility constructor without the consumer spec, tenantId, or credentialGroupId (the
+   * pre-0.6.0 shape) — for direct construction call sites (driver L2 ITs / UTs) that never cross
+   * the remote wire. Production assembly always uses the canonical constructor.
    *
    * @param slotId slot unique identifier
    * @param resourceName resource name
@@ -92,6 +120,6 @@ public record ShellRequest(
       String slotUsername,
       ShellSpec spec,
       InstanceHandle instance) {
-    this(slotId, resourceName, slotUsername, spec, instance, null, null);
+    this(slotId, resourceName, slotUsername, spec, instance, null, null, null);
   }
 }

@@ -149,6 +149,14 @@ public interface SpecModule {
   }
 
   /**
+   * Whether this category uses the persisted group hex for resource namespaces. The default is
+   * {@code false}; only categories that need a group namespace override it.
+   */
+  default boolean usesGroupHex() {
+    return false;
+  }
+
+  /**
    * Consumer spec → the phase-one shell parameters {@link ShellSpec} (the engine-side translation
    * entry of the 2026-10-11 privileged execution containment design §2.2; each plugin's
    * registration overrides it and delegates to its own translator).

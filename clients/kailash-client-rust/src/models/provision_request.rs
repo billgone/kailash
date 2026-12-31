@@ -9,8 +9,6 @@ pub struct ProvisionRequest {
 
 impl ProvisionRequest {
     pub fn new() -> ProvisionRequest {
-        ProvisionRequest {
-            spec: None,
-        }
+        ProvisionRequest { spec: None }
     }
 }

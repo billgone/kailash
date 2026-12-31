@@ -193,8 +193,7 @@ tags: [client]
         let slot = slot_controller_api::acquire(&client.configuration, request).await?;
         println!("{:?} {:?}", slot.slot_id, slot.urls);
 
-        let slot_id = slot.slot_id.clone().unwrap_or_default();
-        slot_controller_api::release(&client.configuration, &slot_id).await?;
+        slot_controller_api::release(&client.configuration, &slot.slot_id).await?;
         Ok(())
     }
     ```
@@ -204,11 +203,11 @@ tags: [client]
 | 语言 | 包 | 门面入口 | 专页 |
 | --- | --- | --- | --- |
 | Java | `com.wxcount:kailash-client-java`（Maven） | 生成的 `SlotControllerApi` + `KailashSlot` / `KailashSlotExtension` 测试设施 | [Java](java.zh.md) |
-| Python | `kailash-client`（pip） | `KailashClient` | [Python](python.zh.md) |
-| TypeScript | `kailash-client-ts`（npm） | `KailashClient` | [TypeScript](typescript.zh.md) |
-| JavaScript | `kailash-client-js`（npm） | `KailashClient` | [JavaScript](javascript.zh.md) |
-| Go | `github.com/billgone/kailash/clients/kailash-client-go`（go get） | `NewKailashClientBuilder` / `KailashClient` | [Go](go.zh.md) |
-| Rust | `kailash-client`（cargo） | `KailashClient` | [Rust](rust.zh.md) |
+| Python | `kailash-client`（pip） | `KailashClient` / `KailashSlot` | [Python](python.zh.md) |
+| TypeScript | `kailash-client-ts`（npm） | `KailashClient` / `KailashSlot` | [TypeScript](typescript.zh.md) |
+| JavaScript | `kailash-client-js`（npm） | `KailashClient` / `KailashSlot` | [JavaScript](javascript.zh.md) |
+| Go | `github.com/billgone/kailash/clients/kailash-client-go`（go get） | `NewKailashClientBuilder` / `KailashClient` / `KailashSlot` | [Go](go.zh.md) |
+| Rust | `kailash-client`（cargo） | `KailashClient` / `KailashSlot` | [Rust](rust.zh.md) |
 
 client 版本跟随 kailash 发版版本——用与你服务器一致的那个版本；已发布的 client 包全部随服务端发版同步定版（Go module 从仓 checkout 消费）。上表坐标以各 client README 的表述为准；当前版本发布到哪里，见各 README。
 
@@ -223,4 +222,5 @@ client 版本跟随 kailash 发版版本——用与你服务器一致的那个�
 - **不自动重试；超时缺省各有不同**：Java 默认 10 秒（`ApiClient.DEFAULT_TIMEOUT`），
   可在 `build()` 前用 `KailashClient.builder(...).timeout(...)` 覆盖。其它 client 的
   builder 超时配置见各语言专页。所有 client 都不会自动重试。
+- **Slot 生命周期**：`KailashSlot` 装着申请到的 slot，提供三态 `release()`（`ACTIVE` → `RELEASING` → `RELEASED`），调试输出已脱敏。服务端失败会回到 `ACTIVE`；释放中或已释放后再次调用只在本地报错，不再请求服务端。
 - **同一多态 spec**：acquire 的 `spec` 以 `category` 为鉴别字段——各 category 的字段形态见 [Categories 章](../categories/redis.zh.md)。

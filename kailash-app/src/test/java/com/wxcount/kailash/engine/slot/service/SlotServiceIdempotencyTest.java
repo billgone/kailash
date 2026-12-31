@@ -22,6 +22,7 @@ import com.wxcount.kailash.engine.slot.SeedOrderTestSpec;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.SnapshotStoreProviders;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -78,6 +79,7 @@ class SlotServiceIdempotencyTest {
             new SlotTimeoutProperties(),
             mock(InstanceService.class),
             mock(InstanceRepository.class),
+            mock(CredentialGroupRepository.class),
             new MockEnvironment(),
             mock(AuditService.class),
             mock(AgentOperationService.class),

@@ -63,7 +63,8 @@ Testcontainers 已被上面两条依赖覆盖。
 driver 是普通 Java 类，可以直接 new，不必为了测一个分支启动 Spring。协作者这样准备：
 
 - `InstanceCatalog`——Mockito mock，或一个返回你测试构造的 `InstanceHandle` 的固定句柄小实现。
-- `CredentialGroupStore`——`new InMemoryCredentialGroupStore()`。
+- `CredentialGroupMembership`——来自 `com.wxcount.kailash.test` 的
+  `new InMemoryCredentialGroupMembership()`；这个内存成员操作 fake 只用于测试。
 
 demo 插件的 `DemoSlotDriverTest`（driver）与 sdk 模块测试
 （`DemoSlotSpecJsonTest`——`@JsonTypeName` 经 mapper 的序列化往返——加 spec/module 测试）是各自形态的最小正确示范。
@@ -78,7 +79,7 @@ Testcontainers 启动真实服务，再按引擎的两阶段顺序调用 driver�
 
 | 层级 | 跑什么 | 有什么 | 没有什么 | 位置 |
 |---|---|---|---|---|
-| 1 driver 单测 | driver 的纯逻辑分支 | Mockito catalog、内存 store | 容器、Spring、网络 | `src/test`（surefire） |
+| 1 driver 单测 | driver 的纯逻辑分支 | Mockito catalog、内存成员操作 fake | 容器、Spring、网络 | `src/test`（surefire） |
 | 2 driver 契约 IT | 按引擎两阶段序列直调 `SlotDriver` + 数据面断言 | 真容器（Testcontainers）、真凭证与权限 | 引擎、Spring context、meta DB、REST | `src/it`（failsafe） |
 | 3 引擎 smoke | 每 driver 一个类走真全链 | 全链：Spring context + meta DB + REST + 真容器 | —— | `src/it`（failsafe） |
 | 4 黑盒 e2e | 容器化整栈经纯 HTTP | compose 栈 | —— | 可选，不进 Maven 构建 |
@@ -156,7 +157,7 @@ class YourCatDriverContractIT {
         "it-yourcat", "yourcat", "1",               // 名字、类目、版本
         cat.getEndpoint(), null,                    // endpoint、managementUrl
         new SlotCredentials("admin", "admin-password", null), Map.of());
-    driver = new YourCatSlotDriver(fixedCatalog(), new InMemoryCredentialGroupStore());
+    driver = new YourCatSlotDriver(fixedCatalog(), new InMemoryCredentialGroupMembership());
   }
 
   @Test
@@ -207,8 +208,8 @@ Testcontainers。第一方插件复用 `Shared*Container` 夹具，其镜像 tag
 
 ### acquire 失败后的清理流程 { #failure-cleanup-is-the-engines-abort-leg }
 
-acquire 内的 `provision` 失败时，由引擎编排调用 `deprovision` 清理已创建的资源并删除
-slot 元数据记录。不要把这套 acquire 失败清理流程重复写进 driver 的 `provision`。
+acquire 请求后续的独立 `provision` 失败时，由引擎编排调用 `deprovision` 清理已创建的资源；清理成功后才删除
+slot 元数据记录，清理失败则保留给 sweeper 重试。不要把这套失败清理流程重复写进 driver 的 `provision`。
 步骤 11 使用预期失败的 `poisonSeed` 检查该流程：创建资源 → 执行 seed → 确认 provision
 抛出异常 → deprovision → `onDeprovisioned` 断言资源已删除。资源仍存在时测试失败。
 
@@ -229,7 +230,7 @@ slot 元数据记录。不要把这套 acquire 失败清理流程重复写进 dr
   `urls` 由 `connection` 与凭证生成；同时检查 slot 状态机和 REST 状态码；
 - 失败清理：acquire 失败后，断言 slot 元数据和本次创建的资源已删除；
 - 清扫时序：sweeper 与超时回收；
-- 持久化：控制面的凭证组计数与快照元数据、agent 的快照文件，以及日志脱敏。
+- 持久化：控制面的凭证组成员关系与状态、快照元数据，agent 的快照文件，以及日志脱敏。
 
 契约行为——命名形状、权限边界、快照保真、deprovision 幂等——归
 [层级 2](#level-2-driver-contract-its-with-the-sdk-harness)；smoke 类不再重测。

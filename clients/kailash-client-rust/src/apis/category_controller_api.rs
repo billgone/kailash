@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -27,12 +27,21 @@ pub enum ListCategoriesError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn disable(configuration: &configuration::Configuration, category: &str) -> Result<(), Error<DisableError>> {
+pub async fn disable(
+    configuration: &configuration::Configuration,
+    category: &str,
+) -> Result<(), Error<DisableError>> {
 
     let p_path_category = category;
 
-    let uri_str = format!("{}/api/categories/{category}/disable", configuration.base_path, category=crate::apis::urlencode(p_path_category));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let uri_str = format!(
+        "{}/api/categories/{category}/disable",
+        configuration.base_path,
+        category = crate::apis::urlencode(p_path_category)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -48,16 +57,29 @@ pub async fn disable(configuration: &configuration::Configuration, category: &st
     } else {
         let content = resp.text().await?;
         let entity: Option<DisableError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn enable(configuration: &configuration::Configuration, category: &str) -> Result<(), Error<EnableError>> {
+pub async fn enable(
+    configuration: &configuration::Configuration,
+    category: &str,
+) -> Result<(), Error<EnableError>> {
 
     let p_path_category = category;
 
-    let uri_str = format!("{}/api/categories/{category}/enable", configuration.base_path, category=crate::apis::urlencode(p_path_category));
-    let mut req_builder = configuration.client.request(reqwest::Method::POST, &uri_str);
+    let uri_str = format!(
+        "{}/api/categories/{category}/enable",
+        configuration.base_path,
+        category = crate::apis::urlencode(p_path_category)
+    );
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::POST, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
         req_builder = req_builder.header(reqwest::header::USER_AGENT, user_agent.clone());
@@ -73,15 +95,26 @@ pub async fn enable(configuration: &configuration::Configuration, category: &str
     } else {
         let content = resp.text().await?;
         let entity: Option<EnableError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn get_category_detail(configuration: &configuration::Configuration, category: &str) -> Result<models::CategoryDetail, Error<GetCategoryDetailError>> {
+pub async fn get_category_detail(
+    configuration: &configuration::Configuration,
+    category: &str,
+) -> Result<models::CategoryDetail, Error<GetCategoryDetailError>> {
 
     let p_path_category = category;
 
-    let uri_str = format!("{}/api/categories/{category}", configuration.base_path, category=crate::apis::urlencode(p_path_category));
+    let uri_str = format!(
+        "{}/api/categories/{category}",
+        configuration.base_path,
+        category = crate::apis::urlencode(p_path_category)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -109,12 +142,17 @@ pub async fn get_category_detail(configuration: &configuration::Configuration, c
     } else {
         let content = resp.text().await?;
         let entity: Option<GetCategoryDetailError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn list_categories(configuration: &configuration::Configuration, ) -> Result<Vec<models::CategoryInfo>, Error<ListCategoriesError>> {
-
+pub async fn list_categories(
+    configuration: &configuration::Configuration,
+) -> Result<Vec<models::CategoryInfo>, Error<ListCategoriesError>> {
     let uri_str = format!("{}/api/categories", configuration.base_path);
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
@@ -143,6 +181,10 @@ pub async fn list_categories(configuration: &configuration::Configuration, ) -> 
     } else {
         let content = resp.text().await?;
         let entity: Option<ListCategoriesError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

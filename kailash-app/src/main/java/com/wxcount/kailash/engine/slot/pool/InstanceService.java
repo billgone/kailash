@@ -16,6 +16,7 @@ import com.wxcount.kailash.engine.placement.service.PlacementEngine;
 import com.wxcount.kailash.engine.placement.service.PlacementFailure;
 import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
 import com.wxcount.kailash.engine.placement.service.PlacementInputs;
+import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
@@ -26,7 +27,6 @@ import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.CredentialGroupStore;
 import com.wxcount.kailash.sdk.slot.VersionMatcher;
 import com.wxcount.kailash.sdk.spi.EndpointShapeValidator;
 import com.wxcount.kailash.sdk.spi.SpecModule;
@@ -57,7 +57,7 @@ public class InstanceService {
   private final InstanceRepository instanceRepository;
   private final SpecModuleRegistry specModules;
   private final SlotRepository slotRepository;
-  private final CredentialGroupStore groupStore;
+  private final CredentialGroupRepository groupRepository;
   private final CategoryEnablement enablement;
   private final PlacementInputs placementInputs;
   private final TenantRegistryService tenantRegistry;
@@ -66,14 +66,14 @@ public class InstanceService {
       InstanceRepository instanceRepository,
       SpecModuleRegistry specModules,
       SlotRepository slotRepository,
-      CredentialGroupStore groupStore,
+      CredentialGroupRepository groupRepository,
       CategoryEnablement enablement,
       PlacementInputs placementInputs,
       TenantRegistryService tenantRegistry) {
     this.instanceRepository = instanceRepository;
     this.specModules = specModules;
     this.slotRepository = slotRepository;
-    this.groupStore = groupStore;
+    this.groupRepository = groupRepository;
     this.enablement = enablement;
     this.placementInputs = placementInputs;
     this.tenantRegistry = tenantRegistry;
@@ -599,7 +599,9 @@ public class InstanceService {
       return Set.of();
     }
     String tenantScope = identity.platform() ? null : identity.tenantId();
-    Set<String> pinned = groupStore.findInstanceNames(category, tenantScope, groupUsername);
+    Set<String> pinned =
+        groupRepository.findInstanceNamesByCategoryAndTenantIdAndUsername(
+            category, tenantScope, groupUsername);
     if (pinned.isEmpty() || identity.platform()) {
       return pinned;
     }

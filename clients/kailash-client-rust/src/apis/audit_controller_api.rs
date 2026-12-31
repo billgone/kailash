@@ -1,7 +1,7 @@
-use reqwest;
-use serde::{Deserialize, Serialize, de::Error as _};
+use super::{configuration, ContentType, Error};
 use crate::{apis::ResponseContent, models};
-use super::{Error, configuration, ContentType};
+use reqwest;
+use serde::{de::Error as _, Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -33,7 +33,22 @@ pub enum AuditStatsError {
     UnknownValue(serde_json::Value),
 }
 
-pub async fn audit_events(configuration: &configuration::Configuration, slot_id: Option<&str>, caller_app: Option<&str>, caller_run: Option<&str>, category: Option<&str>, operator: Option<&str>, event_type: Option<&str>, outcome: Option<&str>, trigger_source: Option<&str>, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>, page: Option<i32>, size: Option<i32>, sort: Option<&str>) -> Result<models::AuditEventPage, Error<AuditEventsError>> {
+pub async fn audit_events(
+    configuration: &configuration::Configuration,
+    slot_id: Option<&str>,
+    caller_app: Option<&str>,
+    caller_run: Option<&str>,
+    category: Option<&str>,
+    operator: Option<&str>,
+    event_type: Option<&str>,
+    outcome: Option<&str>,
+    trigger_source: Option<&str>,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    page: Option<i32>,
+    size: Option<i32>,
+    sort: Option<&str>,
+) -> Result<models::AuditEventPage, Error<AuditEventsError>> {
 
     let p_query_slot_id = slot_id;
     let p_query_caller_app = caller_app;
@@ -116,11 +131,30 @@ pub async fn audit_events(configuration: &configuration::Configuration, slot_id:
     } else {
         let content = resp.text().await?;
         let entity: Option<AuditEventsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn audit_events_export(configuration: &configuration::Configuration, slot_id: Option<&str>, caller_app: Option<&str>, caller_run: Option<&str>, category: Option<&str>, operator: Option<&str>, event_type: Option<&str>, outcome: Option<&str>, trigger_source: Option<&str>, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>) -> Result<impl futures_util::Stream<Item = reqwest::Result<bytes::Bytes>>, Error<AuditEventsExportError>> {
+pub async fn audit_events_export(
+    configuration: &configuration::Configuration,
+    slot_id: Option<&str>,
+    caller_app: Option<&str>,
+    caller_run: Option<&str>,
+    category: Option<&str>,
+    operator: Option<&str>,
+    event_type: Option<&str>,
+    outcome: Option<&str>,
+    trigger_source: Option<&str>,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+) -> Result<
+    impl futures_util::Stream<Item = reqwest::Result<bytes::Bytes>>,
+    Error<AuditEventsExportError>,
+> {
 
     let p_query_slot_id = slot_id;
     let p_query_caller_app = caller_app;
@@ -181,16 +215,25 @@ pub async fn audit_events_export(configuration: &configuration::Configuration, s
     } else {
         let content = resp.text().await?;
         let entity: Option<AuditEventsExportError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn audit_purge(configuration: &configuration::Configuration, before: Option<chrono::DateTime<chrono::FixedOffset>>) -> Result<i64, Error<AuditPurgeError>> {
+pub async fn audit_purge(
+    configuration: &configuration::Configuration,
+    before: Option<chrono::DateTime<chrono::FixedOffset>>,
+) -> Result<i64, Error<AuditPurgeError>> {
 
     let p_query_before = before;
 
     let uri_str = format!("{}/api/audit/events", configuration.base_path);
-    let mut req_builder = configuration.client.request(reqwest::Method::DELETE, &uri_str);
+    let mut req_builder = configuration
+        .client
+        .request(reqwest::Method::DELETE, &uri_str);
 
     if let Some(ref param_value) = p_query_before {
         req_builder = req_builder.query(&[("before", &param_value.to_string())]);
@@ -220,15 +263,26 @@ pub async fn audit_purge(configuration: &configuration::Configuration, before: O
     } else {
         let content = resp.text().await?;
         let entity: Option<AuditPurgeError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn audit_slot_history(configuration: &configuration::Configuration, slot_id: &str) -> Result<Vec<models::AuditEventView>, Error<AuditSlotHistoryError>> {
+pub async fn audit_slot_history(
+    configuration: &configuration::Configuration,
+    slot_id: &str,
+) -> Result<Vec<models::AuditEventView>, Error<AuditSlotHistoryError>> {
 
     let p_path_slot_id = slot_id;
 
-    let uri_str = format!("{}/api/slots/{slotId}/history", configuration.base_path, slotId=crate::apis::urlencode(p_path_slot_id));
+    let uri_str = format!(
+        "{}/api/slots/{slotId}/history",
+        configuration.base_path,
+        slotId = crate::apis::urlencode(p_path_slot_id)
+    );
     let mut req_builder = configuration.client.request(reqwest::Method::GET, &uri_str);
 
     if let Some(ref user_agent) = configuration.user_agent {
@@ -256,11 +310,21 @@ pub async fn audit_slot_history(configuration: &configuration::Configuration, sl
     } else {
         let content = resp.text().await?;
         let entity: Option<AuditSlotHistoryError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }
 
-pub async fn audit_stats(configuration: &configuration::Configuration, group_by: Option<&str>, from: Option<chrono::DateTime<chrono::FixedOffset>>, to: Option<chrono::DateTime<chrono::FixedOffset>>, granularity: Option<&str>) -> Result<models::AuditStatsResult, Error<AuditStatsError>> {
+pub async fn audit_stats(
+    configuration: &configuration::Configuration,
+    group_by: Option<&str>,
+    from: Option<chrono::DateTime<chrono::FixedOffset>>,
+    to: Option<chrono::DateTime<chrono::FixedOffset>>,
+    granularity: Option<&str>,
+) -> Result<models::AuditStatsResult, Error<AuditStatsError>> {
 
     let p_query_group_by = group_by;
     let p_query_from = from;
@@ -307,6 +371,10 @@ pub async fn audit_stats(configuration: &configuration::Configuration, group_by:
     } else {
         let content = resp.text().await?;
         let entity: Option<AuditStatsError> = serde_json::from_str(&content).ok();
-        Err(Error::ResponseError(ResponseContent { status, content, entity }))
+        Err(Error::ResponseError(ResponseContent {
+            status,
+            content,
+            entity,
+        }))
     }
 }

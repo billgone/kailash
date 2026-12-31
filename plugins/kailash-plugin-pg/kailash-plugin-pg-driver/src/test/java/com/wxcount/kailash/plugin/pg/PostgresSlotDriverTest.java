@@ -8,8 +8,10 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.pg.driver.PgPluginProperties;
 import com.wxcount.kailash.plugin.pg.driver.PostgresSlotDriver;
@@ -27,10 +29,19 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
-import com.wxcount.kailash.sdk.slot.InMemoryCredentialGroupStore;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinDecision;
+import com.wxcount.kailash.sdk.slot.CredentialGroupJoinResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupLeaveResult;
+import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
+import io.micrometer.core.instrument.Clock;
+import io.micrometer.core.instrument.Meter;
 import io.micrometer.core.instrument.Tag;
 import io.micrometer.core.instrument.Timer;
+import io.micrometer.core.instrument.cumulative.CumulativeTimer;
+import io.micrometer.core.instrument.distribution.DistributionStatisticConfig;
+import io.micrometer.core.instrument.distribution.pause.PauseDetector;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -57,7 +68,9 @@ import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -123,6 +136,7 @@ class PostgresSlotDriverTest {
   private InstanceCatalog catalog;
   private PgPluginProperties properties;
   private PostgresSlotDriver driver;
+  private InMemoryCredentialGroupMembership groupMembership;
   private SimpleMeterRegistry meterRegistry;
 
   private ListAppender<ILoggingEvent> logEvents;
@@ -172,10 +186,11 @@ class PostgresSlotDriverTest {
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
     properties = new PgPluginProperties();
     meterRegistry = new SimpleMeterRegistry();
+    groupMembership = new InMemoryCredentialGroupMembership();
     driver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            groupMembership,
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -213,7 +228,7 @@ class PostgresSlotDriverTest {
     assertThat(
             new PostgresSlotDriver(
                     catalog,
-                    new InMemoryCredentialGroupStore(),
+                    new InMemoryCredentialGroupMembership(),
                     properties,
                     new InMemorySnapshotStore(),
                     handle -> jdbc,
@@ -339,7 +354,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver broken =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             h -> {
@@ -365,7 +380,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver twoPoolDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> adminJdbc,
@@ -388,7 +403,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver rotating =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> {
@@ -493,6 +508,79 @@ class PostgresSlotDriverTest {
   }
 
   @Test
+  void acquire_optionsGuardRejected_abandonFailureSuppressed() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    SystemException leaveFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "leave failed");
+    doThrow(leaveFailure).when(membership).leave(1L, SLOT_ID, false);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, OPTIONS_INSTANCE_HANDLE)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("options")
+        .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(leaveFailure));
+    verify(membership).leave(1L, SLOT_ID, false);
+    assertThat(logEvents.list)
+        .anySatisfy(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+              assertThat(event.getFormattedMessage()).contains("leave after failure failed");
+            });
+  }
+
+  @Test
+  void acquire_newGroupCollision_abandonFailureSuppressed() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "saleor", "p1"));
+    SystemException leaveFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "leave failed");
+    doThrow(leaveFailure).when(membership).leave(1L, SLOT_ID, false);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("saleor", "p1", null));
+    when(jdbc.queryForList(
+            eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), eq("saleor")))
+        .thenReturn(List.of("saleor"));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("already exists")
+        .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(leaveFailure));
+    verify(membership).leave(1L, SLOT_ID, false);
+    assertThat(logEvents.list)
+        .anySatisfy(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+              assertThat(event.getFormattedMessage()).contains("leave after failure failed");
+            });
+  }
+
+  @Test
   void acquire_overlongSuffix_rejectedBeforeGroupRowLands_retryCreatesRole() {
     SlotCredentials group = new SlotCredentials("u1", "p1", null);
     PgSlotSpec overlong = new PgSlotSpec("s".repeat(63), new PgSeedSpec(List.of()), null);
@@ -512,6 +600,30 @@ class PostgresSlotDriverTest {
     assertThat(runCapturedAcquireCallbacks().get(0))
         .contains("CREATE ROLE \"u1\" LOGIN PASSWORD E'p1'");
     assertThat(out.credentials().username()).isEqualTo("u1");
+  }
+
+  @Test
+  void acquire_sharedGroupWithoutRequestedCredentials_usesServerPassword() {
+    ShellRequest base =
+        shell(
+            newSlot(SLOT_ID, "placeholder"),
+            new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null));
+    ShellRequest shared =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            base.tenantId(),
+            1L);
+
+    AcquireResult out = driver.acquire(shared);
+
+    assertThat(out.credentials().username()).isEqualTo("u1");
+    assertThat(out.credentials().password()).isNotBlank();
+    assertThat(groupMembership.events()).contains("join:1:" + SLOT_ID + ":CREATE");
   }
 
   @Test
@@ -669,7 +781,7 @@ class PostgresSlotDriverTest {
       java.util.concurrent.atomic.AtomicInteger poolCreations) {
     return new PostgresSlotDriver(
         catalog,
-        new InMemoryCredentialGroupStore(),
+        new InMemoryCredentialGroupMembership(),
         properties,
         new InMemorySnapshotStore(),
         handle -> {
@@ -934,10 +1046,33 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void acquire_grantFailure_newGroup_rollsBackSchemaAndRole() {
+  void acquire_rollbackGroupRowMissing_dropsRole() throws SQLException {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    doThrow(new NotFoundException(SlotErrorCode.SLOT_NOT_FOUND, "gone"))
+        .when(membership)
+        .leave(1L, SLOT_ID, true);
+    PostgresSlotDriver rollbackDriver =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), h -> jdbc, meterRegistry);
+    stubExecuteCallbackCommitFailure();
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                rollbackDriver.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isInstanceOf(InternalErrorException.class);
+    verify(jdbc).execute("DROP ROLE IF EXISTS \"u1\"");
+  }
+
+  @Test
+  void acquire_commitFailure_newGroup_rollsBackSchemaAndRole() throws SQLException {
     Slot slot = newSlot(SLOT_ID, "placeholder");
     PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
-    doThrow(new DataAccessException("boom") {}).when(jdbc).execute(any(ConnectionCallback.class));
+    stubExecuteCallbackCommitFailure();
 
     assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
         .isInstanceOf(InternalErrorException.class);
@@ -950,7 +1085,7 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void acquire_grantFailure_existingGroup_rollsBackSchemaOnly() {
+  void acquire_commitFailure_existingGroup_rollsBackSchemaOnly() throws SQLException {
     SlotCredentials group = new SlotCredentials("u1", "p1", null);
     PgSlotSpec spec1 = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
     spec1.setRequestedCredentials(group);
@@ -960,7 +1095,7 @@ class PostgresSlotDriverTest {
 
     PgSlotSpec spec2 = new PgSlotSpec("it_y", new PgSeedSpec(List.of()), null);
     spec2.setRequestedCredentials(group);
-    doThrow(new DataAccessException("boom") {}).when(jdbc).execute(any(ConnectionCallback.class));
+    stubExecuteCallbackCommitFailure();
 
     Slot slot2 = newSlot("slot-bbbbccccddddeeeeffff00001111aaaabbbb", "placeholder");
     assertThatThrownBy(() -> driver.acquire(shell(slot2, spec2)))
@@ -970,21 +1105,105 @@ class PostgresSlotDriverTest {
     verify(jdbc, never()).execute(startsWith("DROP ROLE"));
   }
 
+  @Test
+  void acquire_derivedGroup_ddlFails_noRollbackAction_logsDebugOnly() throws SQLException {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    stubExecuteCallbackFailure("42P06");
+    Slot slot = newSlot(SLOT_ID, "placeholder");
+
+    Logger logger = (Logger) LoggerFactory.getLogger(PostgresSlotDriver.class);
+    Level originalLevel = logger.getLevel();
+    logger.setLevel(Level.DEBUG);
+    try {
+      assertThatThrownBy(
+              () ->
+                  local.acquire(
+                      shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
+          .isInstanceOf(SystemException.class);
+      assertThat(logEvents.list)
+          .anySatisfy(
+              event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                assertThat(event.getFormattedMessage())
+                    .contains("nothing to roll back")
+                    .contains("ku_" + DERIVED_HEX);
+              });
+      assertThat(
+              logEvents.list.stream()
+                  .filter(event -> event.getLevel() == Level.ERROR)
+                  .map(ILoggingEvent::getFormattedMessage)
+                  .filter(message -> message.contains("acquire failed, rolling back"))
+                  .toList())
+          .isEmpty();
+    } finally {
+      logger.setLevel(originalLevel);
+    }
+    verifyNoInteractions(membership);
+    verify(jdbc, never()).execute(anyString());
+  }
+
+  @Test
+  void acquire_reusedGroup_ddlFails_leavesMemberWithoutDroppingResources() throws SQLException {
+    SlotCredentials group = new SlotCredentials("u1", "p1", null);
+    PgSlotSpec spec1 = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec1.setRequestedCredentials(group);
+    driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec1));
+
+    PgSlotSpec spec2 = new PgSlotSpec("it_y", new PgSeedSpec(List.of()), null);
+    spec2.setRequestedCredentials(group);
+    stubExecuteCallbackFailure("42P06");
+    String slot2 = "slot-bbbbccccddddeeeeffff00001111aaaabbbb";
+
+    assertThatThrownBy(() -> driver.acquire(shell(newSlot(slot2, "placeholder"), spec2)))
+        .isInstanceOf(SystemException.class);
+
+    assertThat(groupMembership.events()).contains("leave:1:" + slot2 + ":true:false");
+    assertThat(groupMembership.hasGroup(1L)).isTrue();
+    verify(jdbc, never()).execute(anyString());
+    verify(jdbc, never()).execute(startsWith("DROP ROLE"));
+  }
+
   private void stubExecuteCallbackToRun(
       boolean failExecute, boolean failRollback, boolean failRestore, boolean grantGranted)
       throws SQLException {
+    stubExecuteCallbackToRun(
+        failingConnection(failExecute, failRollback, failRestore, grantGranted));
+  }
+
+  private void stubExecuteCallbackToRun(Connection connection) throws SQLException {
     when(jdbc.execute(any(ConnectionCallback.class)))
         .thenAnswer(
             inv -> {
               try {
                 return ((ConnectionCallback<?>) inv.getArgument(0, ConnectionCallback.class))
-                    .doInConnection(
-                        failingConnection(failExecute, failRollback, failRestore, grantGranted));
+                    .doInConnection(connection);
               } catch (SQLException e) {
 
                 throw new UncategorizedSQLException("execute", "batch-ddl", e);
               }
             });
+  }
+
+  private void stubExecuteCallbackFailure(String sqlState) throws SQLException {
+    Connection connection = mock(Connection.class);
+    Statement statement = mock(Statement.class);
+    when(connection.createStatement()).thenReturn(statement);
+    when(statement.execute(anyString())).thenThrow(new SQLException("batch ddl failed", sqlState));
+    stubExecuteCallbackToRun(connection);
+  }
+
+  private void stubExecuteCallbackCommitFailure() throws SQLException {
+    Connection connection = failingConnection(false, false, false, true);
+    doThrow(new SQLException("commit failed")).when(connection).commit();
+    stubExecuteCallbackToRun(connection);
   }
 
   private static Connection failingConnection(
@@ -1014,39 +1233,335 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void acquire_ddlFailureMidBatch_rollsBackRestoresAndWrapsProvisionFailed() throws SQLException {
-    stubExecuteCallbackToRun(true, false, false, true);
-    Slot slot = newSlot(SLOT_ID, "placeholder");
+  void acquire_ddlSucceeded_timerFailureRollsBack() throws SQLException {
+    stubExecuteCallbackToRun(false, false, false, true);
+    PhaseRecordFailureTimerRegistry registry = new PhaseRecordFailureTimerRegistry();
+    registry.failOnRecord("schema", 2, new IllegalStateException("schema timer failed"));
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), handle -> jdbc, registry);
+    RuntimeException timerFailure = registry.failure;
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shell(
+                        newSlot(SLOT_ID, "placeholder"),
+                        new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
+        .isSameAs(timerFailure);
+
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+    verify(jdbc, times(1)).execute(any(ConnectionCallback.class));
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
+    verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
+    verifyNoInteractions(membership);
+  }
+
+  @Test
+  void acquire_joinGroupSucceeded_timerFailureLeavesNewGroup() {
+    PhaseRecordFailureTimerRegistry registry = new PhaseRecordFailureTimerRegistry();
+    registry.failOnRecord("credentials", 1, new IllegalStateException("join timer failed"));
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    when(membership.leave(1L, SLOT_ID, false))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), handle -> jdbc, registry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(registry.failure);
+
+    verify(membership).leave(1L, SLOT_ID, false);
+    verify(jdbc, never()).execute(any(ConnectionCallback.class));
+  }
+
+  @Test
+  void acquire_actionAndTimerBothFail_actionExceptionPreservedWithSuppressedTimer()
+      throws SQLException {
+    stubExecuteCallbackToRun(false, false, false, true);
+    PhaseRecordFailureTimerRegistry registry = new PhaseRecordFailureTimerRegistry();
+    registry.failOnRecord("credentials", 2, new IllegalStateException("confirm timer failed"));
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    SystemException confirmFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "confirm failed");
+    doThrow(confirmFailure).when(membership).confirm(1L, SLOT_ID, "p1", null);
+    when(membership.leave(1L, SLOT_ID, true))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), handle -> jdbc, registry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(confirmFailure)
+        .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(registry.failure));
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_" + DERIVED_HEX + "_it_x\" CASCADE");
+    verify(jdbc).execute("DROP ROLE IF EXISTS \"u1\"");
+  }
+
+  @Test
+  void acquire_timerFailureAfterConfirm_reusedGroupLeavesWithoutDroppingRole() throws SQLException {
+    SlotCredentials group = new SlotCredentials("u1", "p1", null);
+    PgSlotSpec spec1 = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec1.setRequestedCredentials(group);
+    driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec1));
+
+    CredentialsSuccessTimerRegistry registry = new CredentialsSuccessTimerRegistry();
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            groupMembership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            registry);
+    PgSlotSpec spec2 = new PgSlotSpec("it_y", new PgSeedSpec(List.of()), null);
+    spec2.setRequestedCredentials(group);
+    RuntimeException timerFailure = new IllegalStateException("timer registration failed");
+    registry.failCredentialsSuccess(timerFailure);
+    stubExecuteCallbackToRun(false, false, false, true);
+    String slot2 = "slot-bbbbccccddddeeeeffff00001111aaaabbbb";
+
+    assertThatThrownBy(() -> local.acquire(shell(newSlot(slot2, "placeholder"), spec2)))
+        .isSameAs(timerFailure);
+
+    assertThat(groupMembership.events()).contains("leave:1:" + slot2 + ":true:false");
+    assertThat(groupMembership.hasGroup(1L)).isTrue();
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_bbbbcccc_it_y\" CASCADE");
+    verify(jdbc, never()).execute(startsWith("DROP ROLE"));
+  }
+
+  @Test
+  void acquire_timerFailureAfterConfirm_reusedGroupAtZeroDropsRole() throws SQLException {
+    stubExecuteCallbackToRun(false, false, false, true);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.REUSE, "u1", "p1"));
+    when(membership.leave(1L, SLOT_ID, true))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    CredentialsSuccessTimerRegistry registry = new CredentialsSuccessTimerRegistry();
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), handle -> jdbc, registry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+    RuntimeException timerFailure = new IllegalStateException("timer registration failed");
+    registry.failCredentialsSuccess(timerFailure);
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(timerFailure);
+
+    verify(membership).leave(1L, SLOT_ID, true);
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_" + DERIVED_HEX + "_it_x\" CASCADE");
+    verify(jdbc).execute("DROP ROLE IF EXISTS \"u1\"");
+  }
+
+  @Test
+  void acquire_leaveFailureAfterConfirm_isSuppressedOnOriginalTimerFailure() throws SQLException {
+    stubExecuteCallbackToRun(false, false, false, true);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.REUSE, "u1", "p1"));
+    SystemException leaveFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "leave failed");
+    doThrow(leaveFailure).when(membership).leave(1L, SLOT_ID, true);
+    CredentialsSuccessTimerRegistry registry = new CredentialsSuccessTimerRegistry();
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), handle -> jdbc, registry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+    RuntimeException timerFailure = new IllegalStateException("timer registration failed");
+    registry.failCredentialsSuccess(timerFailure);
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(timerFailure)
+        .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(leaveFailure));
+  }
+
+  @Test
+  void acquire_leaveFailureAfterConfirmFailure_isSuppressed() throws SQLException {
+    stubExecuteCallbackToRun(false, false, false, true);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    SystemException confirmFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "confirm failed");
+    doThrow(confirmFailure).when(membership).confirm(1L, SLOT_ID, "p1", null);
+    SystemException leaveFailure =
+        new SystemException(SystemErrorCode.ILLEGAL_STATE, "leave failed");
+    doThrow(leaveFailure).when(membership).leave(1L, SLOT_ID, true);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(confirmFailure)
+        .satisfies(e -> assertThat(e.getSuppressed()).containsExactly(leaveFailure));
+  }
+
+  @Test
+  void acquire_rollbackFailureSameAsOriginal_doesNotSuppressItself() throws SQLException {
+    DataAccessException originalFailure = new DataAccessException("original failure") {};
+    Connection connection = failingConnection(false, false, false, false);
+
+    when(connection.prepareStatement(contains("has_database_privilege")))
+        .thenThrow(originalFailure);
+    stubExecuteCallbackToRun(connection);
+    doThrow(originalFailure).when(jdbc).execute(anyString());
 
     assertThatThrownBy(
             () ->
                 driver.acquire(
-                    shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
+                    shell(
+                        newSlot(SLOT_ID, "placeholder"),
+                        new PgSlotSpec("it_x", new PgSeedSpec(List.of()), Boolean.TRUE))))
+        .isInstanceOfSatisfying(
+            InternalErrorException.class,
+            e -> {
+              assertThat(e.getCause()).isSameAs(originalFailure);
+              assertThat(e.getCause().getSuppressed()).isEmpty();
+            });
+    verify(jdbc, times(2)).execute(anyString());
+  }
+
+  @Test
+  void acquire_ddlFailureMidBatch_rollsBackWithoutDroppingUncreatedResources() throws SQLException {
+    stubExecuteCallbackToRun(true, false, false, true);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    Slot slot = newSlot(SLOT_ID, "placeholder");
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
         .isInstanceOf(InternalErrorException.class)
         .extracting(e -> ((InternalErrorException) e).getErrorCode())
         .isEqualTo(SlotErrorCode.PROVISION_FAILED);
 
-    String schema = "kg_" + DERIVED_HEX + "_it_x";
-
-    verify(jdbc, times(1)).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
     verify(jdbc, times(1)).execute(any(ConnectionCallback.class));
-    verify(jdbc, times(1)).execute(startsWith("DROP ROLE IF EXISTS"));
+    verify(jdbc, never()).execute(anyString());
+    verifyNoInteractions(membership);
+  }
+
+  @Test
+  void acquire_allSchemaCandidatesCollide_doesNotDropUncreatedResources() throws SQLException {
+    stubExecuteCallbackFailure("42P06");
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shell(
+                        newSlot(SLOT_ID, "placeholder"),
+                        new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
+        .isInstanceOf(SystemException.class)
+        .hasMessageContaining("all 4 candidate windows");
+
+    verify(jdbc, times(4)).execute(any(ConnectionCallback.class));
+    verify(jdbc, never()).execute(anyString());
+    verifyNoInteractions(membership);
+  }
+
+  @Test
+  void acquire_createRoleCollision_doesNotDropExistingRole() throws SQLException {
+    stubExecuteCallbackFailure("42710");
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    when(membership.leave(1L, SLOT_ID, false))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isInstanceOfSatisfying(
+            InternalErrorException.class,
+            e -> assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.PROVISION_FAILED));
+
+    verify(jdbc, times(1)).execute(any(ConnectionCallback.class));
+    verify(jdbc, never()).execute(anyString());
+    verify(membership).leave(1L, SLOT_ID, false);
   }
 
   @Test
   void acquire_everyCleanupFailureStillWrapsProvisionFailed() throws SQLException {
-    stubExecuteCallbackToRun(true, true, true, true);
 
-    doThrow(new DataAccessException("cleanup boom") {}).when(jdbc).execute(anyString());
+    stubExecuteCallbackToRun(false, true, true, false);
+
+    DataAccessException schemaCleanupFailure = new DataAccessException("schema cleanup boom") {};
+    DataAccessException roleCleanupFailure = new DataAccessException("role cleanup boom") {};
+    doThrow(schemaCleanupFailure).when(jdbc).execute(startsWith("DROP SCHEMA"));
+    doThrow(roleCleanupFailure).when(jdbc).execute(startsWith("DROP ROLE"));
     Slot slot = newSlot(SLOT_ID, "placeholder");
 
     assertThatThrownBy(
             () ->
                 driver.acquire(
-                    shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null))))
-        .isInstanceOf(InternalErrorException.class)
-        .extracting(e -> ((InternalErrorException) e).getErrorCode())
-        .isEqualTo(SlotErrorCode.PROVISION_FAILED);
+                    shell(slot, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), Boolean.TRUE))))
+        .isInstanceOfSatisfying(
+            InternalErrorException.class,
+            e -> {
+              assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.PROVISION_FAILED);
+              assertThat(e.getCause().getSuppressed())
+                  .containsExactly(schemaCleanupFailure, roleCleanupFailure);
+            });
 
     verify(jdbc, times(2)).execute(anyString());
   }
@@ -1065,6 +1580,7 @@ class PostgresSlotDriverTest {
         .hasCauseInstanceOf(NonTransientDataAccessResourceException.class);
 
     verify(jdbc, times(1)).execute(any(ConnectionCallback.class));
+    verify(jdbc, times(1)).execute(startsWith("DROP SCHEMA IF EXISTS"));
     verify(jdbc, times(1)).execute(startsWith("DROP ROLE IF EXISTS"));
   }
 
@@ -1165,7 +1681,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver slotCredDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1344,6 +1860,54 @@ class PostgresSlotDriverTest {
   }
 
   @Test
+  void deprovision_leaveSucceeded_timerFailureIsNonFatal() {
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+    AcquireResult out = driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec));
+    Slot provisioned =
+        new Slot(
+            SLOT_ID,
+            "postgresql",
+            out.resourceName(),
+            null,
+            null,
+            out.credentials(),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
+    PhaseRecordFailureTimerRegistry registry = new PhaseRecordFailureTimerRegistry();
+    registry.failOnRecord(
+        "deprovision", "credentials", 1, new IllegalStateException("leave timer failed"));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            groupMembership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            registry);
+
+    assertThatCode(() -> local.deprovision(shell(provisioned))).doesNotThrowAnyException();
+
+    assertThat(groupMembership.events()).contains("leave:1:" + SLOT_ID + ":true:true");
+    assertThat(groupMembership.hasGroup(1L)).isFalse();
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"" + out.resourceName() + "\" CASCADE");
+    verify(jdbc).execute("DROP ROLE IF EXISTS \"u1\"");
+    assertThat(logEvents.list)
+        .anySatisfy(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+              assertThat(event.getFormattedMessage())
+                  .contains("phase timer failed after successful action");
+              assertThat(event.getThrowableProxy()).isNotNull();
+              assertThat(event.getThrowableProxy().getMessage()).contains("leave timer failed");
+            });
+  }
+
+  @Test
   void acquire_requestedCredentialsPasswordWithQuote_escapesInDdl() {
     Slot slot = newSlot(SLOT_ID, "placeholder");
     PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
@@ -1396,10 +1960,10 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void deprovision_afterProcessRestart_registryEmpty_dropsRoleIdempotently() {
+  void deprovision_afterProcessRestart_groupRowMissing_dropsRoleIdempotently() {
 
     String schema = "kg_" + DERIVED_HEX + "_it_x";
-    SlotCredentials persisted = new SlotCredentials("ku_" + DERIVED_HEX, "somepass", null);
+    SlotCredentials persisted = new SlotCredentials("group-user", "somepass", null);
     Slot slot =
         new Slot(
             SLOT_ID,
@@ -1425,11 +1989,37 @@ class PostgresSlotDriverTest {
     ordered.verify(jdbc).execute(cb2.capture());
     assertThat(runConnectionCallback(cb2.getValue()))
         .containsExactly(
-            "GRANT \"ku_" + DERIVED_HEX + "\" TO CURRENT_USER WITH SET TRUE",
-            "SET ROLE \"ku_" + DERIVED_HEX + "\"",
-            "DROP OWNED BY \"ku_" + DERIVED_HEX + "\" CASCADE",
+            "GRANT \"group-user\" TO CURRENT_USER WITH SET TRUE",
+            "SET ROLE \"group-user\"",
+            "DROP OWNED BY \"group-user\" CASCADE",
             "RESET ROLE",
-            "DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
+            "DROP ROLE IF EXISTS \"group-user\"");
+  }
+
+  @Test
+  void deprovision_groupMissingRecovery_dropRoleFails_throwsDeprovisionFailed() {
+    doThrow(new DataAccessException("drop role boom") {})
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
+    stubSpecificRoleExists("group-user");
+    Slot slot =
+        new Slot(
+            SLOT_ID,
+            "postgresql",
+            "kg_" + DERIVED_HEX + "_it_x",
+            null,
+            null,
+            new SlotCredentials("group-user", "somepass", null),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
+
+    assertThatThrownBy(() -> driver.deprovision(shell(slot)))
+        .isInstanceOf(InternalErrorException.class);
+    verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_" + DERIVED_HEX + "_it_x\" CASCADE");
   }
 
   @Test
@@ -1440,6 +2030,115 @@ class PostgresSlotDriverTest {
 
     verify(jdbc, never()).execute( anyString());
 
+  }
+
+  @Test
+  void deprovision_pendingResourceName_isNoOpBeforeValidationAndCredentialLookup() {
+    String resourceName = PgSlotSpec.pendingResourceName(SLOT_ID);
+    assertThat(new PgSlotSpec("suffix", null).resourceName(SLOT_ID)).isEqualTo(resourceName);
+    Slot slot = newSlot(SLOT_ID, resourceName);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+
+    assertThatCode(() -> local.deprovision(shell(slot))).doesNotThrowAnyException();
+
+    verifyNoInteractions(jdbc, catalog, membership);
+    assertThat(logEvents.list)
+        .anySatisfy(
+            event -> {
+              assertThat(event.getLevel()).isEqualTo(Level.INFO);
+              assertThat(event.getFormattedMessage())
+                  .contains("no addressable resource")
+                  .contains(SLOT_ID)
+                  .contains(resourceName);
+            });
+  }
+
+  @Test
+  void deprovision_pendingResourceName_sharedGroupLeavesMembershipWithoutJdbc() {
+    String resourceName = PgSlotSpec.pendingResourceName(SLOT_ID);
+    Slot slot = newSlot(SLOT_ID, resourceName);
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.leave(1L, SLOT_ID, false))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog, membership, properties, new InMemorySnapshotStore(), h -> jdbc, meterRegistry);
+
+    assertThatCode(() -> local.deprovision(shellWithGroup(slot, 1L))).doesNotThrowAnyException();
+
+    verify(membership).leave(1L, SLOT_ID, false);
+    verifyNoInteractions(jdbc, catalog);
+  }
+
+  @Test
+  void deprovision_pendingResourceNameMustExactlyMatchRequestSlotId() {
+    for (String resourceName :
+        new String[] {
+          "pg-pending-slot-bbbbccccddddeeeeffff00001111aaaabbbb",
+          "pg-pending-" + SLOT_ID + "-extra",
+          "pg-pending-x" + SLOT_ID,
+          "xpg-pending-" + SLOT_ID
+        }) {
+      Slot slot =
+          new Slot(
+              SLOT_ID,
+              "postgresql",
+              resourceName,
+              null,
+              null,
+              null,
+              SlotStatus.PROVISIONING,
+              null,
+              null,
+              null,
+              null,
+              INSTANCE);
+      assertThatThrownBy(() -> driver.deprovision(shell(slot)))
+          .as("resourceName=%s", resourceName)
+          .isInstanceOf(BadRequestException.class);
+    }
+    for (String slotId : new String[] {null, "", "slot-bbbbccccddddeeeeffff00001111aaaabbbb"}) {
+      Slot slot =
+          new Slot(
+              slotId,
+              "postgresql",
+              "pg-pending-" + SLOT_ID,
+              null,
+              null,
+              null,
+              SlotStatus.PROVISIONING,
+              null,
+              null,
+              null,
+              null,
+              INSTANCE);
+      assertThrows(
+          BadRequestException.class, () -> driver.deprovision(shell(slot)), "slotId=" + slotId);
+    }
+
+    Slot emptySlotId =
+        new Slot(
+            "",
+            "postgresql",
+            "pg-pending-",
+            null,
+            null,
+            null,
+            SlotStatus.PROVISIONING,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
+    assertThrows(BadRequestException.class, () -> driver.deprovision(shell(emptySlotId)));
   }
 
   @Test
@@ -1483,7 +2182,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver dumpStubDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1594,16 +2293,101 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void acquire_requestedCredentialsUsernameTooLong_throwsBadRequest() {
+  void acquire_requestedCredentialsUsernameTooLong_rejectedBeforeGroupCreation() {
     String tooLongUsername = "u".repeat(64);
     SlotCredentials group = new SlotCredentials(tooLongUsername, "p1", null);
     PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
     spec.setRequestedCredentials(group);
     Slot slot = newSlot(SLOT_ID, "placeholder");
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
 
-    assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
+    assertThatThrownBy(() -> local.acquire(shellWithGroup(slot, spec, INSTANCE_HANDLE)))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("role name too long");
+
+    verifyNoInteractions(membership);
+    verify(jdbc, never()).execute(any(ConnectionCallback.class));
+  }
+
+  @Test
+  void acquire_requestedCredentialsUsername63Utf8Bytes_isAccepted() {
+    String username = "é".repeat(31) + "a";
+    assertThat(username.getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(63);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials(username, "p1", null));
+
+    AcquireResult out = driver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec));
+
+    assertThat(out.credentials().username()).isEqualTo(username);
+    assertThat(runCapturedAcquireCallbacks().get(0)).contains("CREATE ROLE \"" + username + "\"");
+  }
+
+  @Test
+  void acquire_requestedCredentialsUsername64Utf8Bytes_rejectedBeforeGroupCreation() {
+    String username = "é".repeat(32);
+    assertThat(username.getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(64);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials(username, "p1", null));
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("63 UTF-8 bytes")
+        .hasMessageContaining("utf8Length=64");
+
+    verifyNoInteractions(membership);
+    verify(jdbc, never()).execute(any(ConnectionCallback.class));
+  }
+
+  @Test
+  void acquire_roleAccountExistsFailure_leavesNewGroupAndPreservesOriginal() {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(1L, SLOT_ID, "p1"))
+        .thenReturn(joinResult(CredentialGroupJoinDecision.CREATE, "u1", "p1"));
+    when(membership.leave(1L, SLOT_ID, false))
+        .thenReturn(new CredentialGroupLeaveResult(true, List.of()));
+    PostgresSlotDriver local =
+        new PostgresSlotDriver(
+            catalog,
+            membership,
+            properties,
+            new InMemorySnapshotStore(),
+            handle -> jdbc,
+            meterRegistry);
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+    DataAccessException probeFailure = new DataAccessException("role probe failed") {};
+    when(jdbc.queryForList(
+            eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), eq("u1")))
+        .thenThrow(probeFailure);
+
+    assertThatThrownBy(
+            () ->
+                local.acquire(
+                    shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE)))
+        .isSameAs(probeFailure);
+
+    verify(membership).leave(1L, SLOT_ID, false);
+    verify(jdbc, never()).execute(any(ConnectionCallback.class));
   }
 
   @Test
@@ -1693,7 +2477,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver slotCredDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1735,7 +2519,7 @@ class PostgresSlotDriverTest {
     PostgresSlotDriver slotCredDriver =
         new PostgresSlotDriver(
             catalog,
-            new InMemoryCredentialGroupStore(),
+            new InMemoryCredentialGroupMembership(),
             properties,
             new InMemorySnapshotStore(),
             handle -> jdbc,
@@ -1832,26 +2616,65 @@ class PostgresSlotDriverTest {
         INSTANCE);
   }
 
-  private static ShellRequest shell(Slot slot, PgSlotSpec spec) {
+  private ShellRequest shell(Slot slot, PgSlotSpec spec) {
     return shell(slot, spec, INSTANCE_HANDLE);
   }
 
-  private static ShellRequest shell(Slot slot, PgSlotSpec spec, InstanceHandle instance) {
+  private ShellRequest shell(Slot slot, PgSlotSpec spec, InstanceHandle instance) {
+    SlotCredentials requested = spec.requestedCredentials();
+    if (requested != null) {
+      groupMembership.defineGroup(1L, requested.username(), requested.password(), null);
+    }
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         PgSpecTranslator.toShellSpec(spec),
-        instance);
+        instance,
+        null,
+        null,
+        spec.requestedCredentials() == null ? null : 1L);
   }
 
-  private static ShellRequest shell(Slot slot) {
+  private ShellRequest shellWithGroup(Slot slot, PgSlotSpec spec, InstanceHandle instance) {
+    return new ShellRequest(
+        slot.slotId(),
+        slot.resourceName(),
+        null,
+        PgSpecTranslator.toShellSpec(spec),
+        instance,
+        null,
+        null,
+        1L);
+  }
+
+  private ShellRequest shellWithGroup(Slot slot, long credentialGroupId) {
     return new ShellRequest(
         slot.slotId(),
         slot.resourceName(),
         slot.credentials() == null ? null : slot.credentials().username(),
         new ShellSpec(null, null, null, null, null, null),
-        INSTANCE_HANDLE);
+        INSTANCE_HANDLE,
+        null,
+        null,
+        credentialGroupId);
+  }
+
+  private static CredentialGroupJoinResult joinResult(
+      CredentialGroupJoinDecision decision, String username, String password) {
+    return new CredentialGroupJoinResult(decision, username, password, null, List.of());
+  }
+
+  private ShellRequest shell(Slot slot) {
+    return new ShellRequest(
+        slot.slotId(),
+        slot.resourceName(),
+        slot.credentials() == null ? null : slot.credentials().username(),
+        new ShellSpec(null, null, null, null, null, null),
+        INSTANCE_HANDLE,
+        null,
+        null,
+        slot.credentials() != null && !slot.credentials().username().startsWith("ku_") ? 1L : null);
   }
 
   private static SeedRequest seedReq(Slot slot) {
@@ -1882,5 +2705,91 @@ class PostgresSlotDriverTest {
     assertThatThrownBy(() -> driver.probeHealth(legacy))
         .isInstanceOf(InternalErrorException.class)
         .hasMessageContaining("has no bound instance");
+  }
+
+  private static final class PhaseRecordFailureTimerRegistry extends SimpleMeterRegistry {
+    private String operation = "acquire";
+    private String phase;
+    private int failOnRecord;
+    private int records;
+    private RuntimeException failure;
+
+    private void failOnRecord(String phase, int failOnRecord, RuntimeException failure) {
+      failOnRecord("acquire", phase, failOnRecord, failure);
+    }
+
+    private void failOnRecord(
+        String operation, String phase, int failOnRecord, RuntimeException failure) {
+      this.operation = operation;
+      this.phase = phase;
+      this.failOnRecord = failOnRecord;
+      this.failure = failure;
+    }
+
+    @Override
+    protected Timer newTimer(
+        Meter.Id id,
+        DistributionStatisticConfig distributionStatisticConfig,
+        PauseDetector pauseDetector) {
+      if (phase == null
+          || !("kailash.postgresql.driver".equals(id.getName())
+              && operation.equals(id.getTag("operation"))
+              && phase.equals(id.getTag("phase")))) {
+        return super.newTimer(id, distributionStatisticConfig, pauseDetector);
+      }
+      return new CumulativeTimer(
+          id, Clock.SYSTEM, distributionStatisticConfig, pauseDetector, getBaseTimeUnit()) {
+        @Override
+        protected void recordNonNegative(long amount, TimeUnit unit) {
+          if (++records == failOnRecord) {
+            throw failure;
+          }
+          super.recordNonNegative(amount, unit);
+        }
+      };
+    }
+  }
+
+  private static final class CredentialsSuccessTimerRegistry extends SimpleMeterRegistry {
+    private int credentialsSuccessRegistrations;
+    private RuntimeException failure;
+
+    private void failCredentialsSuccess(RuntimeException failure) {
+      this.failure = failure;
+      this.credentialsSuccessRegistrations = 0;
+      Timer existing =
+          find("kailash.postgresql.driver")
+              .tags("operation", "acquire", "phase", "credentials", "outcome", "success")
+              .timer();
+      if (existing != null) {
+        remove(existing);
+      }
+    }
+
+    @Override
+    protected Timer newTimer(
+        Meter.Id id,
+        DistributionStatisticConfig distributionStatisticConfig,
+        PauseDetector pauseDetector) {
+      boolean credentialsSuccess =
+          "kailash.postgresql.driver".equals(id.getName())
+              && "acquire".equals(id.getTag("operation"))
+              && "credentials".equals(id.getTag("phase"))
+              && "success".equals(id.getTag("outcome"));
+      if (credentialsSuccess && failure != null && ++credentialsSuccessRegistrations == 2) {
+        throw failure;
+      }
+      if (credentialsSuccess && failure != null && credentialsSuccessRegistrations == 1) {
+        return new CumulativeTimer(
+            id, Clock.SYSTEM, distributionStatisticConfig, pauseDetector, getBaseTimeUnit()) {
+          @Override
+          protected void recordNonNegative(long amount, TimeUnit unit) {
+            super.recordNonNegative(amount, unit);
+            remove(this);
+          }
+        };
+      }
+      return super.newTimer(id, distributionStatisticConfig, pauseDetector);
+    }
   }
 }
