@@ -118,7 +118,7 @@ public class OpenApiConfig {
                 .contact(
                     new Contact()
                         .name("Kailash maintainers")
-                        .email("qiangyt@wxcount.com")
+                        .email("suntoech@163.com")
                         .url("https://github.com/billgone/kailash"))
                 .license(
                     new License()

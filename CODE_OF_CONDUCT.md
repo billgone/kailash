@@ -60,7 +60,7 @@ representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement at
-**qiangyt@wxcount.com** or, for conduct issues related to GitHub interactions,
+**suntoech@163.com** or, for conduct issues related to GitHub interactions,
 through [GitHub report content](https://docs.github.com/en/communities/moderating-comments-and-conversations/reporting-abuse-or-spam).
 All complaints will be reviewed and investigated promptly and fairly.
 

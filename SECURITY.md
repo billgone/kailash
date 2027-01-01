@@ -18,7 +18,7 @@ Please do **not** report security vulnerabilities through public GitHub issues.
 
 - Preferred: open a private vulnerability report via
   [GitHub Security Advisories](https://github.com/billgone/kailash/security/advisories).
-- Alternatively, email **qiangyt@wxcount.com** (please use a descriptive subject such as
+- Alternatively, email **suntoech@163.com** (please use a descriptive subject such as
   "Kailash security report").
 
 Include as much of the following as you can: affected version/commit, reproduction

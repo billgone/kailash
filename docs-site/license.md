@@ -14,7 +14,7 @@ below help you choose; the full LICENSE contains the governing terms.
   organization — including affiliates under common control — is always permitted.
 - **Offering kailash as a service requires a commercial license**: providing
   kailash (original or modified) to third parties on a hosted, managed, or
-  embedded basis requires a separate agreement — contact qiangyt@wxcount.com.
+  embedded basis requires a separate agreement — contact suntoech@163.com.
 - **MPL-2.0 applies after four years**: each release automatically
   becomes MPL 2.0 (an OSI-approved license) four years after publication.
 - **The six language clients use MIT**: `kailash-client-{java, python,

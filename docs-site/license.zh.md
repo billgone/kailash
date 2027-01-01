@@ -11,7 +11,7 @@ Kailash 使用 **Business Source License 1.1**（BSL / BUSL-1.1）：源码公�
 - **内部使用**：个人和企业可以下载、修改、部署（含生产环境）；组织内部使用
   （含同一控制下的关联公司）始终允许；
 - **对外提供服务须协商**：把 kailash（原版或修改版）以托管、管理或嵌入方式
-  提供给第三方，须联系 qiangyt@wxcount.com 签商业授权；
+  提供给第三方，须联系 suntoech@163.com 签商业授权；
 - **四年后适用 MPL-2.0**：每个版本自发布日起满四年，自动适用 MPL-2.0
   （OSI 认可的开源许可证）；
 - **六种语言的 client 适用 MIT**：`kailash-client-{java, python, typescript,

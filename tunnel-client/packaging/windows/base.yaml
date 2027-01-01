@@ -3,7 +3,7 @@ arch: ${ARCH}
 platform: windows
 version: ${VERSION}
 vendor: wxcount
-maintainer: Yiting Qiang <qiangyt@wxcount.com>
+maintainer: Yiting Qiang <suntoech@163.com>
 description: Kailash test-resource tunnel client (CLI, background task and tray)
 
 msi:

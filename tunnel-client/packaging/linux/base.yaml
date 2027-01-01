@@ -4,7 +4,7 @@ platform: linux
 version: ${VERSION}
 section: net
 priority: optional
-maintainer: Yiting Qiang <qiangyt@wxcount.com>
+maintainer: Yiting Qiang <suntoech@163.com>
 description: Kailash test-resource tunnel client (CLI and system service, no graphical dependencies)
 
 contents:
