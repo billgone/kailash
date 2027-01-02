@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       dry_run:
-        description: "Build and verify only; do not upload"
+        description: "Build, verify and run the six real-machine legs; do not upload when true"
         required: true
         default: true
         type: boolean
@@ -26,8 +26,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release-tunnel-client:
-    name: Native packages (Linux/macOS/Windows)
+  build:
+    name: Native packages (build + static verify)
 
     runs-on: ubuntu-26.04
     steps:
@@ -72,6 +72,15 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y p7zip-full
+
+      - name: Build previous-version MSI for upgrade test
+
+        run: |
+          set -euo pipefail
+          python3 tunnel-client/build-packages.py --supply self --windows --version 0.0.1 --commit "${GITHUB_SHA}"
+          mkdir -p "${RUNNER_TEMP}/prev"
+          mv tunnel-client/dist/kailash-tunnel-client-0.0.1-win-amd64.msi tunnel-client/dist/kailash-tunnel-client-0.0.1-win-arm64.msi "${RUNNER_TEMP}/prev/"
+          ls -l "${RUNNER_TEMP}/prev"
 
       - name: Build all native packages
 
@@ -144,8 +153,155 @@ jobs:
             done
           done
 
+      - name: Upload windows packages
+
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows
+          path: |
+            tunnel-client/dist/kailash-tunnel-client-*-win-*.msi
+            tunnel-client/dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload macos packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: |
+            tunnel-client/dist/kailash-tunnel-client-*-macos-*.dmg
+            tunnel-client/dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-linux
+          path: |
+            tunnel-client/dist/kailash-tunnel-client-*-linux-*.tar.gz
+            tunnel-client/dist/*.deb
+            tunnel-client/dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload previous-version MSI for upgrade test
+
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages-windows-prev
+          path: ${{ runner.temp }}/prev
+          if-no-files-found: error
+
+  real-machine:
+
+    needs: build
+
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+
+          - leg: windows-amd64
+            os: windows-2025
+            kind: msi
+            arch: amd64
+            artifact: packages-windows
+            prev_artifact: packages-windows-prev
+          - leg: windows-arm64
+            os: windows-11-arm
+            kind: msi
+            arch: arm64
+            artifact: packages-windows
+            prev_artifact: packages-windows-prev
+          - leg: macos-amd64
+            os: macos-26-intel
+            kind: dmg
+            arch: amd64
+            artifact: packages-macos
+          - leg: macos-arm64
+            os: macos-26
+            kind: dmg
+            arch: arm64
+            artifact: packages-macos
+          - leg: linux-amd64
+            os: ubuntu-26.04
+            kind: deb
+            arch: amd64
+            artifact: packages-linux
+          - leg: linux-arm64
+            os: ubuntu-26.04-arm
+            kind: deb
+            arch: arm64
+            artifact: packages-linux
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+
+          ref: ${{ inputs.release_tag }}
+          fetch-depth: 1
+
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.temp }}/packages
+
+      - name: Download previous-version MSI
+
+        if: matrix.prev_artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.prev_artifact }}
+          path: ${{ runner.temp }}/prev
+
+      - name: Run lifecycle check
+        env:
+          KTC_PACKAGES_DIR: ${{ runner.temp }}/packages
+
+          KTC_PREV_DIR: ${{ runner.temp }}/prev
+          KTC_DIAG_DIR: ${{ runner.temp }}/diagnostics
+          KTC_KIND: ${{ matrix.kind }}
+          KTC_ARCH: ${{ matrix.arch }}
+        run: python3 tunnel-client/tests/ci/lifecycle_check.py
+
+      - name: Collect platform logs into diagnostics
+
+        if: always()
+        env:
+          KTC_KIND: ${{ matrix.kind }}
+          KTC_DIAG_DIR: ${{ runner.temp }}/diagnostics
+        run: python3 tunnel-client/tests/ci/collect_diagnostics.py
+
+      - name: Upload diagnostics
+
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostics-${{ matrix.leg }}
+          path: ${{ runner.temp }}/diagnostics
+          retention-days: 14
+          if-no-files-found: warn
+
+  publish:
+
+    needs: [build, real-machine]
+    if: ${{ inputs.dry_run == false }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/download-artifact@v4
+
+        with:
+          pattern: "packages-{windows,macos,linux}"
+          path: tunnel-client/dist
+          merge-multiple: true
+
       - name: Upload to the GitHub Release
-        if: ${{ inputs.dry_run == false }}
 
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,7 +326,6 @@ jobs:
           gh release upload "$RELEASE_TAG" "${files[@]}"
 
       - name: Verify uploaded assets by re-downloading
-        if: ${{ inputs.dry_run == false }}
 
         env:
           GH_TOKEN: ${{ github.token }}

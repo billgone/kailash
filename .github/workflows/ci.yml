@@ -197,6 +197,9 @@ jobs:
         run: |
           python -m venv /tmp/tunnel-client-tests-venv
           /tmp/tunnel-client-tests-venv/bin/python -m pip install pytest requests
+
+      - name: Build chisel binary for the loopback server test
+        run: python3 tunnel-client/build-packages.py --compile-only --supply self --linux
       - name: Run tunnel-client Python tests
         run: |
           /tmp/tunnel-client-tests-venv/bin/python3 -m pytest tunnel-client/tests/ -q

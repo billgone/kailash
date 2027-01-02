@@ -297,10 +297,30 @@ release 下载、按 `build-packages.py` 的模块常量钉值校验后放进产
 原生包由公开仓的 GitHub Actions 构建并发布：`release-tunnel-client.yml`
 工作流按 tag 检出、只装一个系统包 `p7zip-full`（DMG 列目录核对用）、跑
 `python3 tunnel-client/build-packages.py`、
-核对 11 个文件齐全并重算 sha256 后上传到该 tag 的 GitHub Release；
+核对 11 个文件齐全并重算 sha256；
 `ci.yml` 里的 go job 在每次推送和 PR 时跑测试与六目标交叉编译。日常发版
 仍是 kailash 仓的 `publish.py` 流水线，原生包的发布是公开仓里的独立手动
 触发工作流（`workflow_dispatch`，带 `dry_run`）。
+
+2027-01-02 起 `release-tunnel-client.yml` 为三 job：build（构建 + 静态核对 +
+按平台拆三份 artifact）→ real-machine（六腿真机矩阵）→ publish（矩阵全绿
+且 `dry_run=false` 才上传）。真机矩阵在六条 GitHub 托管 runner 腿上各走一遍
+完整生命周期：windows-2025 / windows-11-arm 装 MSI（amd64 / arm64）、
+macos-26-intel / macos-26 装 DMG（amd64 / arm64）、ubuntu-26.04 /
+ubuntu-26.04-arm 装 deb（amd64 / arm64）。每腿由
+`tunnel-client/tests/ci/lifecycle_check.py` 真装、断言注册物与初始状态、经
+本地 chisel 回环真连（含拨号策略拒/放行）、升级、卸载并核对配置保留，任一
+腿红就不上传。升级阶段 Windows 两腿是真升级：公开仓没有上一版包可下，而同
+版本 `msiexec /i` 是维护安装（产品已装，维护脚本不执行，验不到升级路径），
+所以 build job 在正式构建之前先构一份假旧版 MSI（版本 `0.0.1`、只构
+Windows，经 `packages-windows-prev` artifact 交给两腿），腿上先装它、配置并
+连上，再装当前版并断言升级后的恢复；Linux / macOS 四腿仍是同版本重装。
+UAC 观感、许可框、Gatekeeper 双击路径、托盘 GUI、Win10 / Win11 x64 客户端、
+真实上一版 → 当前版的升级、tar.gz 用户级安装等不在矩阵内，仍按真机验证
+指南手工验（设计全文：
+`docs/superpowers/specs/2027-01-02-tunnel-client-real-machine-ci-design.md`，
+仅内部仓持有）。矩阵的验证现状（2027-01-02 如实记）：六腿矩阵已在 Linux
+deb 腿本机实跑通过；Windows/macOS 腿待公开仓首次 `dry_run` 真跑验证。
 
 升级 chisel fork 时四处一起改：`envtools.py`（linux 双 sha）、
 `scripts/oss-release.py`、`tunnel-client/build-packages.py`（六平台 sha）、
