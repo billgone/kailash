@@ -1,6 +1,6 @@
 ---
 name: kailash-plugin-dev
-description: Write or modify a kailash plugin (add a resource category) — the sdk+driver jar pair, SpecModule/SlotDriver registration, the 23-method two-phase driver contract (19 abstract methods + the supportsAgent/performsInlineSeedProvision/validateInstanceDeclaration/reconcile defaults; ShellRequest admin credentials vs SeedRequest slot credentials), packaging and /plugins loading (Kailash-Sdk-Version manifest, startup reconciliation), and the four test levels. Use when adding a category to kailash or changing a plugin's acquire/provision/snapshot/restore/probe/reconcile behavior.
+description: Write or modify a kailash plugin (add a resource category) — the sdk+driver jar pair, SpecModule/SlotDriver registration, the 25-method two-phase driver contract (20 abstract methods + the supportsAgent/performsInlineSeedProvision/capabilities/validateInstanceDeclaration/reconcile defaults; ShellRequest admin credentials vs SeedRequest slot credentials), packaging and /plugins loading (Kailash-Sdk-Version manifest, startup reconciliation), and the four test levels. Use when adding a category to kailash or changing a plugin's acquire/provision/snapshot/restore/probe/reconcile behavior.
 ---
 
 # kailash-plugin-dev
@@ -109,11 +109,11 @@ set (`getClass()`-based, comparing the base `scheme`/`host`/`port` trio through 
 base declares neither method), and it must carry `@JsonTypeName("yourcat")` matching the spec's
 discriminator.
 
-## SlotDriver — the contract (24 methods, four defaults)
+## SlotDriver — the contract (25 methods, five defaults)
 
-20 abstract methods plus exactly four interface defaults (`supportsAgent()`,
-`performsInlineSeedProvision()`, `validateInstanceDeclaration()`, `reconcile()`).
-The first three declare capability/validation behavior; `reconcile()` refuses by default.
+20 abstract methods plus exactly five interface defaults (`supportsAgent()`,
+`performsInlineSeedProvision()`, `capabilities()`, `validateInstanceDeclaration()`, `reconcile()`).
+The first four declare capability/validation behavior; `reconcile()` refuses by default.
 Each default is an explicit answer, never a silent fallback. For the abstract side, "this category has no such step" is an explicit empty body with a
 comment, never a silent inherited no-op.
 `prepareInstance(InstanceHandle)` (2026-12-23, PG extension-preinstall migration) is abstract:
@@ -124,8 +124,11 @@ such work declare an explicit empty body.
 Identity & capacity:
 
 - `categoryId()` — must equal the DTO's `@JsonTypeName` (startup reconciliation checks)
-- `maxCapacity()` — per-instance ceiling (registration validates 1 ≤ capacity ≤ maxCapacity; redis is
-  fixed at 16, the database count)
+- `maxCapacity()` — per-instance ceiling. The agent validates `1 ≤ capacity ≤ maxCapacity` (and the
+  same ceiling for `pool.capacity` when declared); the engine has no driver and validates only the
+  declaration structure and positive values. The local catalog writes the declared capacity to
+  `InstanceHandle.attributes["capacity"]`; a legacy handle without it is treated as unknown, while
+  pool structure is still validated. Redis is fixed at 16 (the database count).
 - `supportedVersions()` — exact or `N.*` patterns (`"8.*"` matches `"8.4"`, not bare `"8"`); empty list
   = no version concept. The engine validates spec.version and filters placement instances by it.
 
@@ -146,8 +149,12 @@ Capability declarations (all abstract):
   `InstanceTcpProbe.probe(endpoint, 2000)` for plain ports). Reuse a per-instance cached connection —
   dialing fresh per probe is how connection leaks happen.
 
-The four interface defaults (explicit answers, never silent fallbacks):
+The five interface defaults (explicit answers, never silent fallbacks):
 
+- `capabilities()` — default `Set.of()`; declares optional resource-pool support with
+  `DriverCapability.EMPTY_POOL` / `INITIALIZED_POOL`. PostgreSQL currently returns only
+  `EMPTY_POOL`. This is unrelated to `performsInlineSeedProvision()` despite the shared
+  "capability" wording: that method governs seed call order, not pools.
 - `validateInstanceDeclaration(InstanceHandle)` — default only checks that the instance is non-null
   and adds no category-specific rules. The agent calls it locally at startup, before the first
   register; throw `BadRequestException` for an invalid declaration so startup fails fast instead of

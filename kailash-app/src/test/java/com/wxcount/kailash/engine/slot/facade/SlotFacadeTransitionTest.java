@@ -77,6 +77,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -577,6 +578,46 @@ class SlotFacadeTransitionTest {
 
     assertThat(slotStore.findById("stuck-f15").orElseThrow().getStatus())
         .isEqualTo(SlotStatus.ALLOCATING);
+  }
+
+  @Test
+  @DisplayName("reconcileStuckSlot claim miss: all remaining transitional states skip driver IO")
+  void reconcileStuckSlot_claimMiss_skipsAllRemainingTransitionalStates() {
+    for (SlotStatus status :
+        List.of(
+            SlotStatus.RELEASING,
+            SlotStatus.PROVISIONING,
+            SlotStatus.SNAPSHOTTING,
+            SlotStatus.RESTORING)) {
+      SlotEntity fresh = seedSlot("stuck-fresh-" + status.name(), status, SlotStatus.ALLOCATED);
+
+      facade.reconcileStuckSlot(fresh);
+
+      assertThat(slotStore.findById(fresh.getSlotId()).orElseThrow().getStatus()).isEqualTo(status);
+    }
+
+    verify(driver, never()).deprovision( any( ShellRequest.class));
+
+  }
+
+  @Test
+  @DisplayName(
+      "reconcileStuckSlot pooled PROVISIONING: stale revoke marker returns without state write")
+  void reconcileStuckSlot_pooledProvisioningStaleMarker_returnsAfterDeprovision() {
+    SlotEntity stuck = seedStuckSlot("stuck-pooled", SlotStatus.PROVISIONING, SlotStatus.ALLOCATED);
+    stuck.setPoolResourceId("pool-1");
+    doReturn(false).when(service).markRevokedProvisioningFailed("stuck-pooled");
+    PoolFacade poolFacade = mock(PoolFacade.class);
+    PoolFacade.RevokedLease lease = mock(PoolFacade.RevokedLease.class);
+    when(poolFacade.beginRevoke(eq("stuck-pooled"), any(), anyLong())).thenReturn(lease);
+    org.springframework.test.util.ReflectionTestUtils.setField(facade, "poolFacade", poolFacade);
+
+    facade.reconcileStuckSlot(stuck);
+
+    verify(poolFacade).revokeLease(lease, false);
+    verify(driver, never()).deprovision(any(ShellRequest.class));
+    assertThat(slotStore.findById("stuck-pooled").orElseThrow().getStatus())
+        .isEqualTo(SlotStatus.PROVISIONING);
   }
 
   @Test

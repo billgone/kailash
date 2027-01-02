@@ -13,8 +13,9 @@ type MinioSlotSpec struct {
 
 	CallerApp string `json:"callerApp"`
 
-	CallerRun string  `json:"callerRun"`
-	Category  *string `json:"category,omitempty"`
+	CallerRun string    `json:"callerRun"`
+	Category  *string   `json:"category,omitempty"`
+	Pool      *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool            `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials `json:"requestedCredentials,omitempty"`
@@ -136,6 +137,33 @@ func (o *MinioSlotSpec) HasCategory() bool {
 
 func (o *MinioSlotSpec) SetCategory(v string) {
 	o.Category = &v
+}
+
+func (o *MinioSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *MinioSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *MinioSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *MinioSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
 }
 
 func (o *MinioSlotSpec) GetPrecreateResource() bool {
@@ -283,6 +311,9 @@ func (o MinioSlotSpec) ToMap() (map[string]interface{}, error) {
 	toSerialize["callerRun"] = o.CallerRun
 	if !IsNil(o.Category) {
 		toSerialize["category"] = o.Category
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

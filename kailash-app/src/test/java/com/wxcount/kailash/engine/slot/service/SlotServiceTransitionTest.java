@@ -559,6 +559,29 @@ class SlotServiceTransitionTest {
   }
 
   @Test
+  void revertRelease_deprovisionFailed_marksFailedWithoutExtendingExpiry() {
+    SlotEntity slot = seedSlot("rel-13-deprov", SlotStatus.RELEASING, SlotStatus.PROVISIONED);
+    Instant expiry = Instant.now().plusSeconds(120);
+    slot.setExpiresAt(expiry);
+    slotStore.save(slot);
+
+    service.revertRelease(
+        "rel-13-deprov",
+        new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, "role cleanup failed"),
+        TriggerSource.API,
+        System.currentTimeMillis());
+
+    SlotEntity row = slotStore.findById("rel-13-deprov").orElseThrow();
+    assertThat(row.getStatus()).isEqualTo(SlotStatus.FAILED);
+    assertThat(row.getPrevStatus()).isNull();
+    assertThat(row.getCredentialGroupLeftAt()).isNull();
+    assertThat(row.getExpiresAt()).isEqualTo(expiry);
+    AuditEventRecord audit = lastAudit();
+    assertThat(audit.detailJson())
+        .contains("\"credentialGroupLeft\":false", "\"releaseResultUnknown\":true");
+  }
+
+  @Test
   @DisplayName(
       "claimSnapshotting: flips SNAPSHOTTING with prevStatus + inserts PENDING snapshot row (ref=null)")
   void claimSnapshotting_flipsAndInsertsPendingRow() {

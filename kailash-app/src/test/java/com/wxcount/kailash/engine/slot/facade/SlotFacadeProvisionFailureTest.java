@@ -135,6 +135,19 @@ class SlotFacadeProvisionFailureTest {
   }
 
   @Test
+  void provisionCleanupFailureDoesNotMaskOriginalProvisionFailure() {
+    String slotId = seedAllocatedSlot("provision-cleanup-fail");
+    IllegalStateException provisionFailure = new IllegalStateException("provision failed");
+    doThrow(provisionFailure).when(driver).provision(any(), any());
+    doThrow(new IllegalStateException("cleanup failed")).when(driver).deprovision(any());
+
+    assertThatThrownBy(
+            () -> facade.provision(slotId, new ProvisionRequest(new EngineTestSeedSpec(false))))
+        .isSameAs(provisionFailure);
+    assertThat(slotStore.findById(slotId).orElseThrow().getStatus()).isEqualTo(SlotStatus.FAILED);
+  }
+
+  @Test
   @DisplayName(
       "provision driver failure: original exception rethrown as-is + slot marked FAILED (fail leg transaction)")
   void provision_driverFailure_marksFailedAndRethrowsOriginal() {

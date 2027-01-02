@@ -1,4 +1,5 @@
 import ApiClient from '../ApiClient';
+import PoolSpec from './PoolSpec';
 import RedisPinnedSeedSpec from './RedisPinnedSeedSpec';
 import SlotCredentials from './SlotCredentials';
 
@@ -28,6 +29,9 @@ class RedisPinnedSlotSpec {
             }
             if (data.hasOwnProperty('category')) {
                 obj['category'] = ApiClient.convertToType(data['category'], 'String');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -68,6 +72,10 @@ class RedisPinnedSlotSpec {
             throw new Error("Expected the field `category` to be a primitive type in the JSON string but got " + data['category']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -92,6 +100,8 @@ RedisPinnedSlotSpec.prototype['callerApp'] = undefined;
 RedisPinnedSlotSpec.prototype['callerRun'] = undefined;
 
 RedisPinnedSlotSpec.prototype['category'] = 'redis-pinned';
+
+RedisPinnedSlotSpec.prototype['pool'] = undefined;
 
 RedisPinnedSlotSpec.prototype['precreateResource'] = undefined;
 

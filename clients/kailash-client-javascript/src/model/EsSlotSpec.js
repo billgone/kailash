@@ -2,6 +2,7 @@ import ApiClient from '../ApiClient';
 import EsSeedSpec from './EsSeedSpec';
 import EsTemplateDeclaration from './EsTemplateDeclaration';
 import JsonNode from './JsonNode';
+import PoolSpec from './PoolSpec';
 import SlotCredentials from './SlotCredentials';
 
 class EsSlotSpec {
@@ -36,6 +37,9 @@ class EsSlotSpec {
             }
             if (data.hasOwnProperty('indexSuffix')) {
                 obj['indexSuffix'] = ApiClient.convertToType(data['indexSuffix'], 'String');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -87,6 +91,10 @@ class EsSlotSpec {
             throw new Error("Expected the field `indexSuffix` to be a primitive type in the JSON string but got " + data['indexSuffix']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -125,6 +133,8 @@ EsSlotSpec.prototype['category'] = 'elasticsearch';
 EsSlotSpec.prototype['indexConfig'] = undefined;
 
 EsSlotSpec.prototype['indexSuffix'] = undefined;
+
+EsSlotSpec.prototype['pool'] = undefined;
 
 EsSlotSpec.prototype['precreateResource'] = undefined;
 

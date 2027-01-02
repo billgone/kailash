@@ -12,6 +12,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.pool.PoolProperties;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
 import java.time.Duration;
@@ -66,12 +67,14 @@ class AgentOperationServiceMetricsInvokeTest {
         slotRepository,
         snapshotRepository,
         new AgentOperationProperties(),
+        new PoolProperties(),
         new EmbeddedAgentProperties(),
         JsonMapper.builder().build(),
         auditService,
         auditEventRepository,
         jsonRpcServer,
         mock(KailashMetrics.class),
+        emptyProvider(),
         emptyProvider(),
         emptyProvider());
   }

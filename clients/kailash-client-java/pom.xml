@@ -211,6 +211,7 @@
 
                                 <typeMapping>AgentMetricsRefreshResponse=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResponse</typeMapping>
                                 <typeMapping>AgentMetricsRefreshResult=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResult</typeMapping>
+                                <typeMapping>PgPoolInstanceView=com.wxcount.kailash.sdk.dto.PgPoolInstanceView</typeMapping>
                             </typeMappings>
                             <importMappings>
                                 <importMapping>AcquireRequest=com.wxcount.kailash.sdk.dto.AcquireRequest</importMapping>
@@ -263,6 +264,7 @@
 
                                 <importMapping>AgentMetricsRefreshResponse=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResponse</importMapping>
                                 <importMapping>AgentMetricsRefreshResult=com.wxcount.kailash.sdk.dto.AgentMetricsRefreshResult</importMapping>
+                                <importMapping>PgPoolInstanceView=com.wxcount.kailash.sdk.dto.PgPoolInstanceView</importMapping>
                             </importMappings>
                         </configuration>
                     </execution>

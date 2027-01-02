@@ -8,6 +8,7 @@ import JsonNode from './JsonNode';
 import MinioSlotSpec from './MinioSlotSpec';
 import MysqlSlotSpec from './MysqlSlotSpec';
 import PgSlotSpec from './PgSlotSpec';
+import PoolSpec from './PoolSpec';
 import RabbitmqSlotSpec from './RabbitmqSlotSpec';
 import RedisNsSlotSpec from './RedisNsSlotSpec';
 import RedisPinnedSeedSpec from './RedisPinnedSeedSpec';
@@ -323,6 +324,8 @@ SlotSpec.prototype['callerApp'] = undefined;
 SlotSpec.prototype['callerRun'] = undefined;
 
 SlotSpec.prototype['category'] = 'redis-pinned';
+
+SlotSpec.prototype['pool'] = undefined;
 
 SlotSpec.prototype['precreateResource'] = undefined;
 

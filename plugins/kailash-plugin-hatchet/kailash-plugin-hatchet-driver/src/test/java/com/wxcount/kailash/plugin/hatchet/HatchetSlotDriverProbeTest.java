@@ -173,7 +173,10 @@ class HatchetSlotDriverProbeTest {
     assertThat(probe.healthDetail()).isEqualTo("DOWN");
 
     List<ILoggingEvent> errors =
-        logEvents.list.stream().filter(e -> e.getLevel() == Level.ERROR).toList();
+        logEvents.list.stream()
+            .filter(e -> e.getLevel() == Level.ERROR)
+            .filter(e -> e.getFormattedMessage().contains("probeHealth failed"))
+            .toList();
     assertThat(errors).hasSize(1);
     assertThat(errors.get(0).getFormattedMessage()).contains("s1").contains(TENANT_ID);
     assertThat(errors.get(0).getThrowableProxy()).isNotNull();

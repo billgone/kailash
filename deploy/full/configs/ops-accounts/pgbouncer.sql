@@ -1,0 +1,1 @@
+\ir pgbouncer-auth.sql

@@ -12,10 +12,21 @@ includes one PostgreSQL instance, uses the Compose project name
   `KAILASH_AGENT_EMBEDDED_CONFIG=/agent/agent.yml`). The metadata database uses
   the default SQLite store (`/data/kailash.db`, backed by
   `./data/kailash/kailash.db`).
-- `pg-1`: the only resource instance.
+- `pg-1`: the only resource instance. Its host port is bound to `127.0.0.1` for
+  local troubleshooting; consumers connect through PgBouncer.
+- `pgbouncer-1`: the only consumer entry point, published on `PGBOUNCER_PORT`.
+- `kailash-init-pgbouncer`: one-shot `--pgbouncer-auth-only` container that creates
+  the PgBouncer roles/function after `pg-1` is healthy and before PgBouncer's
+  authenticated healthcheck.
+- `kailash-init-ops`: one-shot `--ops-only --skip-pgbouncer-auth` container that
+  creates `kailash_ops` before the app starts.
 - `kailash-init-accounts` / `kailash-init`: account creation and readiness
   checks. Both use `--no-relay` because this stack has no standalone cdp-relay
-  and must not fake a relay health gate.
+  and must not fake a relay health gate. The readiness container also uses
+  `--skip-ops` so it does not repeat `kailash-init-ops`.
+
+`PG_OPS_PASSWORD`, `PGBOUNCER_AUTH_PASSWORD`, and `PGBOUNCER_ADMIN_PASSWORD`
+must be non-empty and match `[A-Za-z0-9._-]+`.
 
 There is **no** standalone `kailash-agent`, CDP relay, tunnel server/client, or
 public agent account. The embedded agent belongs to the system `PROVIDER` pool
@@ -55,7 +66,8 @@ docker build -t kailash-init-local:dev kailash-init
 | Key | Port | Service |
 | --- | --- | --- |
 | `KAILASH_API_PORT` | 14080 | kailash API |
-| `PG_PORT` | 14432 | pg-1 |
+| `PG_PORT` | 14432 | pg-1 (loopback only) |
+| `PGBOUNCER_PORT` | 14532 | pgbouncer-1 (consumer entry) |
 
 - SQLite: `./data/kailash` (mounted at `/data`).
 - Agent snapshots: `agent.snapshot.dir=/data/agent-snapshots`, backed by

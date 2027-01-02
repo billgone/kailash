@@ -2,6 +2,13 @@
 /* eslint-disable */
 
 import { mapValues } from '../runtime';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { SlotCredentials } from './SlotCredentials';
 import {
     SlotCredentialsFromJSON,
@@ -26,6 +33,8 @@ export interface DemoSlotSpec {
     category?: string;
 
     label?: string;
+
+    pool?: PoolSpec;
 
     precreateResource?: boolean;
 
@@ -59,6 +68,7 @@ export function DemoSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: boolea
         'callerRun': json['callerRun'],
         'category': json['category'] == null ? undefined : json['category'],
         'label': json['label'] == null ? undefined : json['label'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
         'seed': json['seed'] == null ? undefined : DemoSeedSpecFromJSON(json['seed']),
@@ -82,6 +92,7 @@ export function DemoSlotSpecToJSONTyped(value?: DemoSlotSpec | null, ignoreDiscr
         'callerRun': value['callerRun'],
         'category': value['category'],
         'label': value['label'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),
         'seed': DemoSeedSpecToJSON(value['seed']),

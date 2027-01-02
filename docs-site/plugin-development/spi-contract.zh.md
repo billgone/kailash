@@ -74,6 +74,9 @@ public class YourSeedSpec extends SeedSpec {   //（defaultImpl 对齐）
   （[版本](#capability-declarations)）。
 - `timeoutSeconds`（必填）、`callerApp`、`callerRun`——消费方必填的审计元数据；driver 里永远不读它们。
 - `seed()`——seed 子规格；`null` 表示该 category 无 seed。
+- `pool`——可选的 `{ "empty": Boolean, "initialized": Boolean }`。每个值三态：`null` 跟随服务端和
+  agent 配置，`false` 本次明确不用该层，`true` 本次明确要求使用且不得静默退回同步路径。
+  `pool` 不参与幂等等价判定。
 
 ## `SpecModule` 元信息声明 { #the-specmodule-report }
 
@@ -214,12 +217,12 @@ public class YourSlotDriver implements SlotDriver {
 }
 ```
 
-这就是全部契约面：23 个方法，**19 个抽象 + 四个 default**（三个能力声明：
-`supportsAgent()`、`performsInlineSeedProvision()`、`reconcile()`，再加申报校验钩子
-`validateInstanceDeclaration()`）。除这四个 default 外全部抽象——「本 category
+这就是全部契约面：25 个方法，**20 个抽象 + 五个 default**（四个能力声明：
+`supportsAgent()`、`performsInlineSeedProvision()`、`capabilities()`、`reconcile()`，再加申报校验钩子
+`validateInstanceDeclaration()`）。除这五个 default 外全部抽象——「本 category
 无此步」用带注释的显式空方法体声明，不再有静默继承的
 no-op。default 同样必须给出明确答复：`supportsAgent()` 缺省 `true`、
-`performsInlineSeedProvision()` 缺省 `false`、`reconcile()` 缺省抛
+`performsInlineSeedProvision()` 缺省 `false`、`capabilities()` 缺省空集合、`reconcile()` 缺省抛
 `InternalErrorException`（sys.illegal_state 500——本 category 声明无对账
 能力；reconcile 无客户端面，命中即引擎对账类别清单配超 driver 能力的内部装配
 错误）。`validateInstanceDeclaration()` 缺省只校验 instance 非 null、无 category
@@ -365,9 +368,9 @@ release、超时回收、sweeper 对账、provision 失败清理都会调用。�
   `probeHealth(Slot)` 是两回事——实例粒度，不是资源粒度。探测内部建议复用 per-instance 的缓存
   连接，不要每次重建——重建即泄漏。
 
-### 四个 default { #the-two-defaults-supportsagent-and-reconcile }
+### 五个 default { #the-two-defaults-supportsagent-and-reconcile }
 
-上面这些全是抽象方法。接口里恰好有四个 default：三个能力声明加一个申报校验钩子。
+上面这些全是抽象方法。接口里恰好有五个 default：四个能力声明加一个申报校验钩子。
 每个 default 都是明确答复，绝不是静默兜底：
 
 - **`supportsAgent()`**（default `true`）——本 category 是否接受经 BYOC 数据面 agent 注册的实例。「没覆写」等于「接受」，存量 driver 零改动；只有 slot 交付确实无法在 agent 注册的裸实例上完成的 category 才覆写 `false`。覆写只是声明——注册门已不读它（agent-only 拓扑后注册唯一通道 = `agent.register`、引擎镜像零 driver，注册面答 `400` 会把栈内 agent 的合法申报一起堵死）：注册会成功，误申报的裸实例在 acquire 期由 driver 缺管理面属性键（`CamelliaInstanceAttributes`）fail-fast——裸 agent 宿主机拿不出这些键。经 proxy 的两个 redis category 覆写为 `false`：它们的交付依赖 proxy 及其管理面，而那两样住在 kailash 栈里、不在 agent 宿主机上。
@@ -376,6 +379,11 @@ release、超时回收、sweeper 对账、provision 失败清理都会调用。�
   引擎先把 acquire 写回的真实 resourceName/credentials/connection 持久化到 ALLOCATING 行，再派发独立
   PROVISION——PROVISION 期间崩溃时 sweeper 仍能按真实资源名清理。只有 acquire 自身就内联灌数的 driver
   才覆写 `true`，引擎据此跳过后续 provision，避免重复灌数。
+- **`capabilities()`**（default `Set.of()`）——声明可选资源池能力，取值为
+  `DriverCapability.EMPTY_POOL` / `INITIALIZED_POOL`。PG 当前只返回 `EMPTY_POOL`；
+  已初始化层仅预留枚举，本期不实现。这里与 `performsInlineSeedProvision()` 同用 capability
+  一词但含义不同：后者约定 seed 调用顺序，不表示资源池能力。引擎把上报名称写入
+  实例元数据行；未上报按不支持处理。
 - **`validateInstanceDeclaration(InstanceHandle)`**（default 只校验 instance 非 null，无 category 额外规则）——按 category 校验实例
   申报。agent 启动时、首次 register 前在本地调用它；坏申报必须抛 `BadRequestException` 并
   fail-fast，不进入重连循环。MinIO 覆写它，要求 endpoint 是裸 `http(s)://host:port`：scheme 必须小写、

@@ -77,6 +77,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class MysqlSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(MysqlSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String SLOT_ID = "slot-aaaabbbbccccddddeeeeffff00001111";
 

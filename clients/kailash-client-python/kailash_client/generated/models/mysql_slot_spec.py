@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from kailash_client.generated.models.mysql_seed_spec import MysqlSeedSpec
+from kailash_client.generated.models.pool_spec import PoolSpec
 from kailash_client.generated.models.slot_credentials import SlotCredentials
 from typing import Optional, Set
 from typing_extensions import Self
@@ -21,12 +22,13 @@ class MysqlSlotSpec(BaseModel):
     category: Optional[StrictStr] = 'mysql'
     create_schema_privilege: Optional[StrictBool] = Field(default=None, description="Tri-state: true grants wildcard ALL privileges on kg-<hex>%.* so the slot user can self-create and use databases; default not granted (least privilege).", alias="createSchemaPrivilege")
     database_name: Optional[StrictStr] = Field(default=None, description="Optional database name suffix (null/empty = driver derives a purely random kg-<8hex> name); validated by the driver's identifier validator when provided.", alias="databaseName")
+    pool: Optional[PoolSpec] = None
     precreate_resource: Optional[StrictBool] = Field(default=None, description="Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400.", alias="precreateResource")
     requested_credentials: Optional[SlotCredentials] = Field(default=None, alias="requestedCredentials")
     seed: Optional[MysqlSeedSpec] = None
     timeout_seconds: StrictInt = Field(description="Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires.", alias="timeoutSeconds")
     version: Optional[StrictStr] = Field(default=None, description="Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances.")
-    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "createSchemaPrivilege", "databaseName", "precreateResource", "requestedCredentials", "seed", "timeoutSeconds", "version"]
+    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "createSchemaPrivilege", "databaseName", "pool", "precreateResource", "requestedCredentials", "seed", "timeoutSeconds", "version"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -59,6 +61,9 @@ class MysqlSlotSpec(BaseModel):
             exclude_none=True,
         )
 
+        if self.pool:
+            _dict['pool'] = self.pool.to_dict()
+
         if self.requested_credentials:
             _dict['requestedCredentials'] = self.requested_credentials.to_dict()
 
@@ -81,6 +86,7 @@ class MysqlSlotSpec(BaseModel):
             "category": obj.get("category") if obj.get("category") is not None else 'mysql',
             "createSchemaPrivilege": obj.get("createSchemaPrivilege"),
             "databaseName": obj.get("databaseName"),
+            "pool": PoolSpec.from_dict(obj["pool"]) if obj.get("pool") is not None else None,
             "precreateResource": obj.get("precreateResource"),
             "requestedCredentials": SlotCredentials.from_dict(obj["requestedCredentials"]) if obj.get("requestedCredentials") is not None else None,
             "seed": MysqlSeedSpec.from_dict(obj["seed"]) if obj.get("seed") is not None else None,

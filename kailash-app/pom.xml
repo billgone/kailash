@@ -269,6 +269,12 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+
+        <dependency>
+            <groupId>com.wxcount</groupId>
+            <artifactId>wxcount-common-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>com.wxcount</groupId>
             <artifactId>kailash-client-java</artifactId>

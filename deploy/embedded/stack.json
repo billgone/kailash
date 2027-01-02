@@ -7,7 +7,7 @@
   "has_relay": false,
   "has_tunnel": false,
   "has_chrome": false,
-  "has_ops_bootstrap": false,
+  "has_ops_bootstrap": true,
   "default_smoke_category": "postgresql",
   "expected_agent_id": "agent-embedded",
   "tool_image_key": "KAILASH_INIT_IMAGE",
@@ -18,11 +18,15 @@
     "KAILASH_PUBLIC_HOST",
     "KAILASH_ROOT_PASSWORD",
     "KAILASH_META_ENCRYPTION_KEY",
-    "PG_ADMIN_PASSWORD"
+    "PG_ADMIN_PASSWORD",
+    "PG_OPS_PASSWORD",
+    "PGBOUNCER_AUTH_PASSWORD",
+    "PGBOUNCER_ADMIN_PASSWORD"
   ],
   "port_keys": [
     "KAILASH_API_PORT",
-    "PG_PORT"
+    "PG_PORT",
+    "PGBOUNCER_PORT"
   ],
   "data_dirs": [
     "data/kailash",
@@ -41,6 +45,8 @@
   ],
   "infra_services": [
     "pg-1",
+    "kailash-init-pgbouncer",
+    "pgbouncer-1",
     "kailash"
   ],
   "ownership_fixes": [
@@ -82,6 +88,11 @@
       "env_key": "KAILASH_AGENT_IMAGE",
       "label": "kailash-agent（PG driver 提取源）",
       "lockstep_group": "kailash"
+    },
+    {
+      "key": "pgbouncer",
+      "env_key": "PGBOUNCER_IMAGE",
+      "label": "pgbouncer（消费方唯一 PG 入口）"
     },
     {
       "key": "postgres",

@@ -47,6 +47,8 @@ type APIClient struct {
 
 	InstanceControllerAPI *InstanceControllerAPIService
 
+	PoolAdminControllerAPI *PoolAdminControllerAPIService
+
 	ProbeControllerAPI *ProbeControllerAPIService
 
 	SlotControllerAPI *SlotControllerAPIService
@@ -83,6 +85,7 @@ func NewAPIClient(cfg *Configuration) *APIClient {
 	c.CategoryControllerAPI = (*CategoryControllerAPIService)(&c.common)
 	c.CdpDiscoveryControllerAPI = (*CdpDiscoveryControllerAPIService)(&c.common)
 	c.InstanceControllerAPI = (*InstanceControllerAPIService)(&c.common)
+	c.PoolAdminControllerAPI = (*PoolAdminControllerAPIService)(&c.common)
 	c.ProbeControllerAPI = (*ProbeControllerAPIService)(&c.common)
 	c.SlotControllerAPI = (*SlotControllerAPIService)(&c.common)
 	c.SlotListControllerAPI = (*SlotListControllerAPIService)(&c.common)

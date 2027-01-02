@@ -16,6 +16,8 @@ pub struct MysqlSlotSpec {
     pub create_schema_privilege: Option<bool>,
         #[serde(rename = "databaseName", skip_serializing_if = "Option::is_none")]
     pub database_name: Option<String>,
+    #[serde(rename = "pool", skip_serializing_if = "Option::is_none")]
+    pub pool: Option<Box<models::PoolSpec>>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
     #[serde(
@@ -39,6 +41,7 @@ impl MysqlSlotSpec {
             category: None,
             create_schema_privilege: None,
             database_name: None,
+            pool: None,
             precreate_resource: None,
             requested_credentials: None,
             seed: None,

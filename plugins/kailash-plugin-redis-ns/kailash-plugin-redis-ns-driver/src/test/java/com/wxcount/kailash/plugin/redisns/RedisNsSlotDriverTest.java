@@ -80,6 +80,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RedisNsSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(RedisNsSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_NAME = "ut-redis-ns";
 

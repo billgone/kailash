@@ -13,6 +13,8 @@ pub struct EsSlotSpec {
     pub index_config: Option<Box<models::JsonNode>>,
         #[serde(rename = "indexSuffix", skip_serializing_if = "Option::is_none")]
     pub index_suffix: Option<String>,
+    #[serde(rename = "pool", skip_serializing_if = "Option::is_none")]
+    pub pool: Option<Box<models::PoolSpec>>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
     #[serde(
@@ -38,6 +40,7 @@ impl EsSlotSpec {
             category: None,
             index_config: None,
             index_suffix: None,
+            pool: None,
             precreate_resource: None,
             requested_credentials: None,
             seed: None,

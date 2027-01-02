@@ -112,8 +112,10 @@ services:
       kailash: { condition: service_healthy }
 
       kailash-init-accounts: { condition: service_completed_successfully }
+      kailash-init-ops: { condition: service_completed_successfully }
 
       pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
       es-1: { condition: service_healthy }
       redis-b: { condition: service_healthy }
       minio-1: { condition: service_healthy }
@@ -130,6 +132,7 @@ services:
 
       KAILASH_PUBLIC_HOST: ${KAILASH_PUBLIC_HOST:?missing KAILASH_PUBLIC_HOST}
       PG_PORT: ${PG_PORT}
+      PGBOUNCER_PORT: ${PGBOUNCER_PORT}
       ES_PORT: ${ES_PORT}
       MINIO_API_PORT: ${MINIO_API_PORT}
       MYSQL_8_PORT: ${MYSQL_8_PORT}
@@ -186,11 +189,10 @@ services:
     <<: *defaults
     image: ${KAILASH_INIT_IMAGE}
     restart: "no"
-    volumes:
-
-      - ./configs/ops-accounts:/ops-accounts:ro
+    command: ["--skip-ops"]
     depends_on:
       pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
       es-1: { condition: service_healthy }
       minio-1: { condition: service_healthy }
       mysql-8: { condition: service_healthy }
@@ -214,6 +216,23 @@ services:
 
       KAILASH_EXPECTED_INSTANCES: "postgresql=1 elasticsearch=1 redis-pinned=1 minio=1 mysql=1 rabbitmq=1 chrome=1"
 
+  kailash-init-ops:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    command: ["--ops-only", "--skip-pgbouncer-auth"]
+    volumes:
+
+      - ./configs/ops-accounts:/ops-accounts:ro
+    depends_on:
+      pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
+      es-1: { condition: service_healthy }
+      redis-b: { condition: service_healthy }
+      minio-1: { condition: service_healthy }
+      mysql-8: { condition: service_healthy }
+    environment:
+
       OPS_PG_SUPERUSER_USER: ${PG_ADMIN_USER}
       OPS_PG_SUPERUSER_PASSWORD: ${PG_ADMIN_PASSWORD}
       OPS_ES_SUPERUSER_PASSWORD: ${ES_ADMIN_PASSWORD}
@@ -229,7 +248,7 @@ services:
 
       INSTANCES: "pg-1 es-1 redis-b minio-1 mysql-8 rabbitmq-1 chrome-1"
       PG_1_CATEGORY: postgresql
-      PG_1_ENDPOINT: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+      PG_1_ENDPOINT: jdbc:postgresql://pg-1:5432/kailash
 
       PG_1_OPS_USERNAME: kailash_ops
       ES_1_CATEGORY: elasticsearch
@@ -256,9 +275,47 @@ services:
     volumes:
       - ./data/pg:/var/lib/postgresql
     ports:
-      - "${PG_PORT}:5432"
+
+      - "127.0.0.1:${PG_PORT}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PG_ADMIN_USER} -d kailash"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kailash-init-pgbouncer:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    command: ["--pgbouncer-auth-only"]
+    depends_on:
+      pg-1: { condition: service_healthy }
+    volumes:
+      - ./configs/ops-accounts:/ops-accounts:ro
+    environment:
+      OPS_PG_SUPERUSER_USER: ${PG_ADMIN_USER}
+      OPS_PG_SUPERUSER_PASSWORD: ${PG_ADMIN_PASSWORD}
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?missing PGBOUNCER_AUTH_PASSWORD}
+      PGBOUNCER_ADMIN_PASSWORD: ${PGBOUNCER_ADMIN_PASSWORD:?missing PGBOUNCER_ADMIN_PASSWORD}
+
+  pgbouncer-1:
+    <<: *defaults
+    image: ${PGBOUNCER_IMAGE}
+    pull_policy: always
+    depends_on:
+      pg-1: { condition: service_healthy }
+      kailash-init-pgbouncer: { condition: service_completed_successfully }
+    environment:
+      DATABASES_HOST: pg-1
+      DATABASES_PORT: "5432"
+      DATABASES_DBNAME: kailash
+      AUTH_USER: pgbouncer_auth
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?missing PGBOUNCER_AUTH_PASSWORD}
+      PGBOUNCER_ADMIN_PASSWORD: ${PGBOUNCER_ADMIN_PASSWORD:?missing PGBOUNCER_ADMIN_PASSWORD}
+    ports:
+      - "${PGBOUNCER_PORT}:6432"
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(PGPASSWORD=\"$$PGBOUNCER_ADMIN_PASSWORD\" psql -h 127.0.0.1 -p 6432 -U pgbouncer_admin -d kailash -tAc 'SELECT 1')\" = 1"]
       interval: 3s
       timeout: 3s
       retries: 20

@@ -39,6 +39,8 @@ import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.pool.PoolProperties;
+import com.wxcount.kailash.engine.pool.service.PoolLateResultHandler;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotRepository;
@@ -46,6 +48,7 @@ import com.wxcount.kailash.engine.slot.service.AcquireRecoveryException;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
 import com.wxcount.kailash.sdk.audit.TriggerSource;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import com.wxcount.kailash.sdk.error.AgentErrorCode;
@@ -127,6 +130,7 @@ public class AgentOperationService {
   private final SlotRepository slotRepository;
   private final SnapshotRepository snapshotRepository;
   private final AgentOperationProperties properties;
+  private final PoolProperties poolProperties;
   private final EmbeddedAgentProperties embeddedProperties;
   private final ObjectMapper objectMapper;
   private final AuditService auditService;
@@ -139,12 +143,15 @@ public class AgentOperationService {
 
   private final ObjectProvider<AgentStripeExecutor> embeddedStripes;
 
+  private final ObjectProvider<PoolLateResultHandler> poolFacade;
+
   @SuppressWarnings("PMD.ExcessiveParameterList")
   public AgentOperationService(
       OperationRepository repository,
       SlotRepository slotRepository,
       SnapshotRepository snapshotRepository,
       AgentOperationProperties properties,
+      PoolProperties poolProperties,
       EmbeddedAgentProperties embeddedProperties,
       ObjectMapper objectMapper,
       AuditService auditService,
@@ -152,7 +159,8 @@ public class AgentOperationService {
       JsonRpcServer jsonRpcServer,
       KailashMetrics metrics,
       ObjectProvider<AgentSnapshotReconciler> embeddedSnapshotReconciler,
-      ObjectProvider<AgentStripeExecutor> embeddedStripes) {
+      ObjectProvider<AgentStripeExecutor> embeddedStripes,
+      ObjectProvider<PoolLateResultHandler> poolFacade) {
     for (int i = 0; i < compensationLocks.length; i++) {
       compensationLocks[i] = new ReentrantLock();
     }
@@ -160,6 +168,7 @@ public class AgentOperationService {
     this.slotRepository = slotRepository;
     this.snapshotRepository = snapshotRepository;
     this.properties = properties;
+    this.poolProperties = poolProperties;
     this.embeddedProperties = embeddedProperties;
     this.objectMapper = objectMapper;
     this.auditService = auditService;
@@ -168,6 +177,7 @@ public class AgentOperationService {
     this.metrics = metrics;
     this.embeddedSnapshotReconciler = embeddedSnapshotReconciler;
     this.embeddedStripes = embeddedStripes;
+    this.poolFacade = poolFacade;
   }
 
   public String executeAndAwait(
@@ -192,12 +202,16 @@ public class AgentOperationService {
       String instanceName,
       String payloadJson) {
     Duration timeout =
-        properties.resolveOperationTimeout(
-            operationType, operationType == OperationType.ACQUIRE && hasSnapshotRef(payloadJson));
+        resolveOperationTimeout(
+            operationType,
+            operationType == OperationType.ACQUIRE && hasSnapshotRef(payloadJson),
+            payloadJson);
+    String poolAction = poolActionOf(payloadJson);
     DispatchedOperation dispatched =
         timeAgentOperation(
             operationType,
             "dispatch",
+            poolAction,
             () -> {
 
               OperationEntity sent =
@@ -205,12 +219,15 @@ public class AgentOperationService {
                       newOperation(operationType, slotId, agentId, instanceName, payloadJson));
               String operationId = sent.getId();
               log.info(
-                  "[agent-operation] dispatch, operationId={}, op={}, slotId={}, agentId={}, instanceName={}",
+                  "[agent-operation] dispatch, operationId={}, op={}, slotId={}, agentId={},"
+                      + " instanceName={}, requestId={}, poolAction={}",
                   operationId,
                   operationType,
                   slotId,
                   agentId,
-                  instanceName);
+                  instanceName,
+                  logContextValue(payloadJson, "requestId"),
+                  poolAction);
               CompletableFuture<JsonRpcResponse> invocation =
                   jsonRpcServer.invoke(
                       agentId,
@@ -220,7 +237,8 @@ public class AgentOperationService {
                       operationId);
               return new DispatchedOperation(sent, invocation);
             });
-    return timeAgentOperation(operationType, "result", () -> awaitResult(dispatched, timeout));
+    return timeAgentOperation(
+        operationType, "result", poolAction, () -> awaitResult(dispatched, timeout));
   }
 
   private String awaitResult(DispatchedOperation dispatched, Duration timeout) {
@@ -250,7 +268,8 @@ public class AgentOperationService {
     }
   }
 
-  private <T> T timeAgentOperation(OperationType operationType, String phase, Supplier<T> action) {
+  private <T> T timeAgentOperation(
+      OperationType operationType, String phase, String poolAction, Supplier<T> action) {
     long startNanos = System.nanoTime();
     String outcome = "failure";
     try {
@@ -267,7 +286,8 @@ public class AgentOperationService {
           operationType.name(),
           phase,
           outcome,
-          TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+          TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos),
+          poolAction);
     }
   }
 
@@ -663,7 +683,9 @@ public class AgentOperationService {
         recorded == 1,
         operation.getAgentId());
     if (recorded == 1) {
-      if (succeeded) {
+      if (isPooledAcquire(operation)) {
+        notifyPoolLateResult(operation, succeeded, resultJson);
+      } else if (succeeded) {
         maybeCompensateAcquire(operation, resultJson);
         maybeCompensateAcquirePhaseProvision(operation);
         if (operation.getOp() == OperationType.SNAPSHOT) {
@@ -885,7 +907,9 @@ public class AgentOperationService {
       int recorded = repository.recordCancelledResult(current.getId(), resultJson);
       jsonRpcServer.sendResultAck(current.getAgentId(), current.getId());
       if (recorded == 1) {
-        if (succeeded) {
+        if (isPooledAcquire(current)) {
+          notifyPoolLateResult(current, succeeded, resultJson);
+        } else if (succeeded) {
           maybeCompensateAcquire(current, resultJson);
           maybeCompensateAcquirePhaseProvision(current);
         } else {
@@ -958,13 +982,17 @@ public class AgentOperationService {
           agentId);
       return;
     }
-    Duration timeout = properties.resolveOperationTimeout(operation.getOp(), false);
+    Duration timeout = resolveOperationTimeout(operation.getOp(), false, operation.getPayload());
     try {
       Finalization finalization =
           finalizeFromResponse(operation, timeout, succeeded, report.result());
       if (finalization.applied() && succeeded && operation.getOp() == OperationType.ACQUIRE) {
+        if (isPooledAcquire(operation)) {
+          notifyPoolLateResult(operation, true, report.result());
+        } else {
 
-        maybeCompensateAcquire(operation, report.result());
+          maybeCompensateAcquire(operation, report.result());
+        }
       }
       if (finalization.applied() && succeeded) {
         maybeCompensateAcquirePhaseProvision(operation);
@@ -972,8 +1000,12 @@ public class AgentOperationService {
     } catch (BaseException | UnsupportedOperationException exception) {
 
       if (!succeeded) {
-        maybeCompensateAcquireFailure(operation, report.result());
-        retryAllocatingDeprovisionIfNeeded(operation);
+        if (isPooledAcquire(operation)) {
+          notifyPoolLateResult(operation, false, report.result());
+        } else {
+          maybeCompensateAcquireFailure(operation, report.result());
+          retryAllocatingDeprovisionIfNeeded(operation);
+        }
       }
 
       log.warn(
@@ -995,7 +1027,9 @@ public class AgentOperationService {
   }
 
   private void maybeCompensateAcquireLocked(OperationEntity operation, String resultJson) {
-    if (operation.getOp() != OperationType.ACQUIRE || resultJson == null) {
+    if (operation.getOp() != OperationType.ACQUIRE
+        || resultJson == null
+        || isPooledAcquire(operation)) {
       return;
     }
     JsonNode result = objectMapper.readTree(resultJson);
@@ -1205,8 +1239,8 @@ public class AgentOperationService {
                 operation.getInstanceName(),
                 objectMapper.writeValueAsString(compensationPayload)));
     log.info(
-        "[agent-operation] compensation created, cancelledOperationId={}, compensationOperationId={},"
-            + " agentId={}, instanceName={}, reason={}",
+        "[agent-operation] compensation created, cancelledOperationId={},"
+            + " compensationOperationId={}, agentId={}, instanceName={}, reason={}",
         operation.getId(),
         compensation.getId(),
         operation.getAgentId(),
@@ -1221,7 +1255,8 @@ public class AgentOperationService {
   }
 
   private void dispatchCompensation(OperationEntity compensation) {
-    Duration timeout = properties.resolveOperationTimeout(OperationType.DEPROVISION, false);
+    Duration timeout =
+        resolveOperationTimeout(OperationType.DEPROVISION, false, compensation.getPayload());
     CompletableFuture<JsonRpcResponse> pending =
         jsonRpcServer.invoke(
             compensation.getAgentId(),
@@ -1335,7 +1370,8 @@ public class AgentOperationService {
 
       repository.deleteById(operationId);
       log.warn(
-          "[agent-operation] dispatch rejected, message too large, operationId={}, agentId={}, op={}, detail={}",
+          "[agent-operation] dispatch rejected, message too large, operationId={}, agentId={},"
+              + " op={}, detail={}",
           operationId,
           agentId,
           operationType,
@@ -1354,7 +1390,8 @@ public class AgentOperationService {
               operationId, UNRESOLVED_STATES, OperationStatus.FAILED, resultJson, Instant.now());
       jsonRpcServer.sendResultAck(agentId, operationId);
       log.warn(
-          "[agent-operation] inbound response too large, operationId={}, agentId={}, applied={}, bytes={}, limit={}",
+          "[agent-operation] inbound response too large, operationId={}, agentId={}, applied={},"
+              + " bytes={}, limit={}",
           operationId,
           agentId,
           completed == 1,
@@ -1370,7 +1407,8 @@ public class AgentOperationService {
           repository.updateStatus(
               operationId, List.of(OperationStatus.SENT), OperationStatus.DISCONNECTED, null);
       log.warn(
-          "[agent-operation] dispatch disconnected in-flight, operationId={}, agentId={}, applied={}",
+          "[agent-operation] dispatch disconnected in-flight, operationId={}, agentId={},"
+              + " applied={}",
           operationId,
           agentId,
           disconnected == 1);
@@ -1735,6 +1773,83 @@ public class AgentOperationService {
       current = current.getCause();
     }
     return new RpcFailure(null, -1, -1);
+  }
+
+  private Duration resolveOperationTimeout(
+      OperationType operationType, boolean acquireWithSnapshot, String payloadJson) {
+    if (operationType == OperationType.DEPROVISION && hasPoolRecycle(payloadJson)) {
+      return poolProperties.getOperationTimeouts().getPoolRecycle();
+    }
+    return properties.resolveOperationTimeout(operationType, acquireWithSnapshot);
+  }
+
+  private boolean hasPoolRecycle(String payloadJson) {
+    JsonNode action = objectMapper.readTree(payloadJson).get("poolAction");
+    return action != null && action.isString() && "RECYCLE".equals(action.asString());
+  }
+
+  private boolean isPooledAcquire(OperationEntity operation) {
+    if (operation.getOp() != OperationType.ACQUIRE) {
+      return false;
+    }
+    JsonNode payload = objectMapper.readTree(operation.getPayload());
+    JsonNode resourceId = payload.get("poolResourceId");
+    return resourceId != null && resourceId.isString() && !resourceId.asString().isBlank();
+  }
+
+  private void notifyPoolLateResult(
+      OperationEntity operation, boolean succeeded, String resultJson) {
+    JsonNode payload = objectMapper.readTree(operation.getPayload());
+    JsonNode resourceId = payload.get("poolResourceId");
+    JsonNode attempt = payload.get("poolAttempt");
+    if (resourceId == null
+        || !resourceId.isString()
+        || resourceId.asString().isBlank()
+        || attempt == null
+        || !attempt.isNumber()) {
+      log.warn(
+          "[agent-operation] pooled late result missing resource identity, operationId={},"
+              + " agentId={}",
+          operation.getId(),
+          operation.getAgentId());
+      return;
+    }
+    PoolLateResultHandler facade = poolFacade.getIfAvailable();
+    if (facade == null) {
+      log.warn(
+          "[agent-operation] pooled late result has no PoolFacade, operationId={}, agentId={}",
+          operation.getId(),
+          operation.getAgentId());
+      return;
+    }
+    try {
+      facade.onLatePrepareResult(resourceId.asString(), attempt.asLong(), succeeded, resultJson);
+    } catch (RuntimeException e) {
+      log.warn(
+          "[agent-operation] pooled late result write-back failed, operationId={}, resourceId={},"
+              + " attempt={}, error={}",
+          operation.getId(),
+          resourceId.asString(),
+          attempt.asLong(),
+          e.getClass().getSimpleName());
+    }
+  }
+
+  private String logContextValue(String payloadJson, String field) {
+    JsonNode value = objectMapper.readTree(payloadJson).get(field);
+    return value == null || !value.isString() ? null : value.asString();
+  }
+
+  private String poolActionOf(String payloadJson) {
+    JsonNode value = objectMapper.readTree(payloadJson).get("poolAction");
+    if (value == null || !value.isString() || value.asString().isBlank()) {
+      return "none";
+    }
+    try {
+      return PoolAction.valueOf(value.asString()).name();
+    } catch (IllegalArgumentException e) {
+      return "none";
+    }
   }
 
   private boolean hasSnapshotRef(String payloadJson) {

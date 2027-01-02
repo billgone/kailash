@@ -115,6 +115,17 @@ class SlotServiceIdempotencyTest {
   }
 
   @Test
+  void poolSelectionDoesNotAffectIdempotencyEquivalence() {
+    EngineTestSlotSpec incoming = new EngineTestSlotSpec("idx-1", null);
+    EngineTestSlotSpec persisted = new EngineTestSlotSpec("idx-1", null);
+    incoming.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(true, null));
+    assertThat(service.sameSpec(incoming, persisted)).isTrue();
+
+    persisted.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(null, false));
+    assertThat(service.sameSpec(incoming, persisted)).isTrue();
+  }
+
+  @Test
   @DisplayName("分流：过期先判（含 RELEASING）→ 410；过渡态 → 409；一致 → Slot；不一致 → 400 带 slotId")
   void dispatchMatrix() {
     SlotSpec spec = new EngineTestSlotSpec("idx-1", null);
@@ -173,6 +184,9 @@ class SlotServiceIdempotencyTest {
     assertThatCode(() -> service.validateIdempotencyKey(null)).doesNotThrowAnyException();
     assertThatCode(() -> service.validateIdempotencyKey("k".repeat(128)))
         .doesNotThrowAnyException();
+    for (String valid : new String[] {" ", "~", "k".repeat(127)}) {
+      assertThatCode(() -> service.validateIdempotencyKey(valid)).doesNotThrowAnyException();
+    }
     for (String bad : new String[] {"", "k".repeat(129), "bad\u0007", "café"}) {
       assertThatThrownBy(() -> service.validateIdempotencyKey(bad))
           .isInstanceOf(BadRequestException.class)

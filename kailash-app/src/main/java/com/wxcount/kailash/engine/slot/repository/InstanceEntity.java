@@ -27,7 +27,8 @@ import tools.jackson.core.type.TypeReference;
 @SuppressWarnings({
   "PMD.UnnecessaryConstructor",
   "PMD.UncommentedEmptyConstructor",
-  "PMD.TooManyFields"
+  "PMD.TooManyFields",
+  "PMD.ExcessivePublicCount"
 })
 @Entity
 @Table(
@@ -97,8 +98,25 @@ public class InstanceEntity {
   @Column(length = 64)
   private String site;
 
-  @Convert(converter = SupportedVersionsConverter.class)
+  @Convert(converter = StringListConverter.class)
   private List<String> supportedVersions;
+
+  @Convert(converter = StringListConverter.class)
+  private List<String> capabilities;
+
+  private Integer poolCapacity;
+
+  @Column(columnDefinition = "TEXT")
+  private String poolWarmup;
+
+  @Column(columnDefinition = "TEXT")
+  private String poolEndpoint;
+
+  private Integer pgPoolSize;
+
+  private Integer pgWorkerPoolSize;
+
+  private Boolean poolPrewarmCompleted = false;
 
   public InstanceEntity() {
 
@@ -271,6 +289,62 @@ public class InstanceEntity {
     this.supportedVersions = supportedVersions;
   }
 
+  public List<String> getCapabilities() {
+    return capabilities;
+  }
+
+  public void setCapabilities(List<String> capabilities) {
+    this.capabilities = capabilities;
+  }
+
+  public Integer getPoolCapacity() {
+    return poolCapacity;
+  }
+
+  public void setPoolCapacity(Integer poolCapacity) {
+    this.poolCapacity = poolCapacity;
+  }
+
+  public String getPoolWarmup() {
+    return poolWarmup;
+  }
+
+  public void setPoolWarmup(String poolWarmup) {
+    this.poolWarmup = poolWarmup;
+  }
+
+  public String getPoolEndpoint() {
+    return poolEndpoint;
+  }
+
+  public void setPoolEndpoint(String poolEndpoint) {
+    this.poolEndpoint = poolEndpoint;
+  }
+
+  public Integer getPgPoolSize() {
+    return pgPoolSize;
+  }
+
+  public void setPgPoolSize(Integer pgPoolSize) {
+    this.pgPoolSize = pgPoolSize;
+  }
+
+  public Integer getPgWorkerPoolSize() {
+    return pgWorkerPoolSize;
+  }
+
+  public void setPgWorkerPoolSize(Integer pgWorkerPoolSize) {
+    this.pgWorkerPoolSize = pgWorkerPoolSize;
+  }
+
+  public Boolean isPoolPrewarmCompleted() {
+    return poolPrewarmCompleted;
+  }
+
+  public void setPoolPrewarmCompleted(Boolean poolPrewarmCompleted) {
+    this.poolPrewarmCompleted = poolPrewarmCompleted;
+  }
+
   @Converter
   static class AttributesConverter implements AttributeConverter<Map<String, String>, String> {
 
@@ -325,7 +399,7 @@ public class InstanceEntity {
   }
 
   @Converter
-  static class SupportedVersionsConverter implements AttributeConverter<List<String>, String> {
+  static class StringListConverter implements AttributeConverter<List<String>, String> {
 
     private static final TypeReference<List<String>> LIST_TYPE = new TypeReference<>() {};
 
@@ -349,7 +423,7 @@ public class InstanceEntity {
 
         throw new InternalErrorException(
             SystemErrorCode.JSON_PARSE_ERROR,
-            "corrupt supported_versions json in ka_instance: " + json,
+            "corrupt string-list json in ka_instance: " + json,
             e);
       }
     }

@@ -141,6 +141,7 @@ def stage_jars(version: str) -> None:
         "kailash-chisel",
         "kailash-init",
         "kailash-camellia",
+        "kailash-pgbouncer",
     ):
         _stage_license(context)
 

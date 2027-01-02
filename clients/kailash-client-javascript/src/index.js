@@ -46,8 +46,10 @@ import PageMetadata from './model/PageMetadata';
 import PagedModelSlotView from './model/PagedModelSlotView';
 import PagedModelSnapshot from './model/PagedModelSnapshot';
 import PgConnection from './model/PgConnection';
+import PgPoolInstanceView from './model/PgPoolInstanceView';
 import PgSeedSpec from './model/PgSeedSpec';
 import PgSlotSpec from './model/PgSlotSpec';
+import PoolSpec from './model/PoolSpec';
 import ProvisionRequest from './model/ProvisionRequest';
 import QueueDecl from './model/QueueDecl';
 import RabbitmqConnection from './model/RabbitmqConnection';
@@ -89,6 +91,7 @@ import AuthControllerApi from './api/AuthControllerApi';
 import CategoryControllerApi from './api/CategoryControllerApi';
 import CdpDiscoveryControllerApi from './api/CdpDiscoveryControllerApi';
 import InstanceControllerApi from './api/InstanceControllerApi';
+import PoolAdminControllerApi from './api/PoolAdminControllerApi';
 import ProbeControllerApi from './api/ProbeControllerApi';
 import SlotControllerApi from './api/SlotControllerApi';
 import SlotListControllerApi from './api/SlotListControllerApi';
@@ -196,9 +199,13 @@ export {
 
     PgConnection,
 
+    PgPoolInstanceView,
+
     PgSeedSpec,
 
     PgSlotSpec,
+
+    PoolSpec,
 
     ProvisionRequest,
 
@@ -281,6 +288,8 @@ export {
     CdpDiscoveryControllerApi,
 
     InstanceControllerApi,
+
+    PoolAdminControllerApi,
 
     ProbeControllerApi,
 

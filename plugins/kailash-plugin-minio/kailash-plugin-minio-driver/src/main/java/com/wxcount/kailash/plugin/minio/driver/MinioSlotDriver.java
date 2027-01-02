@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.minio.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
@@ -48,6 +49,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -209,6 +211,8 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
     InstanceHandle instance = requireShellInstance(req);
     MinioConnection connection = MinioInstanceClients.connectionOf(instance);
@@ -263,9 +267,13 @@ public class MinioSlotDriver implements SlotDriver {
           bucketCreated = true;
         }
       } catch (BadRequestException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         leaveGroup(req, membership, accountCreated.get());
         throw e;
       } catch (Exception e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         rollbackAcquire(
             ctx,
             req,
@@ -279,12 +287,21 @@ public class MinioSlotDriver implements SlotDriver {
             e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
-      log.info(
-          "[minio-driver] acquire ok: slotId={}, instance={}, group={}, bucket={}",
-          req.slotId(),
-          instance.name(),
-          accessKey,
-          bucket);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[minio-driver] acquire ok: slotId={}, instance={}, group={}, bucket={}",
+            req.slotId(),
+            instance.name(),
+            accessKey,
+            bucket);
+      }
+      logLifecycle(
+          "acquire",
+          req,
+          bucket,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new AcquireResult(new SlotCredentials(accessKey, secretKey, null), bucket, connection);
     } finally {
       lock.unlock();
@@ -345,7 +362,11 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof MinioSeedPayload minioSeed)) {
@@ -354,6 +375,8 @@ public class MinioSlotDriver implements SlotDriver {
           "SeedPayload must be MinioSeedPayload for minio, got: " + payload.getClass().getName());
     }
     if (minioSeed.entries().isEmpty()) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
 
@@ -365,12 +388,16 @@ public class MinioSlotDriver implements SlotDriver {
     String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
     try {
       MinioBucketOps.seedBucket(slotClient, bucket, minioSeed.entries());
-      log.info(
-          "[minio-driver] provision ok: slotId={}, bucket={}, entries={}, identity=slot",
-          req.slotId(),
-          bucket,
-          minioSeed.entries().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[minio-driver] provision ok: slotId={}, bucket={}, entries={}, identity=slot",
+            req.slotId(),
+            bucket,
+            minioSeed.entries().size());
+      }
     } catch (Exception e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[minio-driver] provision failed: slotId={}, bucket={}", req.slotId(), bucket, e);
 
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
@@ -379,9 +406,17 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
     if (req.credentialGroupId() != null
         && ("minio-bucket-" + req.slotId()).equals(req.resourceName())) {
       groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      logLifecycle(
+          "deprovision",
+          req,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return;
     }
     InstanceHandle instance = requireShellInstance(req);
@@ -391,6 +426,8 @@ public class MinioSlotDriver implements SlotDriver {
     try {
       MinioBucketOps.emptyAndRemoveBucket(ctx.dataClient(), bucket);
     } catch (Exception e) {
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[minio-driver] deprovision failed: slotId={}, bucket={}", req.slotId(), bucket, e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
@@ -406,6 +443,12 @@ public class MinioSlotDriver implements SlotDriver {
                     groupState.scanGroupBucketNames(ctx.dataClient(), hex), null),
                 bucket);
       } catch (Exception e) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
         throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
       }
       try {
@@ -414,6 +457,12 @@ public class MinioSlotDriver implements SlotDriver {
               .addCannedPolicy(POLICY_PREFIX + hex, MinioGroupState.policyJson(remainingArns));
         }
       } catch (Exception adminFailure) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            adminFailure);
         logDeprovisionDirty(req, bucket, adminFailure);
         throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
       }
@@ -425,6 +474,12 @@ public class MinioSlotDriver implements SlotDriver {
                 : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
         last = result.last();
       } catch (NotFoundException missingGroup) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            missingGroup);
         last = true;
       }
       if (last) {
@@ -432,6 +487,12 @@ public class MinioSlotDriver implements SlotDriver {
           groupState.deleteUserIdempotently(ctx.adminClient(), accessKey);
           groupState.removeCannedPolicyIdempotently(ctx.adminClient(), POLICY_PREFIX + hex);
         } catch (Exception adminFailure) {
+          logLifecycle(
+              "deprovision",
+              req,
+              "FAILURE",
+              (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+              adminFailure);
           logDeprovisionDirty(req, bucket, adminFailure);
           throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, adminFailure);
         }
@@ -439,11 +500,13 @@ public class MinioSlotDriver implements SlotDriver {
     } finally {
       lock.unlock();
     }
-    log.info(
-        "[minio-driver] deprovision ok: slotId={}, instance={}, bucket={}",
-        req.slotId(),
-        instance.name(),
-        bucket);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[minio-driver] deprovision ok: slotId={}, instance={}, bucket={}",
+          req.slotId(),
+          instance.name(),
+          bucket);
+    }
   }
 
   private static String requireSlotUsername(ShellRequest req) {
@@ -466,13 +529,34 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public String snapshot(ShellRequest req) {
-    MinioClient dataClient = clients.dataClientFor(requireShellInstance(req));
-    String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
-    return snapshotOps.takeSnapshot(dataClient, bucket, req.slotId(), req.instance().name());
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      MinioClient dataClient = clients.dataClientFor(requireShellInstance(req));
+      String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
+      return snapshotOps.takeSnapshot(dataClient, bucket, req.slotId(), req.instance().name());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "snapshot",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
     snapshotOps.decodeSnapshot(snapshotRef);
     String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
@@ -480,12 +564,20 @@ public class MinioSlotDriver implements SlotDriver {
     try {
       MinioBucketOps.ensureBucket(dataClient, bucket);
       MinioBucketOps.emptyBucket(dataClient, bucket);
-      log.info(
-          "[minio-driver] restore (admin step) ok: slotId={}, bucket={}, ref={}",
-          req.slotId(),
-          bucket,
-          snapshotRef);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[minio-driver] restore (admin step) ok: slotId={}, bucket={}, ref={}",
+            req.slotId(),
+            bucket,
+            snapshotRef);
+      }
     } catch (Exception e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
       log.error(
           "[minio-driver] restore (admin step) failed: slotId={}, bucket={}, ref={}",
           req.slotId(),
@@ -494,28 +586,103 @@ public class MinioSlotDriver implements SlotDriver {
           e);
       throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
     }
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-    MinioSnapshotCodec.Decoded decoded = snapshotOps.decodeSnapshot(snapshotRef);
-    String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
-    MinioClient slotClient =
-        MinioClient.builder()
-            .endpoint(MinioInstanceClients.slotBaseUrl(req))
-            .credentials(req.slotCredentials().username(), req.slotCredentials().password())
-            .build();
-    snapshotOps.restoreAll(slotClient, bucket, decoded, req.slotId(), snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      MinioSnapshotCodec.Decoded decoded = snapshotOps.decodeSnapshot(snapshotRef);
+      String bucket = MinioBucketSuffixValidator.validate(req.resourceName(), "resourceName");
+      MinioClient slotClient =
+          MinioClient.builder()
+              .endpoint(MinioInstanceClients.slotBaseUrl(req))
+              .credentials(req.slotCredentials().username(), req.slotCredentials().password())
+              .build();
+      snapshotOps.restoreAll(slotClient, bucket, decoded, req.slotId(), snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -526,18 +693,36 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
     MinioClient dataClient = probeDataClient(slot);
     try {
       dataClient.listBuckets();
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "UP", Instant.now());
     } catch (Exception e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[minio-driver] probeHealth failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "DOWN", Instant.now());
     }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
     String bucket =
         slot.resourceName() == null
             ? null
@@ -552,10 +737,24 @@ public class MinioSlotDriver implements SlotDriver {
         count++;
         totalBytes += result.get().size();
       }
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(
           slot.slotId(), count, readableBytes(totalBytes), Map.of("bucket", bucket));
     } catch (Exception e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[minio-driver] probeStats failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1, "unknown", Map.of());
     }
   }
@@ -578,7 +777,26 @@ public class MinioSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   private static InstanceHandle requireShellInstance(ShellRequest req) {
@@ -701,5 +919,135 @@ public class MinioSlotDriver implements SlotDriver {
   @FunctionalInterface
   private interface AdminAction {
     void run() throws Exception;
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[minio-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[minio-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

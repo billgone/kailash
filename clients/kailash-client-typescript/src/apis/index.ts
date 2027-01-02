@@ -6,6 +6,7 @@ export * from './AuthControllerApi';
 export * from './CategoryControllerApi';
 export * from './CdpDiscoveryControllerApi';
 export * from './InstanceControllerApi';
+export * from './PoolAdminControllerApi';
 export * from './ProbeControllerApi';
 export * from './SlotControllerApi';
 export * from './SlotListControllerApi';

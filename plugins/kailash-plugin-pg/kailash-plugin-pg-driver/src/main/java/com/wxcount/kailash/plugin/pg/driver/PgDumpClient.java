@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -71,10 +72,16 @@ public final class PgDumpClient {
   }
 
   public String dumpSchema(InstanceHandle instance, String schema, int serverMajor) {
+    return dumpSchema(instance, schema, serverMajor, null);
+  }
+
+  public String dumpSchema(
+      InstanceHandle instance, String schema, int serverMajor, String slotRole) {
     int clientMajor = clientMajor();
     requireClientSupportsServer(clientMajor, serverMajor);
     JdbcEndpoint endpoint = parseJdbcUrl(instance.endpoint());
-    List<String> command = dumpCommand(schema, endpoint, instance.adminCredentials().username());
+    List<String> command =
+        dumpCommand(schema, endpoint, instance.adminCredentials().username(), slotRole);
     Map<String, String> environment = Map.of("PGPASSWORD", instance.adminCredentials().password());
     long start = System.nanoTime();
     byte[] output = runProcess(command, environment, "pg_dump");
@@ -111,21 +118,32 @@ public final class PgDumpClient {
   }
 
   List<String> dumpCommand(String schema, JdbcEndpoint endpoint, String adminUser) {
-    return List.of(
-        dumpBinary,
-        "--schema=" + schema,
-        "--schema-only",
-        "--no-owner",
-        "--no-privileges",
-        "--format=plain",
-        "-h",
-        endpoint.host(),
-        "-p",
-        String.valueOf(endpoint.port()),
-        "-U",
-        adminUser,
-        "-d",
-        endpoint.database());
+    return dumpCommand(schema, endpoint, adminUser, null);
+  }
+
+  List<String> dumpCommand(
+      String schema, JdbcEndpoint endpoint, String adminUser, String slotRole) {
+    List<String> command =
+        new ArrayList<>(
+            List.of(
+                dumpBinary,
+                "--schema=" + schema,
+                "--schema-only",
+                "--no-owner",
+                "--no-privileges",
+                "--format=plain",
+                "-h",
+                endpoint.host(),
+                "-p",
+                String.valueOf(endpoint.port()),
+                "-U",
+                adminUser,
+                "-d",
+                endpoint.database()));
+    if (slotRole != null && !slotRole.isBlank()) {
+      command.add("--role=" + slotRole);
+    }
+    return List.copyOf(command);
   }
 
   public static JdbcEndpoint parseJdbcUrl(String endpoint) {

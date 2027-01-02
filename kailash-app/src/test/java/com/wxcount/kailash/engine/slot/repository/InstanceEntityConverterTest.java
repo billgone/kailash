@@ -42,8 +42,7 @@ class InstanceEntityConverterTest {
 
   @Test
   void supportedVersions_nullRoundTrip_andJsonRoundTrip() {
-    InstanceEntity.SupportedVersionsConverter converter =
-        new InstanceEntity.SupportedVersionsConverter();
+    InstanceEntity.StringListConverter converter = new InstanceEntity.StringListConverter();
     assertThat(converter.convertToDatabaseColumn(null)).isNull();
     assertThat(converter.convertToEntityAttribute(null)).isNull();
     assertThat(
@@ -55,9 +54,9 @@ class InstanceEntityConverterTest {
   @Test
   void supportedVersions_corruptJsonFailsFast() {
     assertThatThrownBy(
-            () -> new InstanceEntity.SupportedVersionsConverter().convertToEntityAttribute("[oops"))
+            () -> new InstanceEntity.StringListConverter().convertToEntityAttribute("[oops"))
         .isInstanceOf(InternalErrorException.class)
-        .hasMessageContaining("corrupt supported_versions json");
+        .hasMessageContaining("corrupt string-list json");
   }
 
   @Test

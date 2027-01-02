@@ -7,9 +7,15 @@ package com.wxcount.kailash.plugin.pg.driver;
 import com.wxcount.common.it.ItInfraImages;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import javax.sql.DataSource;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.containers.Network;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.images.PullPolicy;
@@ -26,7 +32,11 @@ public final class SharedPgContainer {
 
   static final String DATABASE_PASSWORD = "kailash";
 
+  public static final String OPS_PASSWORD = "kailash-ops-it";
+
   private static final int MAX_CONNECTIONS = 300;
+
+  private static final Network NETWORK = Network.newNetwork();
 
   private static final int STARTUP_TIMEOUT_SECONDS = 180;
 
@@ -43,6 +53,7 @@ public final class SharedPgContainer {
     this.container =
         new PostgreSQLContainer<>(
                 DockerImageName.parse(image).asCompatibleSubstituteFor(PG_OFFICIAL_REPO))
+            .withNetwork(NETWORK)
 
             .withImagePullPolicy(PullPolicy.defaultPolicy())
 
@@ -50,6 +61,8 @@ public final class SharedPgContainer {
             .withDatabaseName(DATABASE_NAME)
             .withUsername(DATABASE_USER)
             .withPassword(DATABASE_PASSWORD)
+
+            .withInitScript("pgbouncer-init.sql")
 
             .withCommand("postgres", "-c", "max_connections=" + MAX_CONNECTIONS)
 
@@ -84,12 +97,7 @@ public final class SharedPgContainer {
       container.start();
     }
 
-    String jdbcUrl = container.getJdbcUrl();
-    if (jdbcUrl.contains("?")) {
-      jdbcUrl = jdbcUrl + "&sslmode=disable";
-    } else {
-      jdbcUrl = jdbcUrl + "?sslmode=disable";
-    }
+    String jdbcUrl = sslDisabledUrl(container.getJdbcUrl());
     waitForPostgresReady(jdbcUrl);
 
     HikariConfig config = new HikariConfig();
@@ -137,10 +145,40 @@ public final class SharedPgContainer {
     return dataSource;
   }
 
+  public DataSource opsDataSource() {
+    DriverManagerDataSource source = new DriverManagerDataSource(sslDisabledUrl(getEndpoint()));
+    source.setUsername("kailash_ops");
+    source.setPassword(OPS_PASSWORD);
+    return source;
+  }
+
+  public void grantOpsAssertions(String schema) {
+    String quoted = "\"" + schema.replace("\"", "\"\"") + "\"";
+    JdbcTemplate jdbc = new JdbcTemplate(getDataSource());
+    jdbc.execute("GRANT USAGE ON SCHEMA " + quoted + " TO kailash_ops");
+    jdbc.execute("GRANT ALL ON ALL TABLES IN SCHEMA " + quoted + " TO kailash_ops");
+    jdbc.execute("GRANT ALL ON ALL SEQUENCES IN SCHEMA " + quoted + " TO kailash_ops");
+  }
+
+  public Connection adminOps() throws SQLException {
+    return DriverManager.getConnection(sslDisabledUrl(getEndpoint()), "kailash_ops", OPS_PASSWORD);
+  }
+
+  public Connection adminSuper() throws SQLException {
+    return dataSource.getConnection();
+  }
+
+  private static String sslDisabledUrl(String jdbcUrl) {
+    return jdbcUrl.contains("?") ? jdbcUrl + "&sslmode=disable" : jdbcUrl + "?sslmode=disable";
+  }
+
   @SuppressWarnings("PMD.NullAssignment")
   public void stop() {
     if (container.isRunning()) {
       container.stop();
+    }
+    if (dataSource instanceof HikariDataSource pool) {
+      pool.close();
     }
     dataSource = null;
   }

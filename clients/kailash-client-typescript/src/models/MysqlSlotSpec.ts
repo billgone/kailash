@@ -9,6 +9,13 @@ import {
     MysqlSeedSpecToJSON,
     MysqlSeedSpecToJSONTyped,
 } from './MysqlSeedSpec';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { SlotCredentials } from './SlotCredentials';
 import {
     SlotCredentialsFromJSON,
@@ -28,6 +35,8 @@ export interface MysqlSlotSpec {
     createSchemaPrivilege?: boolean;
 
     databaseName?: string;
+
+    pool?: PoolSpec;
 
     precreateResource?: boolean;
 
@@ -62,6 +71,7 @@ export function MysqlSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: boole
         'category': json['category'] == null ? undefined : json['category'],
         'createSchemaPrivilege': json['createSchemaPrivilege'] == null ? undefined : json['createSchemaPrivilege'],
         'databaseName': json['databaseName'] == null ? undefined : json['databaseName'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
         'seed': json['seed'] == null ? undefined : MysqlSeedSpecFromJSON(json['seed']),
@@ -86,6 +96,7 @@ export function MysqlSlotSpecToJSONTyped(value?: MysqlSlotSpec | null, ignoreDis
         'category': value['category'],
         'createSchemaPrivilege': value['createSchemaPrivilege'],
         'databaseName': value['databaseName'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),
         'seed': MysqlSeedSpecToJSON(value['seed']),

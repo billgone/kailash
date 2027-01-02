@@ -41,6 +41,8 @@ _INSTANCE_NAME_RE: re.Pattern[str] = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 _PG_DB_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9_]+$")
 
+_PG_PASSWORD_RE: re.Pattern[str] = re.compile(r"^[A-Za-z0-9._-]+$")
+
 def _prefix_of(service_name: str) -> str:
 
     return service_name.upper().replace("-", "_")
@@ -96,10 +98,23 @@ def _require_ops_env(env: Mapping[str, str], key: str, instance: str) -> str:
         _fail(f"实例 {instance} 声明了 ops 建号但缺 env {key}（compose kailash-init 段注入清单核对）")
     return value
 
-def _ops_plan_postgresql(env: Mapping[str, str], spec: OpsInstance) -> OpsTask:
+def _require_pg_password(env: Mapping[str, str], key: str, instance: str) -> str:
+
+    value = env.get(key, "")
+    if not _PG_PASSWORD_RE.fullmatch(value):
+        _fail(
+            f"实例 {instance} 的 env {key} 必须非空，且只能包含字母、数字、点、下划线和连字符"
+        )
+    return value
+
+def _ops_plan_postgresql(
+    env: Mapping[str, str], spec: OpsInstance, *, include_pgbouncer_auth: bool = True
+) -> OpsTask:
     user = _require_ops_env(env, "OPS_PG_SUPERUSER_USER", spec.name)
     password = _require_ops_env(env, "OPS_PG_SUPERUSER_PASSWORD", spec.name)
-    ops_password = _require_ops_env(env, "PG_OPS_PASSWORD", spec.name)
+    ops_password = _require_pg_password(env, "PG_OPS_PASSWORD", spec.name)
+    auth_password = _require_pg_password(env, "PGBOUNCER_AUTH_PASSWORD", spec.name) if include_pgbouncer_auth else ""
+    admin_password = _require_pg_password(env, "PGBOUNCER_ADMIN_PASSWORD", spec.name) if include_pgbouncer_auth else ""
 
     if not spec.endpoint:
         _fail(
@@ -109,16 +124,24 @@ def _ops_plan_postgresql(env: Mapping[str, str], spec: OpsInstance) -> OpsTask:
     db = spec.endpoint.rsplit("/", 1)[-1].strip()
     if not _PG_DB_RE.fullmatch(db):
         _fail(f"实例 {spec.name} 的 PG endpoint 无法解析合法库名：{spec.endpoint}")
+    auth_script = f" -f {OPS_SCRIPT_DIR}/pgbouncer.sql" if include_pgbouncer_auth else ""
     argv = (
         "sh", "-c",
         (
             f'psql -h {spec.name} -p 5432 -U "$PG_SUPER_USER" -d "{db}" '
-            f"-v ON_ERROR_STOP=1 -f {OPS_SCRIPT_DIR}/pg.sql"
+            f"-v ON_ERROR_STOP=1 -f {OPS_SCRIPT_DIR}/pg.sql{auth_script}"
         ),
     )
+    extra_env = {
+        "PGPASSWORD": password,
+        "PG_SUPER_USER": user,
+        "PG_OPS_PASSWORD": ops_password,
+    }
+    if include_pgbouncer_auth:
+        extra_env["PGBOUNCER_AUTH_PASSWORD"] = auth_password
+        extra_env["PGBOUNCER_ADMIN_PASSWORD"] = admin_password
     return OpsTask(
-        f"postgresql/{spec.name}", spec.name, argv, None,
-        {"PGPASSWORD": password, "PG_SUPER_USER": user, "PG_OPS_PASSWORD": ops_password},
+        f"postgresql/{spec.name}", spec.name, argv, None, extra_env,
     )
 
 def _ops_plan_mysql(env: Mapping[str, str], spec: OpsInstance) -> OpsTask:
@@ -214,7 +237,9 @@ _OPS_BUILDERS = {
     "mysql": _ops_plan_mysql,
 }
 
-def ops_bootstrap_plan(env: Mapping[str, str], specs: Sequence[OpsInstance]) -> list[OpsTask]:
+def ops_bootstrap_plan(
+    env: Mapping[str, str], specs: Sequence[OpsInstance], *, include_pgbouncer_auth: bool = True
+) -> list[OpsTask]:
 
     tasks: list[OpsTask] = []
     for spec in specs:
@@ -228,18 +253,60 @@ def ops_bootstrap_plan(env: Mapping[str, str], specs: Sequence[OpsInstance]) -> 
                     spec.name, spec.category, prefix,
                 )
             continue
+        if spec.category == "postgresql":
+            tasks.append(
+                _ops_plan_postgresql(env, spec, include_pgbouncer_auth=include_pgbouncer_auth)
+            )
+            continue
         builder = _OPS_BUILDERS.get(spec.category)
         if builder is None:
             _fail(f"实例 {spec.name} 声明了 OPS_* 但类别 {spec.category} 无 ops 建号适配器")
         tasks.append(builder(env, spec))
     return tasks
 
-def _run_ops_bootstrap(env: Mapping[str, str], specs: Sequence[OpsInstance]) -> None:
+def _run_pgbouncer_auth_bootstrap(env: Mapping[str, str]) -> None:
+
+    user = _require_ops_env(env, "OPS_PG_SUPERUSER_USER", "pgbouncer-auth")
+    password = _require_ops_env(env, "OPS_PG_SUPERUSER_PASSWORD", "pgbouncer-auth")
+    auth_password = _require_pg_password(env, "PGBOUNCER_AUTH_PASSWORD", "pgbouncer-auth")
+    admin_password = _require_pg_password(env, "PGBOUNCER_ADMIN_PASSWORD", "pgbouncer-auth")
+    host = env.get("PGBOUNCER_AUTH_PG_HOST", "pg-1").strip()
+    db = env.get("PGBOUNCER_AUTH_DBNAME", "kailash").strip()
+    if not _INSTANCE_NAME_RE.fullmatch(host):
+        _fail(f"PgBouncer 认证的 PG host 非法：{host!r}")
+    if not _PG_DB_RE.fullmatch(db):
+        _fail(f"PgBouncer 认证的 PG 库名非法：{db!r}")
+    if not OPS_SCRIPT_DIR.is_dir():
+        _fail(f"ops 脚本目录未挂载：{OPS_SCRIPT_DIR}")
+    argv = (
+        "sh", "-c",
+        (
+            f'psql -h {host} -p 5432 -U "$PG_SUPER_USER" -d "{db}" '
+            f"-v ON_ERROR_STOP=1 -f {OPS_SCRIPT_DIR}/pgbouncer-auth.sql"
+        ),
+    )
+    result = subprocess.run(
+        argv,
+        env={
+            **os.environ,
+            "PGPASSWORD": password,
+            "PG_SUPER_USER": user,
+            "PGBOUNCER_AUTH_PASSWORD": auth_password,
+            "PGBOUNCER_ADMIN_PASSWORD": admin_password,
+        },
+        check=False,
+    )
+    if result.returncode != 0:
+        _fail(f"PgBouncer 认证建号失败（exit {result.returncode}）——输出见上方日志")
+
+def _run_ops_bootstrap(
+    env: Mapping[str, str], specs: Sequence[OpsInstance], *, include_pgbouncer_auth: bool = True
+) -> None:
 
     if not specs:
         LOG.info("INSTANCES 未设置——跳过 ops 建号（本地 e2e 栈形态：无 ops 建号输入）")
         return
-    tasks = ops_bootstrap_plan(env, specs)
+    tasks = ops_bootstrap_plan(env, specs, include_pgbouncer_auth=include_pgbouncer_auth)
     if not tasks:
         LOG.info("ops 建号：实例清单内无 <P>_OPS_USERNAME 声明，跳过（全部按 admin 直连形态）")
         return
@@ -677,6 +744,18 @@ def _create_local_accounts(
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [kailash-init] %(message)s")
+
+    if "--ops-only" in sys.argv[1:]:
+        _run_ops_bootstrap(
+            os.environ,
+            parse_ops_instances(os.environ),
+            include_pgbouncer_auth="--skip-pgbouncer-auth" not in sys.argv[1:],
+        )
+        return
+
+    if "--pgbouncer-auth-only" in sys.argv[1:]:
+        _run_pgbouncer_auth_bootstrap(os.environ)
+        return
     base_url = os.environ.get("KAILASH_URL", "http://kailash:18080").strip()
     root_password = _require_env("KAILASH_ROOT_PASSWORD")
     expected = parse_expected_instances(os.environ)
@@ -714,7 +793,12 @@ def main() -> None:
             LOG.info("KAILASH_CLIENT_PASSWORD 未设置——就绪校验用 root")
             ready_credentials = ("root", root_password)
 
-    _run_ops_bootstrap(os.environ, parse_ops_instances(os.environ))
+    if "--skip-ops" not in sys.argv[1:]:
+        _run_ops_bootstrap(
+            os.environ,
+            parse_ops_instances(os.environ),
+            include_pgbouncer_auth="--skip-pgbouncer-auth" not in sys.argv[1:],
+        )
     _wait_ready(base_url, expected, login_credentials=ready_credentials, token_source=token_source)
     if no_relay:
         LOG.info("--no-relay：跳过独立 cdp-relay 健康门（embedded 无 relay 服务）")

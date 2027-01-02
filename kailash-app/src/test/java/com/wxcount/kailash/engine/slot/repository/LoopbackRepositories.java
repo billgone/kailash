@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.engine.slot.repository;
 
+import com.wxcount.kailash.engine.pool.model.PgPoolResourceState;
 import com.wxcount.kailash.sdk.dto.SlotStatus;
 import java.time.Instant;
 import java.util.Comparator;
@@ -12,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.mockito.invocation.InvocationOnMock;
 
@@ -63,7 +65,7 @@ public final class LoopbackRepositories {
                 slots.values().stream()
                     .filter(e -> Objects.equals(e.getOwner(), inv.getArgument(0, Long.class)))
                     .count());
-    when(repository.countByInstanceName(anyString(), anyString()))
+    when(repository.countByInstanceNameAndPoolResourceIdIsNull(anyString(), anyString()))
         .thenAnswer(
             inv ->
                 slots.values().stream()
@@ -71,7 +73,8 @@ public final class LoopbackRepositories {
                         e ->
                             e.getCategory().equals(inv.getArgument(0, String.class))
                                 && Objects.equals(
-                                    e.getInstanceName(), inv.getArgument(1, String.class)))
+                                    e.getInstanceName(), inv.getArgument(1, String.class))
+                                && e.getPoolResourceId() == null)
                     .count());
 
     when(repository.countByTenantIdAndProvider(anyString(), anyBoolean()))
@@ -361,6 +364,74 @@ public final class LoopbackRepositories {
               entity.setProbeFailures(inv.getArgument(5, Integer.class));
               entity.setDownSince(null);
               return 1;
+            });
+    return repository;
+  }
+
+  public static PgPoolResourceRepository pgPoolResourceRepository() {
+    Map<String, PgPoolResourceEntity> rows = new ConcurrentHashMap<>();
+    PgPoolResourceRepository repository = mock(PgPoolResourceRepository.class);
+    when(repository.save(any(PgPoolResourceEntity.class)))
+        .thenAnswer(
+            inv -> {
+              PgPoolResourceEntity entity = inv.getArgument(0);
+              rows.put(entity.getId(), entity);
+              return entity;
+            });
+    when(repository.findById(anyString()))
+        .thenAnswer(inv -> Optional.ofNullable(rows.get(inv.getArgument(0, String.class))));
+    when(repository.findByIdForUpdate(anyString()))
+        .thenAnswer(inv -> Optional.ofNullable(rows.get(inv.getArgument(0, String.class))));
+    when(repository.existsByInstanceName(anyString()))
+        .thenAnswer(
+            inv ->
+                rows.values().stream()
+                    .anyMatch(
+                        e ->
+                            Objects.equals(e.getInstanceName(), inv.getArgument(0, String.class))));
+    when(repository.countByInstanceName(anyString()))
+        .thenAnswer(
+            inv ->
+                rows.values().stream()
+                    .filter(
+                        e -> Objects.equals(e.getInstanceName(), inv.getArgument(0, String.class)))
+                    .count());
+    when(repository.countByInstanceNameAndStateNot(anyString(), any(PgPoolResourceState.class)))
+        .thenAnswer(
+            inv ->
+                rows.values().stream()
+                    .filter(
+                        e -> Objects.equals(e.getInstanceName(), inv.getArgument(0, String.class)))
+                    .filter(e -> e.getState() != inv.getArgument(1, PgPoolResourceState.class))
+                    .count());
+    when(repository.countLeasedByInstanceName(anyString()))
+        .thenAnswer(
+            inv ->
+                rows.values().stream()
+                    .filter(
+                        e -> Objects.equals(e.getInstanceName(), inv.getArgument(0, String.class)))
+                    .filter(
+                        e ->
+                            e.getState() != PgPoolResourceState.READY
+                                && e.getState() != PgPoolResourceState.DISCARDING)
+                    .count());
+    when(repository.claimReady(anyString(), any(Instant.class)))
+        .thenAnswer(
+            inv -> {
+              AtomicInteger claimed = new AtomicInteger();
+              rows.compute(
+                  inv.getArgument(0, String.class),
+                  (id, entity) -> {
+                    if (entity == null || entity.getState() != PgPoolResourceState.READY) {
+                      return entity;
+                    }
+                    entity.setState(PgPoolResourceState.IN_USE);
+                    entity.setLastUsedAt(inv.getArgument(1, Instant.class));
+                    entity.setUpdatedAt(inv.getArgument(1, Instant.class));
+                    claimed.set(1);
+                    return entity;
+                  });
+              return claimed.get();
             });
     return repository;
   }

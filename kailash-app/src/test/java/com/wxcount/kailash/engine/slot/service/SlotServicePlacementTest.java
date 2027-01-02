@@ -116,6 +116,7 @@ class SlotServicePlacementTest {
             instanceStore,
             new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
             slotStore,
+            StubPlacementInputs.lenientPoolRepository(),
             ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),

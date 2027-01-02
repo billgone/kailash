@@ -123,6 +123,85 @@ buckets are configured, no client-side quantiles (a timer with buckets emits
 a histogram, not a summary); compute quantiles at query time with
 `histogram_quantile()` so they aggregate across agents and time windows.
 
+## PostgreSQL pool metrics { #postgresql-pool-metrics }
+
+The PostgreSQL empty resource pool publishes engine-side meters through the
+same `/actuator/prometheus` endpoint. `layer` is currently always `empty`; the
+initialized pool is not implemented. Labels deliberately exclude schema names,
+role names, passwords, seed SQL and full pool keys.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `kailash_pool_resources_total` | Gauge | `instance_name`, `state`, `layer` | Current pool resource count by state. Every enabled pool instance pre-registers all states, so a missing `READY` series is reported as `0`. `READY` does not consume instance lease capacity. |
+| `kailash_pool_wait_oldest_seconds` | Gauge | `instance_name`, `state`, `layer` | Age of the oldest resource waiting in `PREPARING`, `REVOKING`, `RECYCLING` or `DISCARDING`. Confirmed DISCARD tombstones are excluded until their next recheck is claimed. |
+| `kailash_pool_release_to_ready_seconds` | Histogram | `instance_name`, `layer` | Time from successful release revocation until the rebuilt resource reaches `READY`. The release timestamp is persisted, so an engine restart does not reset an in-progress measurement. |
+| `kailash_pool_recycle_duration_seconds` | Histogram | `instance_name`, `outcome`, `layer` | Worker recycle duration, separated by `outcome`. |
+| `kailash_pool_acquire_total` | Counter | `result`, `category` | Pool acquire outcomes: `hit`, `miss`, `wait`, `no_capacity`; `category` is `postgresql`. |
+| `kailash_agent_operation_seconds` | Histogram | existing `op`/`phase`/`outcome` labels plus `poolAction` | Agent journal/RPC duration. For pooled deprovision, `poolAction` distinguishes `REVOKE`, `RECYCLE` and `DISCARD`; non-pooled operations use `poolAction="none"`. Query `_bucket`, `_sum` and `_count` as usual. |
+
+The engine logs a WARN when the oldest wait exceeds
+`kailash.pool.oldest-wait-warn` (default 60s). The following Prometheus rule
+examples are starting points; choose thresholds that match your acquisition
+latency objective and worker capacity.
+
+```yaml
+groups:
+  - name: kailash-postgresql-pool
+    rules:
+      - alert: KailashPgPoolOldestWait
+        expr: max by (instance_name, state, layer) (kailash_pool_wait_oldest_seconds) > 120
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool work has been waiting for more than 120 seconds"
+
+      - alert: KailashPgPoolNoReadyResources
+        expr: kailash_pool_resources_total{state="READY"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool has no READY resources"
+
+      - alert: KailashPgPoolRecycleFailures
+        expr: sum by (instance_name) (rate(kailash_pool_recycle_duration_seconds_count{outcome="failure"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL pool recycle is failing"
+
+      - alert: KailashPgPoolReleaseToReadySlow
+        expr: histogram_quantile(0.95, sum by (le, instance_name, layer) (rate(kailash_pool_release_to_ready_seconds_bucket[10m]))) > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool p95 release-to-ready exceeds 60 seconds"
+
+      - alert: KailashPgPoolAcquireMissRatioHigh
+        expr: sum(rate(kailash_pool_acquire_total{result="miss"}[10m])) / sum(rate(kailash_pool_acquire_total[10m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than half of PostgreSQL pool acquires missed READY resources"
+
+      - alert: KailashPgPoolRecycleOperationFailures
+        expr: sum by (poolAction) (rate(kailash_agent_operation_seconds_count{op="DEPROVISION",poolAction="RECYCLE",outcome=~"failure|timeout"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL pool RECYCLE agent operations are failing or timing out"
+```
+
+Use `increase(kailash_pool_acquire_total{result="no_capacity"}[10m]) > 0` when
+any no-capacity result should page. The list/discard endpoints for inspecting
+resource state and errors are documented in the
+[API Reference](../api-reference.md#postgresql-empty-pool-administration).
+
 ## Upgrade order
 
 During an upgrade, stop the old agents before starting the upgraded engine:

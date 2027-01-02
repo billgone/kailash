@@ -707,7 +707,8 @@ class AgentConnectionRegistryTest {
 
     JsonRpcResponse response = call("agent.register", params, session).join();
 
-    String expected = "unknown field \"idempotencyKey\" (valid fields: agentVersion, instances)";
+    String expected =
+        "unknown field \"idempotencyKey\" (valid fields: agentVersion, instances, pool)";
     assertThat(response.error().message()).isEqualTo(expected);
     assertThat(rejectionMessage(response)).isEqualTo(expected);
   }
@@ -725,8 +726,8 @@ class AgentConnectionRegistryTest {
 
     assertThat(rejectionMessage(response))
         .isEqualTo(
-            "unknown field \"adminPassword\" (valid fields: capacity, category, endpoint,"
-                + " managementUrl, name, site, supportedVersions, version, weight)");
+            "unknown field \"adminPassword\" (valid fields: capabilities, capacity, category, endpoint,"
+                + " managementUrl, name, pgPoolSize, pgWorkerPoolSize, pool, poolEndpoint, ...)");
   }
 
   @Test

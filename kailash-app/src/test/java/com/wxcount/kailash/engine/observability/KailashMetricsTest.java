@@ -46,22 +46,68 @@ class KailashMetricsTest {
   }
 
   @Test
-  void recordAgentOperationUsesOperationPhaseAndOutcomeTags() {
+  void recordAgentOperationUsesOperationPhaseOutcomeAndPoolActionTags() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
+
+    metrics.recordAgentOperation("DEPROVISION", "dispatch", "success", 7, "RECYCLE");
+
+    Timer timer =
+        registry
+            .get("kailash.agent.operation")
+            .tags(
+                "op",
+                "DEPROVISION",
+                "phase",
+                "dispatch",
+                "outcome",
+                "success",
+                "poolAction",
+                "RECYCLE")
+            .timer();
+    assertThat(timer.getId().getTags())
+        .extracting(Tag::getKey)
+        .containsExactlyInAnyOrder("op", "phase", "outcome", "poolAction");
+    assertThat(timer.count()).isEqualTo(1);
+    assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(7);
+  }
+
+  @Test
+  void recordAgentOperationRejectsUnsupportedPoolAction() {
+    SimpleMeterRegistry registry = new SimpleMeterRegistry();
+    try {
+      KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
+      assertThatThrownBy(
+              () -> metrics.recordAgentOperation("ACQUIRE", "dispatch", "success", 1, "UNKNOWN"))
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("不支持的 agent operation poolAction");
+    } finally {
+      registry.close();
+    }
+  }
+
+  @Test
+  void legacyRecordAgentOperationUsesNonePoolAction() {
     SimpleMeterRegistry registry = new SimpleMeterRegistry();
     KailashMetrics metrics = new KailashMetrics(registry, mock(CategoryService.class));
 
     metrics.recordAgentOperation("ACQUIRE", "dispatch", "success", 7);
 
-    Timer timer =
-        registry
-            .get("kailash.agent.operation")
-            .tags("op", "ACQUIRE", "phase", "dispatch", "outcome", "success")
-            .timer();
-    assertThat(timer.getId().getTags())
-        .extracting(Tag::getKey)
-        .containsExactlyInAnyOrder("op", "phase", "outcome");
-    assertThat(timer.count()).isEqualTo(1);
-    assertThat(timer.totalTime(TimeUnit.MILLISECONDS)).isEqualTo(7);
+    assertThat(
+            registry
+                .get("kailash.agent.operation")
+                .tags(
+                    "op",
+                    "ACQUIRE",
+                    "phase",
+                    "dispatch",
+                    "outcome",
+                    "success",
+                    "poolAction",
+                    "none")
+                .timer()
+                .count())
+        .isEqualTo(1);
   }
 
   @Test

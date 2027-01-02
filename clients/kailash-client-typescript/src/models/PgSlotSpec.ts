@@ -2,6 +2,13 @@
 /* eslint-disable */
 
 import { mapValues } from '../runtime';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { PgSeedSpec } from './PgSeedSpec';
 import {
     PgSeedSpecFromJSON,
@@ -26,6 +33,8 @@ export interface PgSlotSpec {
     category?: string;
 
     createSchemaPrivilege?: boolean;
+
+    pool?: PoolSpec;
 
     precreateResource?: boolean;
 
@@ -62,6 +71,7 @@ export function PgSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'callerRun': json['callerRun'],
         'category': json['category'] == null ? undefined : json['category'],
         'createSchemaPrivilege': json['createSchemaPrivilege'] == null ? undefined : json['createSchemaPrivilege'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
         'schemaSuffix': json['schemaSuffix'],
@@ -86,6 +96,7 @@ export function PgSlotSpecToJSONTyped(value?: PgSlotSpec | null, ignoreDiscrimin
         'callerRun': value['callerRun'],
         'category': value['category'],
         'createSchemaPrivilege': value['createSchemaPrivilege'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),
         'schemaSuffix': value['schemaSuffix'],

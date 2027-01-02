@@ -31,8 +31,9 @@ import java.util.Map;
  *     hatchet)
  * @param healthy health status (TCP/protocol probe; live value on the list endpoint, fixed
  *     placeholder true at the slot egress — see the class javadoc)
- * @param activeSlots number of slots currently active on this instance (live value on the list
- *     endpoint, fixed placeholder 0 at the slot egress — see the class javadoc)
+ * @param activeSlots number of leased slots on this instance: slots without a pool resource plus
+ *     non-READY PostgreSQL pool resources (live value on the list endpoint, fixed placeholder 0 at
+ *     the slot egress — see the class javadoc)
  * @param capacity hard per-instance capacity cap (declared by the agent-side inventory; the engine
  *     validates {@code capacity ≥ 1} — the driver.maxCapacity() ceiling check retired with the
  *     agent-only topology)
@@ -123,7 +124,8 @@ public record InstanceDescriptor(
    * @param endpoint access endpoint
    * @param managementUrl management-plane address
    * @param healthy health status
-   * @param activeSlots active slot count
+   * @param activeSlots leased-slot count: slots without a pool resource plus non-READY PostgreSQL
+   *     pool resources
    * @param capacity capacity cap
    * @param agentId owning agent account of the instance
    */

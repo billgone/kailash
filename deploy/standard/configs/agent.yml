@@ -18,8 +18,19 @@ agent:
     - name: pg-1
       category: postgresql
       version: "18"
-      endpoint: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+
+      endpoint: jdbc:postgresql://pg-1:5432/kailash
       capacity: 100
+      poolEndpoint: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PGBOUNCER_PORT}/kailash
+      pool:
+        capacity: 50
+        warmup:
+          - schemaSuffix: app
+            createSchemaPrivilege: false
+            count: 40
+          - schemaSuffix: shared_it
+            createSchemaPrivilege: true
+            count: 10
       site: site-public
       admin-username: kailash_ops
       admin-password: ${PG_1_OPS_PASSWORD}

@@ -117,6 +117,7 @@ pub mod auth_controller_api;
 pub mod category_controller_api;
 pub mod cdp_discovery_controller_api;
 pub mod instance_controller_api;
+pub mod pool_admin_controller_api;
 pub mod probe_controller_api;
 pub mod slot_controller_api;
 pub mod slot_list_controller_api;

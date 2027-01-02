@@ -20,6 +20,7 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDrivers;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
@@ -233,13 +234,20 @@ public class AgentOperationExecutor {
     try {
       AgentMessages.ResultRequest outcome = executeAndReport(operation);
       if (STATUS_SUCCEEDED.equals(outcome.status())) {
-        log.info("[kailash-agent] operation {} succeeded", operation.id());
+        log.info(
+            "[kailash-agent] operation operationId={} succeeded, requestId={}, agentId={}",
+            operation.id(),
+            logContextValue(operation.payload(), "requestId"),
+            logContextValue(operation.payload(), "agentId"));
       }
       return outcome;
     } catch (Exception e) {
       log.error(
-          "[kailash-agent] operation {} escaped execution guard, converting to FAILED",
+          "[kailash-agent] operation operationId={} escaped execution guard, converting to FAILED,"
+              + " requestId={}, agentId={}",
           operation.id(),
+          logContextValue(operation.payload(), "requestId"),
+          logContextValue(operation.payload(), "agentId"),
           e);
       RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
       return new AgentMessages.ResultRequest(STATUS_FAILED, mapper.writeValueAsString(error));
@@ -329,15 +337,27 @@ public class AgentOperationExecutor {
       return malformedInstructionResponse(request, e);
     }
     log.info(
-        "[kailash-agent] received operation id={}, op={}, slotId={}, instance={}",
+        "[kailash-agent] received operation operationId={}, op={}, slotId={}, instance={},"
+            + " requestId={}, agentId={}",
         operation.id(),
         operation.op(),
         operation.slotId(),
-        operation.instanceName());
+        operation.instanceName(),
+        logContextValue(operation.payload(), "requestId"),
+        logContextValue(operation.payload(), "agentId"));
     received.add(operation.id());
+    String lockKey = operation.slotId();
     try {
+      String poolResourceId =
+          PoolInstructionRules.poolResourceId(mapper.readTree(operation.payload()));
+      if (poolResourceId != null) {
+        lockKey = poolResourceId;
+      }
       return stripes.execute(
-          operation.slotId(),
+          lockKey,
+          logContextValue(operation.payload(), "requestId"),
+          operation.id(),
+          logContextValue(operation.payload(), "agentId"),
           () -> {
             AgentMessages.ResultRequest outcome = executeSafely(operation);
             recordCompleted(operation.id(), outcome);
@@ -349,8 +369,11 @@ public class AgentOperationExecutor {
       received.remove(operation.id());
       RemoteErrors.ErrorPayload error = RemoteErrors.fromException(e);
       log.warn(
-          "[kailash-agent] operation {} could not take the slot lock, httpStatus={}, message={}",
+          "[kailash-agent] operation operationId={} could not take the slot lock, requestId={},"
+              + " agentId={}, httpStatus={}, message={}",
           operation.id(),
+          logContextValue(operation.payload(), "requestId"),
+          logContextValue(operation.payload(), "agentId"),
           error.httpStatus(),
           error.message(),
           e);
@@ -399,7 +422,8 @@ public class AgentOperationExecutor {
               new AgentMessages.OpReport(
                   operationId, "completed", outcome.status(), reconciledResultOf(outcome))));
       log.info(
-          "[kailash-agent] operation {} result reported via agent.results (registered during reconcile)",
+          "[kailash-agent] operation {} result reported via agent.results (registered during"
+              + " reconcile)",
           operationId);
     } catch (Exception e) {
       log.warn(
@@ -495,9 +519,8 @@ public class AgentOperationExecutor {
           KailashErrorCode.INVALID_ARGUMENT,
           "instruction params must be a JSON object, method=" + request.method());
     }
-    String operationId = requiredText(params.get("operationId"), "operationId", request);
-    String slotId = requiredText(params.get("slotId"), "slotId", request);
-    String instanceName = requiredText(params.get("instanceName"), "instanceName", request);
+    String operationId = requiredText(params.get("operationId"), "operationId", request, null);
+    String instanceName = requiredText(params.get("instanceName"), "instanceName", request, null);
     Object payloadRaw = params.get("payload");
     String payload;
     if (payloadRaw instanceof String s) {
@@ -509,10 +532,17 @@ public class AgentOperationExecutor {
           KailashErrorCode.INVALID_ARGUMENT,
           "instruction params is missing required field [payload], method=" + request.method());
     }
+    JsonNode payloadNode = mapper.readTree(payload);
+    String poolResourceId = PoolInstructionRules.poolResourceId(payloadNode);
+    String slotId = requiredText(params.get("slotId"), "slotId", request, poolResourceId);
     return new AgentMessages.OperationView(operationId, slotId, op, instanceName, payload);
   }
 
-  private static String requiredText(Object raw, String field, JsonRpcRequest request) {
+  private static String requiredText(
+      Object raw, String field, JsonRpcRequest request, String poolResourceId) {
+    if ("slotId".equals(field) && poolResourceId != null && raw == null) {
+      return poolResourceId;
+    }
     if (raw instanceof String s && !s.isBlank()) {
       return s;
     }
@@ -528,9 +558,10 @@ public class AgentOperationExecutor {
     ExecutionResult execution = null;
     try {
       execution = execute(operation);
+      String resultJson = withPoolIdentity(execution.result(), operation.payload());
       AgentMessages.ResultRequest outcome =
           compactOversizedOutcome(
-              operation, new AgentMessages.ResultRequest(STATUS_SUCCEEDED, execution.result()));
+              operation, new AgentMessages.ResultRequest(STATUS_SUCCEEDED, resultJson));
       if (execution.acquireCleanup() != null
           && STATUS_FAILED.equals(outcome.status())
           && !deprovisionAfterAcquireFailure(execution.acquireCleanup(), "result-too-large")) {
@@ -554,8 +585,11 @@ public class AgentOperationExecutor {
       }
       RemoteErrors.ErrorPayload error = RemoteErrors.fromException(failure);
       log.warn(
-          "[kailash-agent] operation {} failed, httpStatus={}, messageKey={}, message={}",
+          "[kailash-agent] operation operationId={} failed, requestId={}, agentId={}, httpStatus={},"
+              + " messageKey={}, message={}",
           operation.id(),
+          logContextValue(operation.payload(), "requestId"),
+          logContextValue(operation.payload(), "agentId"),
           error.httpStatus(),
           error.messageKey(),
           error.message(),
@@ -592,17 +626,84 @@ public class AgentOperationExecutor {
     return null;
   }
 
+  private String withPoolIdentity(String resultJson, String payloadJson) {
+    JsonNode payload = mapper.readTree(payloadJson);
+    String resourceId = PoolInstructionRules.poolResourceId(payload);
+    if (resourceId == null) {
+      return resultJson;
+    }
+    ObjectNode result =
+        resultJson == null ? mapper.createObjectNode() : (ObjectNode) mapper.readTree(resultJson);
+    result.put("poolResourceId", resourceId);
+    Long generation = poolLongOrNull(payload, "poolGeneration");
+    Long attempt = poolLongOrNull(payload, "poolAttempt");
+    if (generation == null) {
+      result.putNull("poolGeneration");
+    } else {
+      result.put("poolGeneration", generation.longValue());
+    }
+    if (attempt == null) {
+      result.putNull("poolAttempt");
+    } else {
+      result.put("poolAttempt", attempt.longValue());
+    }
+    return mapper.writeValueAsString(result);
+  }
+
+  private void acceptPoolAttempt(AgentMessages.OperationView operation) {
+    JsonNode payload = mapper.readTree(operation.payload());
+    String resourceId = PoolInstructionRules.poolResourceId(payload);
+    try {
+      PoolInstructionRules.acceptSequence(
+          stripes.poolSequences(),
+          sequenceOperation(operation, payload),
+          resourceId,
+          poolLongOrNull(payload, "poolGeneration"),
+          poolLongOrNull(payload, "poolAttempt"));
+    } catch (BadRequestException e) {
+      log.warn(
+          "[kailash-agent] reject stale pool attempt, operationId={}, requestId={}, agentId={},"
+              + " resourceId={}, generation={}, attempt={}, reason={}",
+          operation.id(),
+          logContextValue(operation.payload(), "requestId"),
+          logContextValue(operation.payload(), "agentId"),
+          resourceId,
+          poolLongOrNull(payload, "poolGeneration"),
+          poolLongOrNull(payload, "poolAttempt"),
+          e.getMessage());
+      throw e;
+    }
+  }
+
+  private static String sequenceOperation(AgentMessages.OperationView operation, JsonNode payload) {
+    String action = textOrNull(payload.get("poolAction"));
+    return "DEPROVISION".equals(operation.op()) && action != null ? action : operation.op();
+  }
+
+  private static Long poolLongOrNull(JsonNode payload, String field) {
+    JsonNode node = payload.get(field);
+    return node == null || node.isNull() ? null : node.longValue();
+  }
+
   private ExecutionResult execute(AgentMessages.OperationView operation) {
     JsonNode payload = mapper.readTree(operation.payload());
     String category = textOrThrow(payload, "category", operation);
+    PoolInstructionRules.validate(operation.op(), operation.slotId(), payload);
+    acceptPoolAttempt(operation);
     InstanceHandle instance = catalog.require(category, operation.instanceName());
     return switch (operation.op()) {
       case OP_ACQUIRE -> acquire(operation, payload, category, instance);
       case OP_PROVISION ->
           ExecutionResult.withoutAcquireCleanup(provision(operation, payload, category, instance));
       case OP_DEPROVISION -> {
-        kernel.deprovision(shellRequest(operation, payload, category, instance));
-        yield ExecutionResult.withoutAcquireCleanup(null);
+        ShellRequest request = shellRequest(operation, payload, category, instance);
+        AcquireResult poolResult =
+            request.poolResourceId() == null ? null : kernel.deprovisionPool(request);
+        if (request.poolResourceId() == null) {
+          kernel.deprovision(request);
+        }
+        yield ExecutionResult.withoutAcquireCleanup(
+            poolResult == null ? null : mapper.writeValueAsString(poolResult));
       }
       case OP_SNAPSHOT ->
           ExecutionResult.withoutAcquireCleanup(snapshot(operation, payload, category, instance));
@@ -675,11 +776,16 @@ public class AgentOperationExecutor {
             ? kernel.acquireWithSnapshot(request, seedPayloadOf(payload), snapshotRef)
             : kernel.acquire(request);
 
-    ShellRequest cleanupRequest = SlotDrivers.shellRequestAfterAcquire(request, out);
+    ShellRequest cleanupRequest =
+        request.poolResourceId() == null
+            ? SlotDrivers.shellRequestAfterAcquire(request, out)
+            : null;
     try {
       return new ExecutionResult(mapper.writeValueAsString(out), cleanupRequest, out);
     } catch (RuntimeException failure) {
-      if (!deprovisionAfterAcquireFailure(cleanupRequest, "result-serialization-failed", failure)) {
+      if (cleanupRequest != null
+          && !deprovisionAfterAcquireFailure(
+              cleanupRequest, "result-serialization-failed", failure)) {
         throw new AcquireResultAssemblyFailure(failure, out);
       }
       throw failure;
@@ -705,7 +811,13 @@ public class AgentOperationExecutor {
             slotCredentialsOf(payload),
             connectionOf(operation, payload),
             instance,
-            textOrNull(payload.get("tenantId")));
+            textOrNull(payload.get("tenantId")),
+            textOrNull(payload.get("poolResourceId")),
+            poolLongOrNull(payload, "poolGeneration"),
+            poolLongOrNull(payload, "poolAttempt"),
+            textOrNull(payload.get("requestId")),
+            operation.id(),
+            textOrNull(payload.get("agentId")));
     log.info(
         "[kailash-agent] kernel provision slotId={}, category={}, resource={}, identity=slot",
         operation.slotId(),
@@ -763,7 +875,10 @@ public class AgentOperationExecutor {
               slotCredentialsOf(payload),
               connectionOf(operation, payload),
               instance,
-              shellRequest.tenantId()),
+              shellRequest.tenantId(),
+              textOrNull(payload.get("poolResourceId")),
+              poolLongOrNull(payload, "poolGeneration"),
+              poolLongOrNull(payload, "poolAttempt")),
           snapshotRef);
       return;
     }
@@ -836,15 +951,55 @@ public class AgentOperationExecutor {
             ? new ShellSpec(null, null, null, null, null, null)
             : specModuleOf(category).toShellSpec(spec);
     Long credentialGroupId = credentialGroupIdOf(payload, operation);
+    String resourceName = textOrNull(payload.get("resourceName"));
+    if (resourceName == null && PoolInstructionRules.poolResourceId(payload) == null) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "resourceName is required for non-pooled operation " + operation.op());
+    }
     return new ShellRequest(
         operation.slotId(),
-        textOrThrow(payload, "resourceName", operation),
+        resourceName,
         textOrNull(payload.get("slotUsername")),
         shellSpec,
         instance,
-        null,
+        spec,
         textOrNull(payload.get("tenantId")),
-        credentialGroupId);
+        credentialGroupId,
+        poolActionOf(payload),
+        textOrNull(payload.get("poolResourceId")),
+        poolLongOrNull(payload, "poolGeneration"),
+        poolLongOrNull(payload, "poolAttempt"),
+        textOrNull(payload.get("poolNextSchema")),
+        textOrNull(payload.get("poolNextRole")),
+        textOrNull(payload.get("poolNextPassword")),
+        textOrNull(payload.get("poolPrepareEndpoint")),
+        textOrNull(payload.get("poolPreparePoolEndpoint")),
+        textOrNull(payload.get("requestId")),
+        operation.id(),
+        textOrNull(payload.get("agentId")),
+        poolWorkerOf(payload));
+  }
+
+  private static Boolean poolWorkerOf(JsonNode payload) {
+    JsonNode node = payload.get("poolWorker");
+    if (node == null || node.isNull()) {
+      return false;
+    }
+    if (!node.isBoolean()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "operation payload poolWorker must be a boolean when present");
+    }
+    return node.asBoolean();
+  }
+
+  private static PoolAction poolActionOf(JsonNode payload) {
+    JsonNode node = payload.get("poolAction");
+    if (node == null || node.isNull()) {
+      return null;
+    }
+    return PoolAction.valueOf(node.asString());
   }
 
   private static Long credentialGroupIdOf(JsonNode payload, AgentMessages.OperationView operation) {
@@ -994,6 +1149,11 @@ public class AgentOperationExecutor {
               + "]");
     }
     return node.asInt();
+  }
+
+  private String logContextValue(String payloadJson, String field) {
+    JsonNode value = mapper.readTree(payloadJson).get(field);
+    return value == null || !value.isString() ? null : value.asString();
   }
 
   private static String textOrNull(JsonNode node) {

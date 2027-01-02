@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.engine.agent.dispatch;
 
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -27,6 +28,7 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -37,6 +39,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class RemoteAgentDispatcherTest {
@@ -153,6 +156,102 @@ class RemoteAgentDispatcherTest {
   }
 
   @Test
+  void pooledAcquireSerializesAllPoolFields() {
+    when(operations.executeAndAwait(
+            anyString(), anyString(), anyString(), anyString(), anyString()))
+        .thenReturn("{\"resourceName\":\"kp_next\"}");
+    ShellRequest base = shellRequest();
+    ShellRequest request =
+        new ShellRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotUsername(),
+            base.spec(),
+            base.instance(),
+            base.consumerSpec(),
+            null,
+            null,
+            null,
+            "pool-resource",
+            4L,
+            2L,
+            "kp_next",
+            "kp_role",
+            "next-secret",
+            null,
+            null,
+            "req-log",
+            "op-log",
+            "agent-log",
+            true);
+
+    dispatcher.acquire(request);
+
+    JsonNode payload = capturedPayload();
+    assertThat(payload.path("poolWorker").asBoolean()).isTrue();
+    assertThat(payload.path("poolResourceId").asString()).isEqualTo("pool-resource");
+    assertThat(payload.path("poolGeneration").asLong()).isEqualTo(4L);
+    assertThat(payload.path("poolAttempt").asLong()).isEqualTo(2L);
+    assertThat(payload.path("poolNextSchema").asString()).isEqualTo("kp_next");
+    assertThat(payload.path("poolNextRole").asString()).isEqualTo("kp_role");
+    assertThat(payload.path("poolNextPassword").asString()).isEqualTo("next-secret");
+    assertThat(payload.has("poolAction")).isFalse();
+    assertThat(payload.path("requestId").asString()).isEqualTo("req-log");
+    assertThat(payload.path("operationId").asString()).isEqualTo("op-log");
+    assertThat(payload.path("agentId").asString()).isEqualTo("agent-log");
+
+    assertThat(payload.propertyNames())
+        .containsExactlyInAnyOrder(
+            "category",
+            "spec",
+            "resourceName",
+            "credentialGroupId",
+            "slotUsername",
+            "poolResourceId",
+            "poolGeneration",
+            "poolAttempt",
+            "poolNextSchema",
+            "poolNextRole",
+            "poolNextPassword",
+            "poolWorker",
+            "tenantId",
+            "requestId",
+            "operationId",
+            "agentId");
+  }
+
+  @Test
+  void strictMapperReadsRealPooledAcquireResultAndPreservesIdentity() {
+    JsonMapper strictMapper =
+        JsonMapper.builder()
+            .registerSubtypes(PgConnection.class)
+            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+            .build();
+    RemoteAgentDispatcher strictDispatcher =
+        new RemoteAgentDispatcher(AGENT_ID, operations, strictMapper);
+    AcquireResult expected =
+        new AcquireResult(
+            new SlotCredentials("kp_role", "secret", null),
+            "kp_next",
+            new PgConnection("jdbc", "pg", 5432, "test", "kp_next,public", Map.of()),
+            "pool-resource",
+            4L,
+            2L);
+    when(operations.executeAndAwait(
+            anyString(), anyString(), anyString(), anyString(), anyString()))
+        .thenReturn(strictMapper.writeValueAsString(expected));
+
+    AcquireResult result = strictDispatcher.acquire(shellRequest());
+
+    assertThat(result.resourceName()).isEqualTo("kp_next");
+    assertThat(result.credentials().username()).isEqualTo("kp_role");
+    assertThat(result.connection()).isInstanceOf(PgConnection.class);
+    assertThat(result.poolResourceId()).isEqualTo("pool-resource");
+    assertThat(result.poolGeneration()).isEqualTo(4L);
+    assertThat(result.poolAttempt()).isEqualTo(2L);
+  }
+
+  @Test
   void acquireSerializesNonNullCredentialGroupId() {
     when(operations.executeAndAwait(
             anyString(), anyString(), anyString(), anyString(), anyString()))
@@ -200,6 +299,67 @@ class RemoteAgentDispatcherTest {
   }
 
   @Test
+  void pooledAndMalformedResultsFailFastOrReturnNull() {
+    when(operations.executeAndAwait(
+            anyString(), anyString(), anyString(), anyString(), anyString()))
+        .thenReturn(" ", "{\"snapshotRef\":1}");
+    ShellRequest pooled =
+        new ShellRequest(
+            "slot-pool",
+            "kp_old",
+            "kp_role",
+            null,
+            handle(),
+            null,
+            null,
+            null,
+            com.wxcount.kailash.sdk.dto.PoolAction.RECYCLE,
+            "pool-1",
+            1L,
+            1L,
+            "kp_next",
+            "kp_next_role",
+            "secret",
+            null,
+            null);
+    assertThatThrownBy(() -> dispatcher.deprovision(pooled))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("must use deprovisionPool");
+    assertThat(dispatcher.deprovisionPool(pooled)).isNull();
+    assertThatThrownBy(() -> dispatcher.snapshot(shellRequest()))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("missing string snapshotRef");
+  }
+
+  @Test
+  void payloadAndProbeGuardsCoverMissingCredentialsConnectionAndInstance() {
+    SeedRequest noCredentials = new SeedRequest("slot-null", "res", null, null, handle());
+    dispatcher.provision(noCredentials, new StatementsPayload(List.of("select 1")));
+    SeedRequest token =
+        new SeedRequest(
+            "slot-token", "res", new SlotCredentials(null, null, "token-1"), null, handle());
+    dispatcher.provision(token, new StatementsPayload(List.of("select 1")));
+
+    Slot noInstance =
+        new Slot(
+            "slot-no-inst",
+            "postgresql",
+            "res",
+            null,
+            null,
+            null,
+            SlotStatus.ALLOCATED,
+            null,
+            null,
+            null,
+            null,
+            null);
+    assertThatThrownBy(() -> dispatcher.probeHealth(noInstance))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("without an instance descriptor");
+  }
+
+  @Test
   void snapshotDeserializesRef() {
     when(operations.executeAndAwait(
             anyString(), anyString(), anyString(), anyString(), anyString()))
@@ -228,6 +388,29 @@ class RemoteAgentDispatcherTest {
   }
 
   @Test
+  void pooledProvisionSerializesPoolIdentity() {
+    SeedRequest base = seedRequest();
+    SeedRequest request =
+        new SeedRequest(
+            base.slotId(),
+            base.resourceName(),
+            base.slotCredentials(),
+            base.connection(),
+            base.instance(),
+            base.tenantId(),
+            "pool-resource",
+            4L,
+            2L);
+
+    dispatcher.provision(request, new StatementsPayload(List.of("INSERT 1")));
+
+    JsonNode payload = capturedPayload();
+    assertThat(payload.path("poolResourceId").asString()).isEqualTo("pool-resource");
+    assertThat(payload.path("poolGeneration").asLong()).isEqualTo(4L);
+    assertThat(payload.path("poolAttempt").asLong()).isEqualTo(2L);
+  }
+
+  @Test
   void deprovisionDispatchesShellPayload() {
     dispatcher.deprovision(shellRequest());
 
@@ -240,6 +423,37 @@ class RemoteAgentDispatcherTest {
     assertThat(node.path("category").asString()).isEqualTo("postgresql");
     assertThat(node.path("resourceName").asString()).isEqualTo("kg-abcd1234-0");
     assertThat(node.path("slotUsername").asString()).isEqualTo("kg_abcd1234");
+  }
+
+  @Test
+  void restoreSeedRejectsAnyPoolIdentityBeforeDispatch() {
+    SeedRequest base = seedRequest();
+    List<SeedRequest> requests =
+        List.of(
+            pooledSeed(base, "pool-restore", null, null),
+            pooledSeed(base, null, 4L, null),
+            pooledSeed(base, null, null, 2L));
+
+    for (SeedRequest request : requests) {
+      assertThatThrownBy(() -> dispatcher.restoreSameNamespace(request, "snap-1"))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessageContaining("RESTORE(seed) does not support pool identity");
+    }
+    verifyNoInteractions(operations);
+  }
+
+  private static SeedRequest pooledSeed(
+      SeedRequest base, String resourceId, Long generation, Long attempt) {
+    return new SeedRequest(
+        base.slotId(),
+        base.resourceName(),
+        base.slotCredentials(),
+        base.connection(),
+        base.instance(),
+        base.tenantId(),
+        resourceId,
+        generation,
+        attempt);
   }
 
   @Test

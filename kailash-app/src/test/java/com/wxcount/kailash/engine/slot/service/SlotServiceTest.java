@@ -137,6 +137,470 @@ class SlotServiceTest {
     service = newService(fixedProvider(relayLifecycle));
   }
 
+  @Test
+  void pooledPgSelection_requiresPgNoCredentialsNoSnapshotAndNotEmptyFalse() {
+    var spec = new com.wxcount.kailash.plugin.pg.PgSlotSpec("app", null);
+    spec.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(null, null));
+    assertThat(SlotService.isPooledPgRequest(spec, null)).isTrue();
+    spec.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(false, null));
+    assertThat(SlotService.isPooledPgRequest(spec, null)).isFalse();
+    spec.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(true, null));
+    assertThat(
+            SlotService.isPooledPgRequest(spec, new InstanceService.SnapshotAffinity(null, null)))
+        .isFalse();
+    spec.setRequestedCredentials(new SlotCredentials("user", "Strong-Passw0rd!", null));
+    assertThat(SlotService.isPooledPgRequest(spec, null)).isFalse();
+    spec.setRequestedCredentials(null);
+    spec.setPool(null);
+    assertThat(SlotService.isPooledPgRequest(spec, null)).isFalse();
+    var other = new EngineTestSlotSpec("idx", null);
+    other.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(true, null));
+    assertThat(SlotService.isPooledPgRequest(other, null)).isFalse();
+  }
+
+  @Test
+  void poolSelection_rejectsNonPgRequestedCredentialsAndInitialized() {
+    var pg = new com.wxcount.kailash.plugin.pg.PgSlotSpec("app", null);
+    pg.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(true, null));
+    org.assertj.core.api.Assertions.assertThatCode(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "validatePoolSelection", "postgresql", pg))
+        .doesNotThrowAnyException();
+
+    pg.setRequestedCredentials(new SlotCredentials("user", "Strong-Passw0rd!", null));
+    assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "validatePoolSelection", "postgresql", pg))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pool.empty=true 不支持 requestedCredentials");
+
+    var other = new EngineTestSlotSpec("idx", null);
+    other.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(true, null));
+    assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "validatePoolSelection", "engine-test", other))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("不支持空资源池");
+
+    pg.setRequestedCredentials(null);
+    pg.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(null, true));
+    assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "validatePoolSelection", "postgresql", pg))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("当前版本不支持已初始化资源池");
+  }
+
+  @Test
+  void invalidPoolSelectionFailsBeforeFullTotalCapacityCheck() {
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service,
+        "environment",
+        new MockEnvironment().withProperty("kailash.slot.engine-test.max-total", "1"));
+    when(instances.lockAllForCategory("engine-test"))
+        .thenThrow(
+            new com.wxcount.common.exception.ServiceUnavailableException(
+                SlotErrorCode.NO_CAPACITY, "full"));
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("idx", null);
+    spec.setTimeoutSeconds(600);
+    spec.setPool(new com.wxcount.kailash.sdk.dto.PoolSpec(null, true));
+
+    assertThatThrownBy(() -> service.validateAcquireRequest(new AcquireRequest(spec), null))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("当前版本不支持已初始化资源池");
+    verify(instances, never()).lockAllForCategory("engine-test");
+  }
+
+  @Test
+  void poolTranslationAndResolverHelpers_returnRealValuesOrFailFast() {
+    assertThat(SlotService.poolSpecInvalid("test"))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pool.empty=true 无法交付：test");
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("idx", new EngineTestSeedSpec(false));
+    assertThat(service.seedPayloadOf(spec)).isNotNull();
+    assertThat(service.shellSpecOf(spec)).isNotNull();
+    assertThatThrownBy(() -> service.resolveInstanceDriver("engine-test", "it-instance"))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class);
+  }
+
+  @Test
+  void createPooledSlot_copiesEveryResourceIdentityAndStableStatus() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("pooled", null);
+    spec.setTimeoutSeconds(600);
+    var request = new AcquireRequest(spec, null, WhenFull.FAIL_FAST, null, "pool-key");
+    var resource = poolResource("pool-resource");
+    resource.setPrepareEndpoint("http://admin:19000");
+    resource.setPreparePoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    var out =
+        new AcquireResult(
+            new SlotCredentials("role", "secret", null),
+            "kg_final",
+            new EngineTestConnection(),
+            resource.getId(),
+            7L,
+            4L);
+
+    SlotEntity slot =
+        service.createPooledSlot(
+            request,
+            OWNER_ID,
+            PlacementIdentity.PLATFORM,
+            ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+            resource,
+            out,
+            SlotStatus.ALLOCATED);
+
+    assertThat(slot.getIdempotencyKey()).isEqualTo("pool-key");
+    assertThat(slot.getPoolResourceId()).isEqualTo("pool-resource");
+    assertThat(slot.getPoolResourceGeneration()).isEqualTo(7L);
+    assertThat(slot.getPoolPrepareEndpoint()).isEqualTo("http://admin:19000");
+    assertThat(slot.getPoolPreparePoolEndpoint()).isEqualTo("jdbc:postgresql://pooler:6432/db");
+    assertThat(slot.getResourceName()).isEqualTo("kg_final");
+    assertThat(slot.getCredentials()).isEqualTo(out.credentials());
+    assertThat(slot.getConnection()).isEqualTo(out.connection());
+    assertThat(slot.getResourceGeneration()).isEqualTo(1);
+    assertThat(slot.getStatus()).isEqualTo(SlotStatus.ALLOCATED);
+    assertThat(slot.getPrevStatus()).isNull();
+    assertThat(slot.getStateChangedAt()).isNotNull();
+    assertThat(slotStore.findById(slot.getSlotId())).contains(slot);
+    when(slotStore.findByOwnerAndCategoryAndIdempotencyKey(OWNER_ID, "engine-test", "pool-key"))
+        .thenAnswer(
+            inv ->
+                slotStore.findAll().stream()
+                    .filter(
+                        row ->
+                            OWNER_ID.equals(row.getOwner())
+                                && "engine-test".equals(row.getCategory())
+                                && "pool-key".equals(row.getIdempotencyKey()))
+                    .findFirst());
+    assertThat(service.findIdempotentSlot(OWNER_ID, "engine-test", "pool-key")).contains(slot);
+
+    SlotEntity allocating =
+        service.createPooledSlot(
+            request,
+            OWNER_ID,
+            PlacementIdentity.PLATFORM,
+            ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+            resource,
+            out,
+            SlotStatus.ALLOCATING);
+    assertThat(allocating.getResourceGeneration()).isZero();
+    assertThat(allocating.getStatus()).isEqualTo(SlotStatus.ALLOCATING);
+  }
+
+  @Test
+  void pooledPlaceholder_completionRequiresMatchingGenerationAndAdvancesIt() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("pooled", new EngineTestSeedSpec(false));
+    spec.setTimeoutSeconds(600);
+    var request = new AcquireRequest(spec, null, WhenFull.FAIL_FAST, null, "placeholder-key");
+    var resource = poolResource("pool-resource");
+    resource.setNextSchemaName("kg_next");
+    resource.setNextRoleName("next_role");
+    resource.setNextPassword("next_secret");
+    SlotEntity placeholder =
+        service.createPooledPlaceholder(
+            request,
+            OWNER_ID,
+            PlacementIdentity.PLATFORM,
+            ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+            resource,
+            false);
+    assertThat(placeholder.getStatus()).isEqualTo(SlotStatus.ALLOCATING);
+    assertThat(placeholder.getConnection()).isNull();
+    assertThat(placeholder.getResourceGeneration()).isZero();
+    assertThat(placeholder.getResourceName()).isEqualTo("kg_next");
+    assertThat(placeholder.getCredentials())
+        .isEqualTo(new SlotCredentials("next_role", "next_secret", null));
+    assertThat(placeholder.getPoolResourceId()).isEqualTo("pool-resource");
+    assertThat(placeholder.getPoolResourceGeneration()).isEqualTo(7L);
+    assertThat(placeholder.getPoolPrepareEndpoint()).isEqualTo("http://admin:19000");
+    assertThat(placeholder.getPoolPreparePoolEndpoint())
+        .isEqualTo("jdbc:postgresql://pooler:6432/db");
+    when(slotStore.findFirstByPoolResourceIdAndStatus("pool-resource", SlotStatus.ALLOCATING))
+        .thenAnswer(
+            inv ->
+                slotStore.findAll().stream()
+                    .filter(
+                        row ->
+                            "pool-resource".equals(row.getPoolResourceId())
+                                && row.getStatus() == SlotStatus.ALLOCATING)
+                    .findFirst());
+    assertThat(service.findColdStartPlaceholder("pool-resource")).contains(placeholder);
+    assertThat(service.findColdStartPlaceholder("missing")).isEmpty();
+    assertThat(service.lockSlot(placeholder.getSlotId())).contains(placeholder);
+    assertThat(service.lockSlot("missing")).isEmpty();
+
+    var wrong =
+        new AcquireResult(null, "kg_wrong", new EngineTestConnection(), "pool-resource", 9L, 5L);
+    assertThatThrownBy(
+            () ->
+                service.completeColdStartPlaceholder(
+                    placeholder.getSlotId(),
+                    wrong,
+                    true,
+                    System.currentTimeMillis(),
+                    PlacementIdentity.PLATFORM))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("cold-start placeholder changed before completion");
+    var wrongResource =
+        new AcquireResult(null, "kg_wrong", new EngineTestConnection(), "other-resource", 8L, 5L);
+    assertThatThrownBy(
+            () ->
+                service.completeColdStartPlaceholder(
+                    placeholder.getSlotId(),
+                    wrongResource,
+                    true,
+                    System.currentTimeMillis(),
+                    PlacementIdentity.PLATFORM))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("cold-start placeholder changed before completion");
+    var missingGeneration =
+        new AcquireResult(null, "kg_wrong", new EngineTestConnection(), "pool-resource", null, 5L);
+    assertThatThrownBy(
+            () ->
+                service.completeColdStartPlaceholder(
+                    placeholder.getSlotId(),
+                    missingGeneration,
+                    true,
+                    System.currentTimeMillis(),
+                    PlacementIdentity.PLATFORM))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("cold-start placeholder changed before completion");
+    placeholder.setStatus(SlotStatus.ALLOCATED);
+    assertThatThrownBy(
+            () ->
+                service.completeColdStartPlaceholder(
+                    placeholder.getSlotId(),
+                    new AcquireResult(
+                        null, "kg_wrong", new EngineTestConnection(), "pool-resource", 8L, 5L),
+                    true,
+                    System.currentTimeMillis(),
+                    PlacementIdentity.PLATFORM))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("cold-start placeholder changed before completion");
+    placeholder.setStatus(SlotStatus.ALLOCATING);
+    placeholder.setPrevStatus(SlotStatus.PROVISIONING);
+    Instant staleState = Instant.parse("2020-01-01T00:00:00Z");
+    placeholder.setStateChangedAt(staleState);
+    var completedResult =
+        new AcquireResult(
+            new SlotCredentials("role", "secret", null),
+            "kg_final",
+            new EngineTestConnection(),
+            "pool-resource",
+            8L,
+            5L);
+    SlotEntity completed =
+        service.completeColdStartPlaceholder(
+            placeholder.getSlotId(),
+            completedResult,
+            true,
+            System.currentTimeMillis(),
+            PlacementIdentity.PLATFORM);
+    assertThat(completed.getStatus()).isEqualTo(SlotStatus.PROVISIONED);
+    assertThat(completed.getResourceName()).isEqualTo("kg_final");
+    assertThat(completed.getCredentials()).isEqualTo(completedResult.credentials());
+    assertThat(completed.getConnection()).isEqualTo(completedResult.connection());
+    assertThat(completed.getPoolResourceGeneration()).isEqualTo(8L);
+    assertThat(completed.getResourceGeneration()).isEqualTo(1);
+    assertThat(completed.getPrevStatus()).isNull();
+    assertThat(completed.getStateChangedAt()).isAfter(staleState);
+    verify(auditService).record(any());
+    assertThat(service.findColdStartPlaceholder("pool-resource")).isEmpty();
+
+    EngineTestSlotSpec unseededSpec = new EngineTestSlotSpec("unseeded", null);
+    unseededSpec.setTimeoutSeconds(600);
+    SlotEntity unseeded =
+        service.createPooledPlaceholder(
+            new AcquireRequest(unseededSpec),
+            OWNER_ID,
+            PlacementIdentity.PLATFORM,
+            ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+            poolResource("pool-resource-2"),
+            false);
+    SlotEntity allocated =
+        service.completeColdStartPlaceholder(
+            unseeded.getSlotId(),
+            new AcquireResult(
+                null, "kg_allocated", new EngineTestConnection(), "pool-resource-2", 8L, 5L),
+            false,
+            System.currentTimeMillis(),
+            PlacementIdentity.PLATFORM);
+    assertThat(allocated.getStatus()).isEqualTo(SlotStatus.ALLOCATED);
+    service.deleteSlot(allocated.getSlotId());
+    assertThat(slotStore.findById(allocated.getSlotId())).isEmpty();
+  }
+
+  @Test
+  void pooledSuccess_requiresStableStatusAndRecordsAffinityForTenantClient() {
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("pooled", null);
+    spec.setTimeoutSeconds(600);
+    var resource = poolResource("pool-resource");
+    var out =
+        new AcquireResult(null, "kg_final", new EngineTestConnection(), resource.getId(), 7L, 4L);
+    SlotEntity slot =
+        service.createPooledSlot(
+            new AcquireRequest(spec),
+            OWNER_ID,
+            PlacementIdentity.PLATFORM,
+            ServiceTestStubs.instanceRow("engine-test", "it-instance"),
+            resource,
+            out,
+            SlotStatus.ALLOCATED);
+    slot.setTenantId("tenant-a");
+    var identity = new PlacementIdentity("tenant-a", "client-a");
+    service.recordPooledAcquireSuccess(slot, System.currentTimeMillis(), identity);
+    verify(auditService).record(any());
+    verify(affinityService)
+        .remember(eq("tenant-a"), eq("client-a"), eq("engine-test"), eq("it-instance"), any());
+    slot.setStatus(SlotStatus.ALLOCATING);
+    assertThatThrownBy(
+            () -> service.recordPooledAcquireSuccess(slot, System.currentTimeMillis(), identity))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("requires a stable slot status");
+  }
+
+  @Test
+  void pooledDriverAcquireAndProvision_usePersistedIdentityAndPoolAttempt() {
+    var prewarm = mock(com.wxcount.kailash.engine.pool.service.PoolPrewarmService.class);
+    when(prewarm.requireAttempt("pool-resource")).thenReturn(4L);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<
+            com.wxcount.kailash.engine.pool.service.PoolPrewarmService>
+        providers = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(providers.getObject()).thenReturn(prewarm);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service, "poolPrewarmServices", providers);
+    EngineTestSlotSpec spec = new EngineTestSlotSpec("pooled", new EngineTestSeedSpec(false));
+    spec.setTimeoutSeconds(600);
+    SlotEntity slot = new SlotEntity();
+    slot.setSlotId("pooled-slot");
+    slot.setCategory("engine-test");
+    slot.setInstanceName("it-instance");
+    slot.setSpec(spec);
+    slot.setResourceName("kg_final");
+    slot.setCredentials(new SlotCredentials("role", "secret", null));
+    slot.setConnection(new EngineTestConnection());
+    slot.setPoolResourceId("pool-resource");
+    slot.setPoolResourceGeneration(7L);
+    slot.setCreatedAt(Instant.now().minusSeconds(1));
+    var instance = ServiceTestStubs.instanceRow("engine-test", "it-instance");
+    instance.setAgentId("agent-1");
+    when(instances.findInstance("engine-test", "it-instance")).thenReturn(Optional.of(instance));
+
+    AcquireResult out = service.driverAcquire(slot, null);
+    assertThat(out.poolResourceId()).isEqualTo("pool-resource");
+    assertThat(out.poolGeneration()).isEqualTo(7L);
+    assertThat(out.poolAttempt()).isEqualTo(4L);
+    assertThat(out.credentials()).isEqualTo(slot.getCredentials());
+    assertThat(out.resourceName()).isEqualTo("kg_final");
+    assertThat(out.connection()).isEqualTo(slot.getConnection());
+    verify(driver, never()).acquire(any(ShellRequest.class));
+    assertThatThrownBy(() -> service.driverAcquire(slot, "snapshot-ref"))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("当前版本不支持池化快照申请");
+
+    service.driverProvisionAfterAcquire(slot, out);
+    ArgumentCaptor<SeedRequest> seed = ArgumentCaptor.forClass(SeedRequest.class);
+    verify(driver).provision(seed.capture(), any());
+    assertThat(seed.getValue().slotId()).isEqualTo("pool-resource");
+    assertThat(seed.getValue().poolResourceId()).isEqualTo("pool-resource");
+    assertThat(seed.getValue().poolGeneration()).isEqualTo(7L);
+    assertThat(seed.getValue().poolAttempt()).isEqualTo(4L);
+    assertThat(seed.getValue().agentId()).isEqualTo("agent-1");
+  }
+
+  @Test
+  void pooledRelease_usesRevokeAndCurrentAttemptWithAgentRouting() {
+    var prewarm = mock(com.wxcount.kailash.engine.pool.service.PoolPrewarmService.class);
+    when(prewarm.requireAttempt("pool-resource")).thenReturn(4L);
+    @SuppressWarnings("unchecked")
+    org.springframework.beans.factory.ObjectProvider<
+            com.wxcount.kailash.engine.pool.service.PoolPrewarmService>
+        providers = mock(org.springframework.beans.factory.ObjectProvider.class);
+    when(providers.getObject()).thenReturn(prewarm);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service, "poolPrewarmServices", providers);
+    SlotEntity slot = new SlotEntity();
+    slot.setSlotId("pooled-slot");
+    slot.setCategory("engine-test");
+    slot.setInstanceName("it-instance");
+    slot.setSpec(new EngineTestSlotSpec("pooled", null));
+    slot.setPoolResourceId("pool-resource");
+    slot.setPoolResourceGeneration(7L);
+    slot.setCreatedAt(Instant.now().minusSeconds(1));
+    var instance = ServiceTestStubs.instanceRow("engine-test", "it-instance");
+    instance.setAgentId("agent-1");
+    when(instances.findInstance("engine-test", "it-instance")).thenReturn(Optional.of(instance));
+
+    service.driverPoolDeprovision(slot, 4L);
+
+    ArgumentCaptor<ShellRequest> request = ArgumentCaptor.forClass(ShellRequest.class);
+    verify(driver).deprovision(request.capture());
+    assertThat(request.getValue().poolAction())
+        .isEqualTo(com.wxcount.kailash.sdk.dto.PoolAction.REVOKE);
+    assertThat(request.getValue().poolResourceId()).isEqualTo("pool-resource");
+    assertThat(request.getValue().poolGeneration()).isEqualTo(7L);
+    assertThat(request.getValue().poolAttempt()).isEqualTo(4L);
+    assertThat(request.getValue().requestId()).startsWith("req-");
+    assertThat(request.getValue().agentId()).isEqualTo("agent-1");
+    service.recordPoolRelease(
+        slot,
+        AuditEventRecord.OUTCOME_SUCCESS,
+        "done",
+        TriggerSource.API,
+        System.currentTimeMillis(),
+        4L);
+    service.recordPoolRelease(
+        slot,
+        AuditEventRecord.OUTCOME_FAILURE,
+        "revoke failed",
+        TriggerSource.API,
+        System.currentTimeMillis(),
+        4L);
+    ArgumentCaptor<AuditEventRecord> audits = ArgumentCaptor.forClass(AuditEventRecord.class);
+    verify(auditService, times(2)).record(audits.capture());
+    assertThat(audits.getAllValues())
+        .filteredOn(event -> AuditEventRecord.OUTCOME_SUCCESS.equals(event.outcome()))
+        .singleElement()
+        .satisfies(event -> assertThat(event.slotLifetimeMs()).isPositive());
+    assertThat(audits.getAllValues())
+        .filteredOn(event -> AuditEventRecord.OUTCOME_FAILURE.equals(event.outcome()))
+        .singleElement()
+        .satisfies(
+            event -> {
+              assertThat(event.slotLifetimeMs()).isNull();
+              assertThat(event.failureReason()).isEqualTo("revoke failed");
+            });
+
+    slot.setInstanceName(null);
+    service.driverPoolDeprovision(slot, 4L);
+    ArgumentCaptor<ShellRequest> requests = ArgumentCaptor.forClass(ShellRequest.class);
+    verify(driver, times(2)).deprovision(requests.capture());
+    assertThat(requests.getAllValues())
+        .extracting(ShellRequest::agentId)
+        .containsExactly("agent-1", null);
+  }
+
+  private static com.wxcount.kailash.engine.slot.repository.PgPoolResourceEntity poolResource(
+      String id) {
+    var resource = new com.wxcount.kailash.engine.slot.repository.PgPoolResourceEntity();
+    resource.setId(id);
+    resource.setInstanceName("it-instance");
+    resource.setGeneration(7);
+    resource.setCurrentAttempt(4);
+    resource.setPrepareEndpoint("http://admin:19000");
+    resource.setPreparePoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    resource.setNextSchemaName("kg_next");
+    resource.setNextRoleName("next_role");
+    resource.setNextPassword("next_secret");
+    return resource;
+  }
+
   private SlotService newService(ObjectProvider<RelayLifecycle> relayProvider) {
     auditService = mock(AuditService.class);
     groupRepository = ServiceTestStubs.credentialGroupRepository();
@@ -1135,6 +1599,36 @@ class SlotServiceTest {
                   .contains(
                       "route-reconcile", "missing resource", "\"resultingStatus\":\"FAILED\"");
             });
+  }
+
+  @Test
+  void markRevokedProvisioningFailed_handlesMissingFailedValidAndInvalidRows() {
+    assertThat(service.markRevokedProvisioningFailed("missing")).isFalse();
+    SlotEntity failed = savedRow("already-failed", SlotStatus.FAILED);
+    slotStore.save(failed);
+    assertThat(service.markRevokedProvisioningFailed("already-failed")).isTrue();
+
+    SlotEntity releasing = savedRow("revoked-provisioning", SlotStatus.RELEASING);
+    releasing.setPrevStatus(SlotStatus.PROVISIONING);
+    slotStore.save(releasing);
+    assertThat(service.markRevokedProvisioningFailed("revoked-provisioning")).isTrue();
+    assertThat(releasing.getStatus()).isEqualTo(SlotStatus.FAILED);
+    assertThat(releasing.getPrevStatus()).isNull();
+    assertThat(releasing.getStateChangedAt()).isNotNull();
+
+    SlotEntity wrongStatus = savedRow("wrong-status", SlotStatus.ALLOCATED);
+    wrongStatus.setPrevStatus(SlotStatus.PROVISIONING);
+    slotStore.save(wrongStatus);
+    assertThatThrownBy(() -> service.markRevokedProvisioningFailed("wrong-status"))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("status=ALLOCATED");
+
+    SlotEntity wrongPrevious = savedRow("wrong-previous", SlotStatus.RELEASING);
+    wrongPrevious.setPrevStatus(SlotStatus.ALLOCATED);
+    slotStore.save(wrongPrevious);
+    assertThatThrownBy(() -> service.markRevokedProvisioningFailed("wrong-previous"))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("prevStatus=ALLOCATED");
   }
 
   private static SlotEntity savedRow(String slotId, SlotStatus status) {

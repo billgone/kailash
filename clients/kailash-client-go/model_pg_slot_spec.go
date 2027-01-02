@@ -14,7 +14,8 @@ type PgSlotSpec struct {
 	CallerRun string  `json:"callerRun"`
 	Category  *string `json:"category,omitempty"`
 
-	CreateSchemaPrivilege *bool `json:"createSchemaPrivilege,omitempty"`
+	CreateSchemaPrivilege *bool     `json:"createSchemaPrivilege,omitempty"`
+	Pool                  *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool            `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials `json:"requestedCredentials,omitempty"`
@@ -139,6 +140,33 @@ func (o *PgSlotSpec) HasCreateSchemaPrivilege() bool {
 
 func (o *PgSlotSpec) SetCreateSchemaPrivilege(v bool) {
 	o.CreateSchemaPrivilege = &v
+}
+
+func (o *PgSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *PgSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *PgSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *PgSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
 }
 
 func (o *PgSlotSpec) GetPrecreateResource() bool {
@@ -306,6 +334,9 @@ func (o PgSlotSpec) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.CreateSchemaPrivilege) {
 		toSerialize["createSchemaPrivilege"] = o.CreateSchemaPrivilege
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

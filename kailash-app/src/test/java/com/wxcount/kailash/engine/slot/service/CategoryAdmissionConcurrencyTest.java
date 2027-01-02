@@ -97,6 +97,7 @@ class CategoryAdmissionConcurrencyTest {
             instanceStore,
             engineTestSpecModules(),
             slotStore,
+            StubPlacementInputs.lenientPoolRepository(),
             ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),
@@ -142,7 +143,8 @@ class CategoryAdmissionConcurrencyTest {
 
   @Test
   @DisplayName(
-      "after a completed acquire (slot persisted), disable -> 409 (the fresh in-lock count sees the active slot)")
+      "after a completed acquire (slot persisted), disable -> 409 (the fresh in-lock count sees the"
+          + " active slot)")
   void disableAfterCompletedAcquire_returns409() {
     when(driver.requiresInstances()).thenReturn(true);
     registerHealthyInstance();
@@ -178,7 +180,8 @@ class CategoryAdmissionConcurrencyTest {
 
   @Test
   @DisplayName(
-      "after disable returns 200, acquire with no registered instance -> 400 CATEGORY_DISABLED (pre-placement check), no slot persisted")
+      "after disable returns 200, acquire with no registered instance -> 400 CATEGORY_DISABLED"
+          + " (pre-placement check), no slot persisted")
   void acquireAfterDisable_instanceless_returns400() {
     facade.disable(CATEGORY);
     assertThat(enablement.isEnabled(CATEGORY)).isFalse();
@@ -313,6 +316,7 @@ class CategoryAdmissionConcurrencyTest {
             store,
             engineTestSpecModules(),
             slotStore,
+            StubPlacementInputs.lenientPoolRepository(),
             ServiceTestStubs.credentialGroupRepository(),
             enablement,
             StubPlacementInputs.over(slotStore),

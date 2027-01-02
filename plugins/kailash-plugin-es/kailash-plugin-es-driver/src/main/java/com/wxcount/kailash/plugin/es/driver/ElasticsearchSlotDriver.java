@@ -13,6 +13,7 @@ import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.elasticsearch.core.bulk.IndexOperation;
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
@@ -42,6 +43,7 @@ import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.slot.SlotNameDeriver;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -225,66 +227,96 @@ public class ElasticsearchSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
     String suffix =
         spec.suffix() == null ? null : EsIndexSuffixValidator.validate(spec.suffix(), "suffix");
     InstanceHandle instance = requireShellInstance(req);
     EsConnection connection = EsRuntime.connectionOf(instance);
     ElasticsearchClient client = runtime.clientFor(instance);
-    return groupState.withLock(
-        instance,
-        () -> {
-          if (spec.requestedCredentials() != null) {
-            EsSecurity.validateSecurityName(spec.requestedCredentials().username(), "username");
-          }
-          GroupMembership membership = joinGroup(req, client, instance);
-          String username = membership.username();
-          EsSecurity.validateSecurityName(username, "username");
-          String role =
-              EsSecurity.validateSecurityName(EsSecurity.roleNameOf(username), "role name");
-          java.util.concurrent.atomic.AtomicBoolean accountCreated =
-              new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
-          String actualIndex = null;
-          try {
-            rejectForeignUserIfExists(spec, instance, membership);
-            String groupHex =
-                membership.createAccount()
-                    ? (spec.requestedCredentials() == null
-                        ? membership.groupHex()
-                        : resolveNewGroupHex(req, client, instance))
-                    : membership.groupHex();
-            if (groupHex == null) {
-              throw new SystemException(
-                  SystemErrorCode.ILLEGAL_STATE,
-                  "shared credential group join returned no group hex (missing group hex)");
-            }
-            actualIndex = EsIndices.deriveIndexName(groupHex, suffix);
-            String index = actualIndex;
-            indices.rejectIndexNameCollision(instance, client, index, suffix);
-            applySecurityObjects(instance, membership, role, groupHex);
-            accountCreated.set(true);
-            if (membership.shared() && membership.createAccount()) {
-              groupMembership.confirm(
-                  req.credentialGroupId(), req.slotId(), membership.password(), groupHex);
-            }
-            log.info(
-                "[es-driver] acquire ok: slotId={}, instance={}, user={}, role={}, index={}",
-                req.slotId(),
-                instance.name(),
-                username,
-                role,
-                index);
-            return new AcquireResult(
-                new SlotCredentials(username, membership.password(), null), index, connection);
-          } catch (BadRequestException e) {
-            leaveGroup(req, membership, accountCreated.get());
-            throw e;
-          } catch (RuntimeException e) {
-            rollbackAcquire(
-                instance, client, req, actualIndex, membership, role, accountCreated.get(), e);
-            throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
-          }
-        });
+    AcquireResult result;
+    try {
+      result =
+          groupState.withLock(
+              instance,
+              () -> {
+                if (spec.requestedCredentials() != null) {
+                  EsSecurity.validateSecurityName(
+                      spec.requestedCredentials().username(), "username");
+                }
+                GroupMembership membership = joinGroup(req, client, instance);
+                String username = membership.username();
+                EsSecurity.validateSecurityName(username, "username");
+                String role =
+                    EsSecurity.validateSecurityName(EsSecurity.roleNameOf(username), "role name");
+                java.util.concurrent.atomic.AtomicBoolean accountCreated =
+                    new java.util.concurrent.atomic.AtomicBoolean(membership.reuse());
+                String actualIndex = null;
+                try {
+                  rejectForeignUserIfExists(spec, instance, membership);
+                  String groupHex =
+                      membership.createAccount()
+                          ? (spec.requestedCredentials() == null
+                              ? membership.groupHex()
+                              : resolveNewGroupHex(req, client, instance))
+                          : membership.groupHex();
+                  if (groupHex == null) {
+                    throw new SystemException(
+                        SystemErrorCode.ILLEGAL_STATE,
+                        "shared credential group join returned no group hex (missing group hex)");
+                  }
+                  actualIndex = EsIndices.deriveIndexName(groupHex, suffix);
+                  String index = actualIndex;
+                  indices.rejectIndexNameCollision(instance, client, index, suffix);
+                  applySecurityObjects(instance, membership, role, groupHex);
+                  accountCreated.set(true);
+                  if (membership.shared() && membership.createAccount()) {
+                    groupMembership.confirm(
+                        req.credentialGroupId(), req.slotId(), membership.password(), groupHex);
+                  }
+                  if (log.isDebugEnabled()) {
+                    log.debug(
+                        "[es-driver] acquire ok: slotId={}, instance={}, user={}, role={}, index={}",
+                        req.slotId(),
+                        instance.name(),
+                        username,
+                        role,
+                        index);
+                  }
+                  return new AcquireResult(
+                      new SlotCredentials(username, membership.password(), null),
+                      index,
+                      connection);
+                } catch (BadRequestException e) {
+                  leaveGroup(req, membership, accountCreated.get());
+                  throw e;
+                } catch (RuntimeException e) {
+                  rollbackAcquire(
+                      instance,
+                      client,
+                      req,
+                      actualIndex,
+                      membership,
+                      role,
+                      accountCreated.get(),
+                      e);
+                  throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
+                }
+              });
+    } catch (RuntimeException | Error e) {
+      logLifecycle(
+          "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    }
+    logLifecycle(
+        "acquire",
+        req,
+        result.resourceName(),
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
+    return result;
   }
 
   private GroupMembership joinGroup(
@@ -378,7 +410,11 @@ public class ElasticsearchSlotDriver implements SlotDriver {
   @Override
   @SuppressWarnings("PMD.ExceptionAsFlowControl")
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof EsSeedPayload esSeed)) {
@@ -429,7 +465,10 @@ public class ElasticsearchSlotDriver implements SlotDriver {
                         + " template="
                         + install.finalName());
               }
-              log.info("[es-driver] template installed (admin): template={}", install.finalName());
+              if (log.isDebugEnabled()) {
+                log.debug(
+                    "[es-driver] template installed (admin): template={}", install.finalName());
+              }
             }
 
             EsIndices.ensureIndex(indexName, indexConfig, client, req);
@@ -454,13 +493,17 @@ public class ElasticsearchSlotDriver implements SlotDriver {
             client.indices().refresh(r -> r.index(indexName));
             return null;
           });
-      log.info(
-          "[es-driver] provision slotId={}, index={}, seedDocs={}, templates={}, identity=slot",
-          req.slotId(),
-          indexName,
-          docs.size(),
-          esSeed.templates().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[es-driver] provision slotId={}, index={}, seedDocs={}, templates={}, identity=slot",
+            req.slotId(),
+            indexName,
+            docs.size(),
+            esSeed.templates().size());
+      }
     } catch (Exception e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[es-driver] provision failed, slotId={}, index={}", req.slotId(), indexName, e);
 
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
@@ -469,9 +512,17 @@ public class ElasticsearchSlotDriver implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
     if (req.credentialGroupId() != null
         && ("es-pending-" + req.slotId()).equals(req.resourceName())) {
       groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      logLifecycle(
+          "deprovision",
+          req,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return;
     }
     String index = req.resourceName();
@@ -489,6 +540,8 @@ public class ElasticsearchSlotDriver implements SlotDriver {
             return null;
           });
     } catch (Exception e) {
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[es-driver] deprovision failed, slotId={}, index={}", req.slotId(), index, e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
@@ -510,12 +563,14 @@ public class ElasticsearchSlotDriver implements SlotDriver {
           }
           return null;
         });
-    log.info(
-        "[es-driver] deprovision ok: slotId={}, user={}, role={}, index={}",
-        req.slotId(),
-        username,
-        role,
-        index);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[es-driver] deprovision ok: slotId={}, user={}, role={}, index={}",
+          req.slotId(),
+          username,
+          role,
+          index);
+    }
   }
 
   private static void attemptCleanup(RuntimeException[] failure, Runnable action) {
@@ -565,27 +620,123 @@ public class ElasticsearchSlotDriver implements SlotDriver {
 
   @Override
   public String snapshot(ShellRequest req) {
-    return snapshotOps.snapshot(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return snapshotOps.snapshot(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "snapshot",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-    snapshotOps.restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshotOps.restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -596,6 +747,8 @@ public class ElasticsearchSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
 
     Future<ProbeResult.HealthProbe> future = null;
     try {
@@ -612,30 +765,76 @@ public class ElasticsearchSlotDriver implements SlotDriver {
                     return new ProbeResult.HealthProbe(
                         slot.slotId(), slot.status(), healthStr, Instant.now());
                   });
-      return future.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      ProbeResult.HealthProbe result = future.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
+      return result;
     } catch (TimeoutException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       if (future != null) {
         future.cancel(true);
       }
       log.warn("[es-driver] probeHealth timed out, slotId={}", slot.slotId());
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "red", Instant.now());
     } catch (BadRequestException | InternalErrorException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
       throw e;
     } catch (Exception e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[es-driver] probeHealth failed, slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "red", Instant.now());
     }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
 
-    return new ProbeResult.LogsProbe(req.slotId(), page, size, 0, List.of());
+      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0, List.of());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
 
     Future<ProbeResult.StatsProbe> future = null;
     try {
@@ -649,18 +848,43 @@ public class ElasticsearchSlotDriver implements SlotDriver {
                     long count = client.count(c -> c.index(slot.resourceName())).count();
                     return new ProbeResult.StatsProbe(slot.slotId(), count, "0b", Map.of());
                   });
-      return future.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      ProbeResult.StatsProbe result = future.get(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
+      return result;
     } catch (TimeoutException e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       if (future != null) {
         future.cancel(true);
       }
       log.warn("[es-driver] probeStats timed out, slotId={}", slot.slotId());
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1, "unknown", Map.of());
     } catch (BadRequestException | InternalErrorException e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
       throw e;
     } catch (Exception e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[es-driver] probeStats failed, slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1, "unknown", Map.of());
     }
   }
@@ -758,5 +982,135 @@ public class ElasticsearchSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[es-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[es-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

@@ -11,6 +11,7 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.ReconcileResult;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
@@ -54,6 +55,14 @@ public class EmbeddedAgentDispatcher implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    if (req.poolAction() == PoolAction.RECYCLE || req.poolAction() == PoolAction.DISCARD) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "embedded pooled "
+              + req.poolAction()
+              + " must use deprovisionPool, resourceId="
+              + req.poolResourceId());
+    }
     kernel.deprovision(enrich(req));
   }
 
@@ -150,7 +159,25 @@ public class EmbeddedAgentDispatcher implements SlotDriver {
         full,
         req.consumerSpec(),
         req.tenantId(),
-        req.credentialGroupId());
+        req.credentialGroupId(),
+        req.poolAction(),
+        req.poolResourceId(),
+        req.poolGeneration(),
+        req.poolAttempt(),
+        req.poolNextSchema(),
+        req.poolNextRole(),
+        req.poolNextPassword(),
+        req.poolPrepareEndpoint(),
+        req.poolPreparePoolEndpoint(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolWorker());
+  }
+
+  @Override
+  public AcquireResult deprovisionPool(ShellRequest req) {
+    return kernel.deprovisionPool(enrich(req));
   }
 
   private SeedRequest enrich(SeedRequest req) {
@@ -164,7 +191,13 @@ public class EmbeddedAgentDispatcher implements SlotDriver {
         req.slotCredentials(),
         req.connection(),
         full,
-        req.tenantId());
+        req.tenantId(),
+        req.poolResourceId(),
+        req.poolGeneration(),
+        req.poolAttempt(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId());
   }
 
   @Override

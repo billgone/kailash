@@ -18,6 +18,47 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 class AgentInstancePropertiesTest {
 
   @Test
+  void poolAndPlacementPropertiesExposeMutableConfiguration() {
+    AgentInstanceProperties properties = new AgentInstanceProperties();
+    properties.getPool().getEmpty().setEnabled(true);
+    properties.getPool().getInitialized().setEnabled(false);
+    assertThat(properties.getPool().getEmpty().isEnabled()).isTrue();
+    assertThat(properties.getPool().getInitialized().isEnabled()).isFalse();
+
+    AgentInstanceProperties.Instance.PoolDeclaration pool =
+        new AgentInstanceProperties.Instance.PoolDeclaration();
+    pool.setCapacity(5);
+    AgentInstanceProperties.Instance.WarmupGroup group =
+        new AgentInstanceProperties.Instance.WarmupGroup();
+    group.setSchemaSuffix("app");
+    group.setCreateSchemaPrivilege(true);
+    group.setCount(5);
+    pool.setWarmup(List.of(group));
+    assertThat(pool.getCapacity()).isEqualTo(5);
+    assertThat(pool.getWarmup()).containsExactly(group);
+    assertThat(group.getSchemaSuffix()).isEqualTo("app");
+    assertThat(group.isCreateSchemaPrivilege()).isTrue();
+    assertThat(group.getCount()).isEqualTo(5);
+
+    Instance instance = instance();
+    instance.setPool(pool);
+    instance.setPoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    instance.setSite("site-a");
+    instance.setWeight(2.5);
+    assertThat(instance.getPool()).isSameAs(pool);
+    assertThat(instance.getPoolEndpoint()).isEqualTo("jdbc:postgresql://pooler:6432/db");
+    assertThat(instance.getSite()).isEqualTo("site-a");
+    assertThat(instance.getWeight()).isEqualTo(2.5);
+
+    properties.setControlPlaneUrl("http://control-plane:8080");
+    properties.setUsername("agent-1");
+    properties.setPassword("secret");
+    assertThat(properties.getControlPlaneUrl()).isEqualTo("http://control-plane:8080");
+    assertThat(properties.getUsername()).isEqualTo("agent-1");
+    assertThat(properties.getPassword()).isEqualTo("secret");
+  }
+
+  @Test
   void validConfigurationPasses() {
     AgentInstanceProperties properties = valid();
 

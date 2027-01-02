@@ -339,6 +339,7 @@
 
                         <environmentVariables>
                             <POSTGRES_IMAGE>${POSTGRES_IMAGE}</POSTGRES_IMAGE>
+                            <PGBOUNCER_IMAGE>${PGBOUNCER_IMAGE}</PGBOUNCER_IMAGE>
                             <ELASTICSEARCH_IMAGE>${ELASTICSEARCH_IMAGE}</ELASTICSEARCH_IMAGE>
                             <REDIS_IMAGE>${REDIS_IMAGE}</REDIS_IMAGE>
                             <HATCHET_IMAGE>${HATCHET_IMAGE}</HATCHET_IMAGE>

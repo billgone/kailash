@@ -149,6 +149,18 @@ class RabbitmqSlotDriverSnapshotTest {
   }
 
   @Test
+  void provision_runtimeFailure_isRethrownUnchanged() throws Exception {
+    Slot slot = acquireOk();
+    RabbitmqSeedPayload seed =
+        new RabbitmqSeedPayload(
+            List.of(new ExchangeDecl("ex1", "topic", true, Map.of())), List.of(), List.of());
+    IllegalStateException failure = new IllegalStateException("amqp runtime failure");
+    doThrow(failure).when(applier).apply(any(), any());
+
+    assertThatThrownBy(() -> driver.provision(seedReq(slot), seed)).isSameAs(failure);
+  }
+
+  @Test
   void snapshotThenRestore_adminStepClearsCurrentTopology_slotStepReplaysSnapshotViaApplier()
       throws Exception {
     Slot slot = acquireOk();

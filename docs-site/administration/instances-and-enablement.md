@@ -154,17 +154,24 @@ Facts to know:
   Plugin capacity settings are configured on the agent
   (`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`).
 - Removing an instance from `agent.yml` retires it at the next registration —
-  refused (`409 SLOT-1013`) while it still holds active slots. That refusal is
-  a terminal rejection for a standalone agent: it stops registering and its
-  health endpoint reports only `DOWN` until you release those slots or put the
-  instance back in `agent.yml`, then restart the agent.
+  refused (`409 SLOT-1013`) while `activeSlots > 0` or, for PostgreSQL, while
+  any pool resource row still exists. A PostgreSQL instance with only `READY`
+  pool resources has `activeSlots = 0` but is still refused: `READY` resources
+  do not consume capacity, yet their reusable credentials must be discarded
+  before the instance can be retired. That refusal is a terminal rejection for
+  a standalone agent: it stops registering and its health endpoint reports
+  only `DOWN` until you release the slots, discard the pool resources, or put
+  the instance back in `agent.yml`, then restart the agent.
 
 ## Viewing the pool: the web UI's Instances page
 
 The web UI's **Instances** page (`/instances`) lets USER and ROOT inspect the
-registry: `healthy`, active-slot count, capacity, `lastProbedAt`,
-`lastProbeDetail`, and numeric `gauges`. USER sees its own tenant's instances;
-ROOT sees all. AGENT service accounts cannot use the management UI.
+registry: `healthy`, `activeSlots`, capacity, `lastProbedAt`,
+`lastProbeDetail`, and numeric `gauges`. `activeSlots` is the leased-slot count:
+slots without a pool resource plus non-`READY` PostgreSQL pool resources.
+`READY` pool resources do not count, and other categories do not read the
+PostgreSQL pool table. USER sees its own tenant's instances; ROOT sees all.
+AGENT service accounts cannot use the management UI.
 
 The read-only instance API also permits AGENT access: tenant-scoped AGENT
 accounts see their own tenant and tenant-less AGENT accounts see all instances.

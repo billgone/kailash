@@ -10,6 +10,7 @@ import com.wxcount.kailash.engine.agent.repository.OperationEntity.OperationStat
 import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.placement.repository.AffinityEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.tenant.repository.TenantEntity;
 import com.wxcount.kailash.engine.tenant.service.TenantRegistryService;
@@ -24,6 +25,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class PlacementInputs {
 
+  private static final String POSTGRESQL_CATEGORY = "postgresql";
+
   private static final Set<OperationStatus> QUEUED_STATUSES =
       EnumSet.of(OperationStatus.SENT, OperationStatus.DISCONNECTED);
 
@@ -31,6 +34,7 @@ public class PlacementInputs {
   private final AgentRepository agentRepository;
   private final OperationRepository operationRepository;
   private final SlotRepository slotRepository;
+  private final PgPoolResourceRepository pgPoolResourceRepository;
   private final AffinityService affinityService;
 
   public PlacementInputs(
@@ -38,11 +42,13 @@ public class PlacementInputs {
       AgentRepository agentRepository,
       OperationRepository operationRepository,
       SlotRepository slotRepository,
+      PgPoolResourceRepository pgPoolResourceRepository,
       AffinityService affinityService) {
     this.tenantRegistry = tenantRegistry;
     this.agentRepository = agentRepository;
     this.operationRepository = operationRepository;
     this.slotRepository = slotRepository;
+    this.pgPoolResourceRepository = pgPoolResourceRepository;
     this.affinityService = affinityService;
   }
 
@@ -129,8 +135,12 @@ public class PlacementInputs {
   private Map<String, Long> loadActiveSlots(String category, List<InstanceEntity> candidates) {
     Map<String, Long> active = new LinkedHashMap<>();
     for (InstanceEntity instance : candidates) {
-      active.putIfAbsent(
-          instance.getName(), slotRepository.countByInstanceName(category, instance.getName()));
+      long leased =
+          slotRepository.countByInstanceNameAndPoolResourceIdIsNull(category, instance.getName());
+      if (POSTGRESQL_CATEGORY.equals(category)) {
+        leased += pgPoolResourceRepository.countLeasedByInstanceName(instance.getName());
+      }
+      active.putIfAbsent(instance.getName(), leased);
     }
     return active;
   }

@@ -116,14 +116,19 @@ agent:
   info 日志。被拒后修正版本并重启 agent。
 - `capacity` 声明该实例可分配的 slot 容量，必须 `≥ 1`；插件的容量配置在 agent 侧
   设置（`KAILASH_PLUGIN_<PREFIX>_MAX_CAPACITY`）。
-- 从 `agent.yml` 删掉实例后，下次注册会摘除它——该实例还挂着活跃 slot 时拒绝
-  （`409 SLOT-1013`）。对分离式 agent 来说这是终态拒绝：它停止注册，健康端点只返回
-  `DOWN`；释放这些 slot 或把实例加回 `agent.yml` 后，重启 agent。
+- 从 `agent.yml` 删掉实例后，下次注册会摘除它——`activeSlots > 0` 时拒绝
+  （`409 SLOT-1013`）；PostgreSQL 实例只要还存在任何池资源行也拒绝。PostgreSQL
+  实例只剩 `READY` 池资源时，`activeSlots = 0`（`READY` 不占容量），但仍拒绝下线：
+  这些可复用凭证必须先销毁，才能删除实例记录。对分离式 agent 来说这是终态拒绝：
+  它停止注册，健康端点只返回 `DOWN`；释放 slot、销毁池资源或把实例加回 `agent.yml`
+  后，重启 agent。
 
 ## 看池子：web 界面的实例页 { #viewing-the-pool-the-web-uis-instances-page }
 
 Web 界面的 **Instances** 页（`/instances`）供 USER 和 ROOT 查看实例注册表，显示
-`healthy`、活跃 slot 数、容量、`lastProbedAt`、`lastProbeDetail` 和数值指标 `gauges`。
+`healthy`、`activeSlots`、容量、`lastProbedAt`、`lastProbeDetail` 和数值指标 `gauges`。
+`activeSlots` 是“有租约的数量”：没有池资源引用的 slot 数 + 非 `READY` 的 PostgreSQL
+池资源数；`READY` 池资源不计数，其他 category 不读取 PostgreSQL 池资源表。
 USER 只见本租户实例，ROOT 可见全部。AGENT 服务账号不能使用管理界面。
 
 只读实例 API 也允许 AGENT 调用：有租户的 AGENT 只见本租户，无租户的 AGENT 可见全部。

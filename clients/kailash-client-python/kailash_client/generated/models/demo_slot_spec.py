@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, Strict
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
 from kailash_client.generated.models.demo_seed_spec import DemoSeedSpec
+from kailash_client.generated.models.pool_spec import PoolSpec
 from kailash_client.generated.models.slot_credentials import SlotCredentials
 from typing import Optional, Set
 from typing_extensions import Self
@@ -20,12 +21,13 @@ class DemoSlotSpec(BaseModel):
     caller_run: Annotated[str, Field(min_length=0, strict=True, max_length=64)] = Field(description="Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension.", alias="callerRun")
     category: Optional[StrictStr] = 'demo'
     label: Optional[StrictStr] = Field(default=None, description="Free-form pass-through label carried in the spec; the driver does not act on it (demonstrates a category-specific pass-through field).")
+    pool: Optional[PoolSpec] = None
     precreate_resource: Optional[StrictBool] = Field(default=None, description="Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400.", alias="precreateResource")
     requested_credentials: Optional[SlotCredentials] = Field(default=None, alias="requestedCredentials")
     seed: Optional[DemoSeedSpec] = None
     timeout_seconds: StrictInt = Field(description="Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires.", alias="timeoutSeconds")
     version: Optional[StrictStr] = Field(default=None, description="Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances.")
-    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "label", "precreateResource", "requestedCredentials", "seed", "timeoutSeconds", "version"]
+    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "label", "pool", "precreateResource", "requestedCredentials", "seed", "timeoutSeconds", "version"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -58,6 +60,9 @@ class DemoSlotSpec(BaseModel):
             exclude_none=True,
         )
 
+        if self.pool:
+            _dict['pool'] = self.pool.to_dict()
+
         if self.requested_credentials:
             _dict['requestedCredentials'] = self.requested_credentials.to_dict()
 
@@ -79,6 +84,7 @@ class DemoSlotSpec(BaseModel):
             "callerRun": obj.get("callerRun"),
             "category": obj.get("category") if obj.get("category") is not None else 'demo',
             "label": obj.get("label"),
+            "pool": PoolSpec.from_dict(obj["pool"]) if obj.get("pool") is not None else None,
             "precreateResource": obj.get("precreateResource"),
             "requestedCredentials": SlotCredentials.from_dict(obj["requestedCredentials"]) if obj.get("requestedCredentials") is not None else None,
             "seed": DemoSeedSpec.from_dict(obj["seed"]) if obj.get("seed") is not None else None,

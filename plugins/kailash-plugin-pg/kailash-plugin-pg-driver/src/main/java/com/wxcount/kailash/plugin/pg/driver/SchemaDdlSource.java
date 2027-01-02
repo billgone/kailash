@@ -9,5 +9,5 @@ import com.wxcount.kailash.sdk.dto.InstanceHandle;
 @FunctionalInterface
 public interface SchemaDdlSource {
 
-  String dump(InstanceHandle instance, String schema, int serverMajor);
+  String dump(InstanceHandle instance, String schema, int serverMajor, String slotRole);
 }

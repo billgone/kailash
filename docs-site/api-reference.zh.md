@@ -39,7 +39,7 @@ acquire 请求使用 `AcquireRequest`。先填必需的多态 `spec`，其中 `c
 | --- | --- | --- | --- |
 | `POST` | `/api/slots` | any user | acquire 一个 slot；body 携带 spec（及可选 `snapshotId`/`whenFull`/`clientId`/`idempotencyKey`）。调用方成为 slot 的 owner。 |
 | `GET` | `/api/slots` | any user | slot 分页列表，只可见自己的（ROOT 全见）。过滤：`category`、`status`、`ownerUsername`、`callerApp`、`callerRun`（逗号分隔多值、组内 OR）、`q`（大小写不敏感 contains）、`page`（0 起）、`size`（缺省 20、上限 100——越界 400）、`sort`（缺省 `createdAt,desc`，字段过白名单）。 |
-| `DELETE` | `/api/slots/{slotId}` | owner 或 ROOT | release。连底层资源一起 deprovision 并删行。没有「只删行」的路径——每次释放都是完整清理。 |
+| `DELETE` | `/api/slots/{slotId}` | owner 或 ROOT | release 并删除 slot 行。池化 PostgreSQL slot 会等到旧角色变为 `NOLOGIN`、schema 权限撤掉、该角色的全部后端终止后才返回；删除 schema/role 并重建空资源在后台异步完成。非池化资源仍同步 deprovision。没有「只删行」的路径。 |
 | `POST` | `/api/slots/{slotId}/provision` | owner 或 ROOT | 加载请求体中的 seed，成功后将 slot 设为 `PROVISIONED`。 |
 | `POST` | `/api/slots/{slotId}/snapshot` | owner 或 ROOT | 给 slot 数据打快照；返回新建的快照对象。body 可选：`autoDeleteOnRelease`（缺省 `true`——快照随 slot release 自动删除，显式 release 与 slot TTL sweeper 回收都生效；传 `false` 保留为长期模板）。 |
 
@@ -51,7 +51,7 @@ acquire 请求使用 `AcquireRequest`。先填必需的多态 `spec`，其中 `c
 
 同样的响应还带三个只读放置字段：`tenantId`（归属租户；ROOT 平台级 acquire 与存量行为 `null`）、`site`（slot 落在的实例站点；PROVIDER 池交付为 `null`）、`provider`（`true` = 该 slot 由共享 PROVIDER 池交付——你在用兜底容量，自己可感知）。内嵌的 `instance` 描述也带归属字段。见[实例池与放置](concepts/instances-placement.zh.md)。
 
-所有 category 共享的 spec 字段——`timeoutSeconds`（必填）、`callerApp`、`callerRun`（都必填），加可选的 `requestedCredentials` / `precreateResource` / `version`——见 [spec 与凭证](concepts/specs-credentials.zh.md)；各 category 专属字段见 [Categories 章](categories/postgresql.zh.md)。
+所有 category 共享的 spec 字段——`timeoutSeconds`（必填）、`callerApp`、`callerRun`（都必填），加可选的 `requestedCredentials` / `precreateResource` / `version`——见 [spec 与凭证](concepts/specs-credentials.zh.md)；各 category 专属字段见 [Categories 章](categories/postgresql.zh.md)。PostgreSQL 还接受可选 `pool` 对象：`pool.empty=null`（或空 `pool` 对象）跟随服务端和 agent 开关，`true` 强制要求空资源池，`false` 强制走同步非池化路径；完全不传 `pool` 走非池化路径。资格、预热和容量规则见 [PostgreSQL](categories/postgresql.zh.md#empty-resource-pool)。
 
 ## slot 观测 { #slot-observability }
 
@@ -115,6 +115,17 @@ category 发现对所有用户开放；enable/disable 热开关仅 ROOT（[实�
 | `POST` | `/api/categories/{category}/enable` | ROOT | 把 `enabled` 翻为 true。幂等；未知 → 404（`SLOT-1009`）。 |
 | `POST` | `/api/categories/{category}/disable` | ROOT | 把 `enabled` 翻为 false。幂等；未知 → 404；仍有活跃 slot → 409（`SLOT-1002`）。 |
 
+## PostgreSQL 空资源池管理 { #postgresql-empty-pool-administration }
+
+下面两个端点用于查看 [PostgreSQL 空资源池](categories/postgresql.zh.md#empty-resource-pool)，均仅 ROOT 可调用；USER 与 AGENT 账号返回 403。列表不返回 schema 名、角色名、密码或连接地址。
+
+| Method | Path | 谁能调 | 说明 |
+| --- | --- | --- | --- |
+| `GET` | `/api/admin/pg-pool/resources` | ROOT | 每个 PostgreSQL 实例一条：`instanceName`、有租约上限 `capacity`、独立池上限 `poolCapacity`、按状态计数 `stateCounts`、最老等待年龄 `oldestWaitSeconds`、脱敏错误 `lastError`。 |
+| `POST` | `/api/admin/pg-pool/resources/{id}/discard` | ROOT | 管理员确认资源无法恢复后，将其标为永久销毁。调用只把资源置为 `DISCARDING`，物理清理由后台异步完成。资源 id 不存在 → 404。 |
+
+`stateCounts` 的键为资源状态：`PREPARING`、`READY`、`IN_USE`、`REVOKING`、`RECYCLING`、`DISABLED`、`DISCARDING`。`oldestWaitSeconds` 只统计 `PREPARING`、`REVOKING`、`RECYCLING`、`DISCARDING`；没有等待资源时为 `null`。`lastError` 是脱敏后的失败摘要，不含 SQL 原文或凭证。
+
 ## agent 指标 { #agent-metrics }
 
 agent 指标转发的手动控制入口，机制见[指标与监控](administration/metrics.zh.md#manual-refresh-post-apiagent-metricsrefresh)。
@@ -129,7 +140,7 @@ agent 指标转发的手动控制入口，机制见[指标与监控](administrat
 
 | Method | Path | 谁能调 | 说明 |
 | --- | --- | --- | --- |
-| `GET` | `/api/categories/{category}/instances` | any user | 列该 category 的已注册实例，带实时 `healthy` 与活跃 slot 计数。**多租户过滤**：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 `agentId`（归属 agent 账号），以及只读归属字段 `tenantId`/`site`。每条还带三个只读探测字段：`lastProbedAt`（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 `healthy` 与 `lastProbeDetail` 判断状态）、`lastProbeDetail`（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 `SELECT 1 ok`；实例探测失败 = driver 的真实失败原因，如 `SELECT 1 failed: Connection refused ...`；agent 普通断连 = 带普通断连 close reason 的 `agent down` 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 `agent.register` 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 `register rejected`）、`gauges`（最近一次采集的实例数值指标，如 PG 的 `connections`/`connections_limit`；未采集或最近一次采集失败时为 `null`。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 `agent.yml` 里声明，经 agent 的注册通道（全量替换语义）到达控制面。 |
+| `GET` | `/api/categories/{category}/instances` | any user | 列该 category 的已注册实例，带实时 `healthy` 与 `activeSlots` 计数。`activeSlots` 是“有租约的数量”：没有池资源引用的 slot 数 + 非 `READY` 的 PostgreSQL 池资源数；`READY` 池资源不占实例容量，其他 category 不读取 PostgreSQL 池资源表。**多租户过滤**：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 `agentId`（归属 agent 账号），以及只读归属字段 `tenantId`/`site`。每条还带三个只读探测字段：`lastProbedAt`（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 `healthy` 与 `lastProbeDetail` 判断状态）、`lastProbeDetail`（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 `SELECT 1 ok`；实例探测失败 = driver 的真实失败原因，如 `SELECT 1 failed: Connection refused ...`；agent 普通断连 = 带普通断连 close reason 的 `agent down` 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 `agent.register` 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 `register rejected`）、`gauges`（最近一次采集的实例数值指标，如 PG 的 `connections`/`connections_limit`；未采集或最近一次采集失败时为 `null`。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 `agent.yml` 里声明，经 agent 的注册通道（全量替换语义）到达控制面。 |
 
 ## 认证 { #auth }
 
@@ -278,7 +289,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（`kailash-agent` 只消费该 WebSoc
 | `SLOT-1010` | 503 | 该 category（及请求的 version）没有健康的已注册实例——一个实例都没申报时也是它（一切 category 都落在已注册实例上）。 |
 | `SLOT-1011` | 400 | agent 注册时，实例申报的版本不被该 category 支持。acquire 侧的版本校验使用 `SLOT-1025`。 |
 | `SLOT-1012` | 400 | 快照来源实例当前不健康（acquire-with-snapshot 如实上报，不换台）。 |
-| `SLOT-1013` | 409 | 实例仍有活跃 slot——agent 的全量替换 register 拒绝将其退役。 |
+| `SLOT-1013` | 409 | 实例仍有租约（没有池资源引用的 slot，或非 `READY` 的 PostgreSQL 池资源），或仍有任何 PostgreSQL 池资源（含 `READY`）——agent 的全量替换 register 拒绝将其退役。 |
 | `SLOT-1014` | 404 | 实例不存在（acquire-with-snapshot 钉住的来源实例已不在注册表）。 |
 | `SLOT-1015` | 503 | 有健康实例但候选全部满容。 |
 | `SLOT-1016` | 410 | slot TTL 已过。两个出现面：Chrome CDP relay 握手路径，以及带 `idempotencyKey` 的 acquire 命中已过期的键绑定 slot（回收待执行——等 sweeper 释放键后重试，重试会新建 slot）。sweeper 很快会回收它。幂等面上的响应 `message` 是逐字诊断文案（slotId 与键），**不是 i18n 摘要**——按 `messageKey` + `message` 组合消费。 |

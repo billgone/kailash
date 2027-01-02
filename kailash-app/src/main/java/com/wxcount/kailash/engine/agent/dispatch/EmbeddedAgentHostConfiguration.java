@@ -16,6 +16,7 @@ import com.wxcount.kailash.agentcore.kernel.LocalAgentInstanceCatalog;
 import com.wxcount.kailash.engine.agent.facade.AgentRegistryFacade;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -75,8 +76,11 @@ public class EmbeddedAgentHostConfiguration {
       EmbeddedAgentConfig config,
       ProductVersion engineVersion,
       AgentDriverRegistry drivers,
-      LocalAgentInstanceCatalog catalog) {
-    return new EmbeddedAgentHost(facade, properties, config, engineVersion, drivers, catalog);
+      LocalAgentInstanceCatalog catalog,
+      @Value("${kailash.plugin.pg.pool-size:8}") int pgPoolSize,
+      @Value("${kailash.plugin.pg.worker-pool-size:8}") int pgWorkerPoolSize) {
+    return new EmbeddedAgentHost(
+        facade, properties, config, engineVersion, drivers, catalog, pgPoolSize, pgWorkerPoolSize);
   }
 
   static AgentInstanceProperties loadEmbeddedProperties(

@@ -124,6 +124,7 @@ class SlotFacadeWaitTest {
             pool,
             new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
             slotStore,
+            StubPlacementInputs.lenientPoolRepository(),
             org.mockito.Mockito.mock(CredentialGroupRepository.class),
             enablement,
             StubPlacementInputs.over(slotStore),
@@ -240,6 +241,20 @@ class SlotFacadeWaitTest {
       releaser.join(10_000);
     }
     assertThat(reachedFirstSleep.get()).as("WAIT loop must reach its first poll sleep").isTrue();
+  }
+
+  @Test
+  void waitTimeoutBeforeFirstAttemptHasNoLastFailure() {
+    waitProperties.setWaitTimeout(Duration.ofNanos(-1));
+    SlotFacade facade = newFacade(ignored -> {}, false);
+
+    assertThatThrownBy(() -> facade.acquireWithWait(waitRequest(), ACQUIRER_ID))
+        .isInstanceOfSatisfying(
+            ServiceUnavailableException.class,
+            e -> {
+              assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.NO_CAPACITY);
+              assertThat(e.getCause()).isNull();
+            });
   }
 
   @Test

@@ -83,9 +83,11 @@ public class PgSpecModule implements SpecModule {
 
   @Override
   public String description() {
-    return "A PostgreSQL database schema. Use when you need an isolated PG schema with its own account "
+    return "A PostgreSQL database schema with its own role. Use when you need an isolated PG schema "
         + "for integration tests or experiments - one slot = a dedicated schema on a shared PG instance "
-        + "+ a dedicated credential pair.";
+        + "+ a dedicated credential pair. An optional empty resource pool can hand out prebuilt "
+        + "schemas and roles when the engine, agent and client switches allow it; pooled release "
+        + "synchronously revokes access before the resource is asynchronously dropped and rebuilt.";
   }
 
   @Override

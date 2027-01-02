@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.rabbitmq.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
@@ -36,6 +37,7 @@ import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotNotFoundException;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -155,6 +157,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
 
     if (Boolean.FALSE.equals(spec.precreateResource())) {
@@ -188,21 +192,34 @@ public class RabbitmqSlotDriver implements SlotDriver {
         ensureGroupUser(membership, admin, req, accountCreated);
         grantAndConfirm(membership, admin, vhost);
       } catch (BadRequestException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
         leaveGroup(req, membership, accountCreated.get());
         throw e;
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
         rollbackAcquire(admin, req, vhost, membership, accountCreated.get(), e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       }
-      log.info(
-          "[rabbitmq-driver] acquire ok: slotId={}, instance={}, user={}, vhost={}",
-          req.slotId(),
-          req.instance().name(),
-          membership.username(),
-          vhost);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[rabbitmq-driver] acquire ok: slotId={}, instance={}, user={}, vhost={}",
+            req.slotId(),
+            req.instance().name(),
+            membership.username(),
+            vhost);
+      }
 
+      logLifecycle(
+          "acquire",
+          req,
+          vhost,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new AcquireResult(
           new SlotCredentials(membership.username(), membership.password(), null),
           vhost,
@@ -296,9 +313,17 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
     if (req.credentialGroupId() != null
         && ("rabbitmq-pending-" + req.slotId()).equals(req.resourceName())) {
       groupMembership.leave(req.credentialGroupId(), req.slotId(), false);
+      logLifecycle(
+          "deprovision",
+          req,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return;
     }
     String vhost =
@@ -309,6 +334,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
     try {
       admin.deleteVhostIfExists(vhost);
     } catch (RuntimeException e) {
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error(
           "[rabbitmq-driver] deprovision failed: slotId={}, vhost={}", req.slotId(), vhost, e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
@@ -325,13 +352,31 @@ public class RabbitmqSlotDriver implements SlotDriver {
                 : groupMembership.leave(req.credentialGroupId(), req.slotId(), true);
         groupEmpty = result.last();
       } catch (NotFoundException groupMissing) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            groupMissing);
         deleteUserForMissingGroupRow(admin, req, username, vhost);
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
         return;
       }
       if (groupEmpty) {
         try {
           admin.deleteUserIfExists(username);
         } catch (RuntimeException e) {
+          logLifecycle(
+              "deprovision",
+              req,
+              "FAILURE",
+              (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+              e);
 
           log.error(
               "[rabbitmq-driver] deprovision delete user failed (orphan user may remain, manual cleanup required): user={}",
@@ -343,18 +388,22 @@ public class RabbitmqSlotDriver implements SlotDriver {
     } finally {
       lock.unlock();
     }
-    log.info(
-        "[rabbitmq-driver] deprovision ok: slotId={}, user={}, vhost={}",
-        req.slotId(),
-        username,
-        vhost);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[rabbitmq-driver] deprovision ok: slotId={}, user={}, vhost={}",
+          req.slotId(),
+          username,
+          vhost);
+    }
   }
 
   private void deleteUserForMissingGroupRow(
       RabbitmqAdmin admin, ShellRequest req, String username, String vhost) {
-    log.info(
-        "[rabbitmq-driver] deprovision group-row-missing recovery: credential group {} not found (e.g. meta DB rebuilt while broker user remains), idempotent delete user",
-        username);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[rabbitmq-driver] deprovision group-row-missing recovery: credential group {} not found (e.g. meta DB rebuilt while broker user remains), idempotent delete user",
+          username);
+    }
     try {
       admin.deleteUserIfExists(username);
     } catch (RuntimeException e) {
@@ -364,16 +413,22 @@ public class RabbitmqSlotDriver implements SlotDriver {
           e);
       throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     }
-    log.info(
-        "[rabbitmq-driver] deprovision ok (group-row-missing recovery path): slotId={}, user={}, vhost={}",
-        req.slotId(),
-        username,
-        vhost);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[rabbitmq-driver] deprovision ok (group-row-missing recovery path): slotId={}, user={}, vhost={}",
+          req.slotId(),
+          username,
+          vhost);
+    }
   }
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof RabbitmqSeedPayload rabbitSeed)) {
@@ -385,6 +440,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
     if (rabbitSeed.exchanges().isEmpty()
         && rabbitSeed.queues().isEmpty()
         && rabbitSeed.bindings().isEmpty()) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     String vhost =
@@ -392,14 +449,18 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
     try {
       applier.apply(req, RabbitmqTopologyApplier.topologyOf(rabbitSeed));
-      log.info(
-          "[rabbitmq-driver] provision ok: slotId={}, vhost={}, exchanges={}, queues={}, bindings={}, identity=slot",
-          req.slotId(),
-          vhost,
-          rabbitSeed.exchanges().size(),
-          rabbitSeed.queues().size(),
-          rabbitSeed.bindings().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[rabbitmq-driver] provision ok: slotId={}, vhost={}, exchanges={}, queues={}, bindings={}, identity=slot",
+            req.slotId(),
+            vhost,
+            rabbitSeed.exchanges().size(),
+            rabbitSeed.queues().size(),
+            rabbitSeed.bindings().size());
+      }
     } catch (Exception e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[rabbitmq-driver] provision failed: slotId={}, vhost={}", req.slotId(), vhost, e);
 
       if (e instanceof RuntimeException re) {
@@ -411,6 +472,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   @Override
   public String snapshot(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
     String vhost =
         RabbitmqIdentifierValidator.validateIdentifier(req.resourceName(), "resourceName");
     RabbitmqAdmin admin = adminFor(requireShellInstance(req));
@@ -425,16 +488,22 @@ public class RabbitmqSlotDriver implements SlotDriver {
               admin.listDeclaredQueues(vhost),
               admin.listDeclaredBindings(vhost));
       snapshotStore.save(ref, RabbitmqSnapshotCodec.encode(snap));
-      log.info(
-          "[rabbitmq-driver] snapshot ok: slotId={}, vhost={}, ref={}, exchanges={}, queues={}, bindings={}",
-          req.slotId(),
-          vhost,
-          ref,
-          snap.exchanges().size(),
-          snap.queues().size(),
-          snap.bindings().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[rabbitmq-driver] snapshot ok: slotId={}, vhost={}, ref={}, exchanges={}, queues={}, bindings={}",
+            req.slotId(),
+            vhost,
+            ref,
+            snap.exchanges().size(),
+            snap.queues().size(),
+            snap.bindings().size());
+      }
+      logLifecycle(
+          "snapshot", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return ref;
     } catch (RuntimeException e) {
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[rabbitmq-driver] snapshot failed: slotId={}, vhost={}", req.slotId(), vhost, e);
       throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
     }
@@ -442,6 +511,8 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
     decodeSnapshot(snapshotRef);
     String vhost =
@@ -454,12 +525,20 @@ public class RabbitmqSlotDriver implements SlotDriver {
       for (RabbitmqTopology.ExchangeDecl e : admin.listDeclaredExchanges(vhost)) {
         admin.deleteExchange(vhost, e.name());
       }
-      log.info(
-          "[rabbitmq-driver] restore (admin step) ok: slotId={}, vhost={}, ref={}",
-          req.slotId(),
-          vhost,
-          snapshotRef);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[rabbitmq-driver] restore (admin step) ok: slotId={}, vhost={}, ref={}",
+            req.slotId(),
+            vhost,
+            snapshotRef);
+      }
     } catch (RuntimeException e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
       log.error(
           "[rabbitmq-driver] restore (admin step) failed: slotId={}, vhost={}, ref={}",
           req.slotId(),
@@ -468,22 +547,38 @@ public class RabbitmqSlotDriver implements SlotDriver {
           e);
       throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
     }
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
     RabbitmqSnapshot snap = decodeSnapshot(snapshotRef);
     String vhost =
         RabbitmqIdentifierValidator.validateIdentifier(req.resourceName(), "resourceName");
     try {
 
       applier.apply(req, new RabbitmqTopology(snap.exchanges(), snap.queues(), snap.bindings()));
-      log.info(
-          "[rabbitmq-driver] restore (slot step) ok: slotId={}, vhost={}, ref={}, identity=slot",
-          req.slotId(),
-          vhost,
-          snapshotRef);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[rabbitmq-driver] restore (slot step) ok: slotId={}, vhost={}, ref={}, identity=slot",
+            req.slotId(),
+            vhost,
+            snapshotRef);
+      }
     } catch (Exception e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
       log.error(
           "[rabbitmq-driver] restore (slot step) failed: slotId={}, vhost={}, ref={}",
           req.slotId(),
@@ -492,16 +587,68 @@ public class RabbitmqSlotDriver implements SlotDriver {
           e);
       throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
     }
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -527,17 +674,74 @@ public class RabbitmqSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
-    return RabbitmqProbe.probeHealth(slot, this::adminFor);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return RabbitmqProbe.probeHealth(slot, this::adminFor);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeHealth",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return RabbitmqProbe.probeLogs(req, page, size, query);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return RabbitmqProbe.probeLogs(req, page, size, query);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
-    return RabbitmqProbe.probeStats(slot, this::adminFor);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return RabbitmqProbe.probeStats(slot, this::adminFor);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeStats",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   private static InstanceHandle requireShellInstance(ShellRequest req) {
@@ -675,5 +879,135 @@ public class RabbitmqSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[rabbitmq-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[rabbitmq-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

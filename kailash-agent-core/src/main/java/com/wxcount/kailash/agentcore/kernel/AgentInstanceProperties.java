@@ -48,6 +48,37 @@ public class AgentInstanceProperties {
 
   private List<Instance> instances = new ArrayList<>();
 
+  private final PoolSwitches pool = new PoolSwitches();
+
+  public static class PoolSwitches {
+    private final Layer empty = new Layer();
+    private final Layer initialized = new Layer();
+
+    public Layer getEmpty() {
+      return empty;
+    }
+
+    public Layer getInitialized() {
+      return initialized;
+    }
+  }
+
+  public static class Layer {
+    private boolean enabled;
+
+    public boolean isEnabled() {
+      return enabled;
+    }
+
+    public void setEnabled(boolean enabled) {
+      this.enabled = enabled;
+    }
+  }
+
+  public PoolSwitches getPool() {
+    return pool;
+  }
+
   @PostConstruct
   void validate() {
     requireText("agent.control-plane-url", controlPlaneUrl);
@@ -183,6 +214,77 @@ public class AgentInstanceProperties {
     private String managementUrl;
 
     private Integer capacity;
+
+    private String poolEndpoint;
+
+    private PoolDeclaration pool;
+
+    public static class PoolDeclaration {
+      private Integer capacity;
+      private List<WarmupGroup> warmup = new ArrayList<>();
+
+      public Integer getCapacity() {
+        return capacity;
+      }
+
+      public void setCapacity(Integer capacity) {
+        this.capacity = capacity;
+      }
+
+      public List<WarmupGroup> getWarmup() {
+        return warmup;
+      }
+
+      public void setWarmup(List<WarmupGroup> warmup) {
+        this.warmup = warmup;
+      }
+    }
+
+    public static class WarmupGroup {
+      private String schemaSuffix;
+      private boolean createSchemaPrivilege;
+      private Integer count;
+
+      public String getSchemaSuffix() {
+        return schemaSuffix;
+      }
+
+      public void setSchemaSuffix(String schemaSuffix) {
+        this.schemaSuffix = schemaSuffix;
+      }
+
+      public boolean isCreateSchemaPrivilege() {
+        return createSchemaPrivilege;
+      }
+
+      public void setCreateSchemaPrivilege(boolean createSchemaPrivilege) {
+        this.createSchemaPrivilege = createSchemaPrivilege;
+      }
+
+      public Integer getCount() {
+        return count;
+      }
+
+      public void setCount(Integer count) {
+        this.count = count;
+      }
+    }
+
+    public String getPoolEndpoint() {
+      return poolEndpoint;
+    }
+
+    public void setPoolEndpoint(String poolEndpoint) {
+      this.poolEndpoint = poolEndpoint;
+    }
+
+    public PoolDeclaration getPool() {
+      return pool;
+    }
+
+    public void setPool(PoolDeclaration pool) {
+      this.pool = pool;
+    }
 
     private String site;
 

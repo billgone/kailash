@@ -6,13 +6,16 @@ package com.wxcount.kailash.sdk.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.InternalErrorException;
+import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.ReconcileResult;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
+import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.util.Collection;
 
 /**
@@ -141,6 +144,26 @@ public interface SlotOperations {
    *     resource name)
    */
   void deprovision(ShellRequest req);
+
+  /**
+   * Cleans up a pooled resource and returns the next-generation connection. RECYCLE must return an
+   * {@link AcquireResult} matching the requested identity triple and next-generation identity;
+   * REVOKE/DISCARD return {@code null}. The default implementation supports REVOKE only; RECYCLE
+   * and DISCARD must be implemented explicitly by the category and must not silently use ordinary
+   * cleanup.
+   *
+   * @param req shell request carrying poolAction and the pool resource identity
+   * @return next-generation result for RECYCLE; {@code null} for REVOKE/DISCARD
+   */
+  default AcquireResult deprovisionPool(ShellRequest req) {
+    if (req.poolAction() == PoolAction.RECYCLE || req.poolAction() == PoolAction.DISCARD) {
+      throw new SystemException(
+          SlotErrorCode.POOL_ACTION_UNSUPPORTED,
+          "category does not implement pooled " + req.poolAction());
+    }
+    deprovision(req);
+    return null;
+  }
 
   /**
    * Takes a snapshot of a slot (admin credentials, pure read), returning a snapshot reference (e.g.

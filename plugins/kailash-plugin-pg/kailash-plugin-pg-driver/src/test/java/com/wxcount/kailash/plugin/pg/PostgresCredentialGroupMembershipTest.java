@@ -129,8 +129,8 @@ class PostgresCredentialGroupMembershipTest {
         .thenReturn(new CredentialGroupLeaveResult(false, List.of("other-schema")));
     driver.deprovision(request(GROUP_ID, new SlotCredentials("shared", "secret", null)));
     InOrder order = inOrder(jdbc, membership);
-    order.verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_aaaaaaaa_it\" CASCADE");
     order.verify(membership).leave(GROUP_ID, SLOT_ID, true);
+    order.verify(jdbc).execute("DROP SCHEMA IF EXISTS \"kg_aaaaaaaa_it\" CASCADE");
     verify(jdbc, never()).execute(org.mockito.ArgumentMatchers.contains("DROP ROLE"));
   }
 

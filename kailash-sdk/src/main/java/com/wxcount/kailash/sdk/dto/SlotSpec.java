@@ -195,6 +195,22 @@ public abstract class SlotSpec {
   @Size(max = 64)
   private String callerRun;
 
+  @Schema(
+      description =
+          "Optional resource pool selection; null follows server and agent configuration.")
+  @JsonProperty("pool")
+  private PoolSpec pool;
+
+  @JsonProperty("pool")
+  public PoolSpec pool() {
+    return pool;
+  }
+
+  @JsonProperty("pool")
+  public void setPool(PoolSpec pool) {
+    this.pool = pool;
+  }
+
   @JsonProperty("requestedCredentials")
   public SlotCredentials requestedCredentials() {
     return requestedCredentials;

@@ -13,6 +13,7 @@ import com.wxcount.kailash.engine.placement.PlacementProperties;
 import com.wxcount.kailash.engine.placement.repository.AffinityEntity;
 import com.wxcount.kailash.engine.placement.repository.AffinityRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.tenant.repository.TenantEntity;
 import com.wxcount.kailash.engine.tenant.repository.TenantRepository;
@@ -30,18 +31,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PlacementInputsTest {
 
-  private static final String CATEGORY = "mysql";
+  private static final String CATEGORY = "postgresql";
   private static final String TENANT = "tenant-a";
 
   @Mock private TenantRepository tenantRepository;
   @Mock private AgentRepository agentRepository;
   @Mock private OperationRepository operationRepository;
   @Mock private SlotRepository slotRepository;
+  @Mock private PgPoolResourceRepository pgPoolResourceRepository;
   @Mock private AffinityRepository affinityRepository;
 
   private PlacementInputs inputs;
@@ -54,6 +58,7 @@ class PlacementInputsTest {
             agentRepository,
             operationRepository,
             slotRepository,
+            pgPoolResourceRepository,
             new AffinityService(
                 affinityRepository,
                 org.mockito.Mockito.mock(
@@ -65,7 +70,8 @@ class PlacementInputsTest {
 
   @Test
   @DisplayName(
-      "five sources assembled: tenant config/agent metadata/queuedOps/activeSlots/affinity hit each in place")
+      "five sources assembled: tenant config/agent metadata/queuedOps/activeSlots/affinity hit each"
+          + " in place")
   void buildAssemblesFiveSources() {
     when(tenantRepository.findByTenantId(TENANT))
         .thenReturn(Optional.of(tenant("[\"site-main\",\"site-dr\"]", true, 2)));
@@ -74,7 +80,9 @@ class PlacementInputsTest {
     when(operationRepository.countByAgentIdAndStatusIn(
             "agent-a", Set.of(OperationStatus.SENT, OperationStatus.DISCONNECTED)))
         .thenReturn(4L);
-    when(slotRepository.countByInstanceName(CATEGORY, "inst-a")).thenReturn(6L);
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull(CATEGORY, "inst-a"))
+        .thenReturn(4L);
+    when(pgPoolResourceRepository.countLeasedByInstanceName("inst-a")).thenReturn(2L);
     when(slotRepository.countByTenantIdAndProvider(TENANT, true)).thenReturn(1L);
     when(affinityRepository.findByTenantIdAndClientIdAndCategory(TENANT, "client-1", CATEGORY))
         .thenReturn(Optional.of(affinity("inst-a")));
@@ -102,8 +110,35 @@ class PlacementInputsTest {
   }
 
   @Test
+  void sameInstanceName_doesNotLeakPostgresPoolCountIntoRedisScoreInput() {
+    when(agentRepository.findAll()).thenReturn(List.of());
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull("postgresql", "shared"))
+        .thenReturn(1L);
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull("redis", "shared"))
+        .thenReturn(2L);
+    when(pgPoolResourceRepository.countLeasedByInstanceName("shared")).thenReturn(3L);
+    InstanceEntity redisShared = instance("shared", TENANT, "site-main", "agent-a");
+    redisShared.setCategory("redis");
+
+    PlacementRequest postgres =
+        inputs.build(
+            PlacementIdentity.PLATFORM,
+            "postgresql",
+            null,
+            Set.of(),
+            List.of(instance("shared", TENANT, "site-main", "agent-a")));
+    PlacementRequest redis =
+        inputs.build(PlacementIdentity.PLATFORM, "redis", null, Set.of(), List.of(redisShared));
+
+    assertThat(postgres.activeSlotsByInstance()).containsEntry("shared", 4L);
+    assertThat(redis.activeSlotsByInstance()).containsEntry("shared", 2L);
+    verify(pgPoolResourceRepository, times(1)).countLeasedByInstanceName("shared");
+  }
+
+  @Test
   @DisplayName(
-      "platform-level identity: no tenant config read and no affinity lookup; quota/fallback defaults and counts always 0")
+      "platform-level identity: no tenant config read and no affinity lookup; quota/fallback"
+          + " defaults and counts always 0")
   void buildSkipsTenantSourcesForPlatform() {
     when(agentRepository.findAll()).thenReturn(List.of());
 
@@ -120,7 +155,8 @@ class PlacementInputsTest {
 
   @Test
   @DisplayName(
-      "PROVIDER count not read when fallback is off or quota is NULL (count always 0 -- quota check short-circuits)")
+      "PROVIDER count not read when fallback is off or quota is NULL (count always 0 -- quota check"
+          + " short-circuits)")
   void buildSkipsProviderCountWhenFallbackDisabledOrQuotaNull() {
     when(tenantRepository.findByTenantId(TENANT))
         .thenReturn(Optional.of(tenant("[]", false, 2)))
@@ -154,7 +190,8 @@ class PlacementInputsTest {
 
   @Test
   @DisplayName(
-      "malformed sitePriority JSON: fail-fast InternalErrorException (no silent degradation to no-filtering)")
+      "malformed sitePriority JSON: fail-fast InternalErrorException (no silent degradation to"
+          + " no-filtering)")
   void buildFailsFastOnMalformedSitePriority() {
     when(tenantRepository.findByTenantId(TENANT))
         .thenReturn(Optional.of(tenant("{not-a-json-array}", true, null)));
@@ -170,12 +207,16 @@ class PlacementInputsTest {
 
   @Test
   @DisplayName(
-      "queuedOps/activeSlots aggregate only over candidate-relevant agents/instances (a repeated agent counts once)")
+      "queuedOps/activeSlots aggregate only over candidate-relevant agents/instances (a repeated"
+          + " agent counts once)")
   void buildAggregatesOncePerAgentAndInstance() {
     when(agentRepository.findAll()).thenReturn(List.of());
-    when(slotRepository.countByInstanceName(CATEGORY, "inst-a")).thenReturn(2L);
-    when(slotRepository.countByInstanceName(CATEGORY, "inst-a2")).thenReturn(0L);
-    when(slotRepository.countByInstanceName(CATEGORY, "inst-b")).thenReturn(3L);
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull(CATEGORY, "inst-a"))
+        .thenReturn(2L);
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull(CATEGORY, "inst-a2"))
+        .thenReturn(0L);
+    when(slotRepository.countByInstanceNameAndPoolResourceIdIsNull(CATEGORY, "inst-b"))
+        .thenReturn(3L);
     when(operationRepository.countByAgentIdAndStatusIn(any(), any())).thenReturn(1L);
 
     PlacementRequest request =

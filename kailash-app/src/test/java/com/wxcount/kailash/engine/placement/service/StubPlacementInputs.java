@@ -9,6 +9,8 @@ import com.wxcount.kailash.engine.agent.repository.OperationRepository;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.placement.PlacementProperties;
 import com.wxcount.kailash.engine.placement.repository.AffinityRepository;
+import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.tenant.repository.TenantRepository;
 import com.wxcount.kailash.engine.tenant.service.TenantRegistryService;
@@ -19,13 +21,23 @@ public final class StubPlacementInputs {
   private StubPlacementInputs() {}
 
   public static PlacementInputs over(SlotRepository slotRepository) {
+    return over(slotRepository, lenientPoolRepository());
+  }
+
+  public static PlacementInputs over(
+      SlotRepository slotRepository, PgPoolResourceRepository pgPoolResourceRepository) {
     return new PlacementInputs(
         new TenantRegistryService(
             Mockito.mock(TenantRepository.class, Mockito.withSettings().lenient())),
         Mockito.mock(AgentRepository.class, Mockito.withSettings().lenient()),
         Mockito.mock(OperationRepository.class, Mockito.withSettings().lenient()),
         slotRepository,
+        pgPoolResourceRepository,
         affinityService());
+  }
+
+  public static PgPoolResourceRepository lenientPoolRepository() {
+    return LoopbackRepositories.pgPoolResourceRepository();
   }
 
   public static TenantRegistryService lenientTenantRegistry() {

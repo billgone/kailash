@@ -6,9 +6,10 @@ tags: [category]
 
 You can run integration tests against real PostgreSQL without starting an
 instance for each test. Acquire a `postgresql` slot to get a private schema
-on a shared instance and a database role that owns it. The schema is named
-`kg_<8hex>_<suffix>`, with eight randomly generated hexadecimal characters.
-Use this page for parameters and connections, or follow
+on a shared instance and a database role that owns it. A non-pooled schema is
+named `kg_<8hex>_<suffix>`; a pooled schema uses `kp_<8hex>_<suffix>`. The eight
+hexadecimal characters are randomly generated. Use this page for parameters
+and connections, or follow
 [Your First Slot](../getting-started/first-slot.md) to try the complete flow.
 
 ## Spec fields
@@ -71,7 +72,8 @@ fails, the slot and group rows remain for the sweeper instead of being deleted.
 
 The acquire response carries:
 
-- `resourceName` — the schema actually created, e.g. `kg_a1b2c3d4_demo`.
+- `resourceName` — the schema actually created, e.g. `kg_a1b2c3d4_demo` for a
+  non-pooled slot or `kp_a1b2c3d4_demo` for a pooled slot.
 - `connection` — the structured connection: `scheme`/`host`/`port`,
   `database` (the instance database your schema lives in), `searchPath`
   (`kg_a1b2c3d4_demo,public`) and `parameters` (query parameters carried by
@@ -163,6 +165,118 @@ curl -sS -H "Authorization: Bearer $TOKEN" -X DELETE \
   'http://<your-host>:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'
 ```
 
+## Empty resource pool { #empty-resource-pool }
+
+The optional empty resource pool keeps prebuilt PostgreSQL schemas and roles
+ready for acquisition. Every lease still gets its own schema, role and
+password. A pooled resource is rebuilt with new names and a new password after
+each release, so tables, privileges, role settings and connections from the
+previous lease are not carried into the next one.
+
+### Selection and switches
+
+The acquire `spec.pool` object controls selection:
+
+| Request | Behavior |
+| --- | --- |
+| `pool` omitted | Use the synchronous non-pooled path. |
+| `pool: {}` or `pool.empty: null` | Follow the server and agent switches. Use the pool only when all eligibility checks pass; otherwise use the non-pooled path. |
+| `pool.empty: true` | Require the empty pool. If it cannot be delivered, return `400 SPEC_FIELD_INVALID` rather than silently falling back. |
+| `pool.empty: false` | Force the synchronous non-pooled path. |
+
+`pool.initialized` is reserved for a future initialized pool. The current
+implementation provides only the `EMPTY_POOL` driver capability and does not
+provide an initialized pool.
+
+Pool use requires all of the following:
+
+1. The engine switch `kailash.pool.empty.enabled` is `true` (default `false`).
+2. The owning agent switch `agent.pool.empty.enabled` in `agent.yml` is `true`
+   (default `false`). It is reported to the engine as `pool_empty_enabled`.
+3. The PostgreSQL driver declares the `EMPTY_POOL` capability.
+4. The instance declares both `poolEndpoint` and `pool.capacity`/`pool.warmup`.
+   `poolEndpoint` is the client-facing PgBouncer address used for pool
+   self-checks; the administrative `endpoint` still connects directly to
+   PostgreSQL.
+5. The request has no `requestedCredentials` and no `snapshotId`.
+
+For example, the agent declaration for one warmed group is:
+
+```yaml
+agent:
+  pool:
+    empty:
+      enabled: true
+  instances:
+    - name: pg-1
+      category: postgresql
+      # endpoint/admin credentials omitted here
+      poolEndpoint: jdbc:postgresql://<pgbouncer-host>:6432/kailash
+      pool:
+        capacity: 20
+        warmup:
+          - schemaSuffix: app
+            createSchemaPrivilege: false
+            count: 20
+```
+
+### Prewarming and capacity
+
+When pooling is enabled, the engine prewarms the groups and counts declared in
+each eligible instance's `pool.warmup`. A resource becomes deliverable only
+after creation and self-check succeed. A new group that is absent from the
+warmup declaration is built synchronously on its first pooled acquire and goes
+directly to `IN_USE`; it does not wait in a `READY` state that another request
+could claim.
+
+The two limits are independent:
+
+- Instance `capacity` limits leased slots. A `READY` pool resource does not
+  consume it; non-`READY` pool resources do.
+- Instance `pool.capacity` limits the total number of pool resources,
+  including `READY`, leased, waiting and disabled resources. It is not a second
+  leased-slot limit.
+
+When a new group is requested and `pool.capacity` is reached, the engine can
+fully recycle the least recently used `READY` resource from another group and
+deliver it directly to the request. If no `READY` resource is available,
+`whenFull: "FAIL_FAST"` returns no capacity and `whenFull: "WAIT"` waits. It
+never recycles an `IN_USE`, `REVOKING`, `RECYCLING` or `DISCARDING` resource.
+
+### Acquire and release behavior
+
+A pooled acquire first claims a `READY` resource with a conditional state
+change. With no seed, the engine writes the slot as `ALLOCATED` and returns
+without calling the agent or executing PostgreSQL SQL. With a seed, it claims
+the resource and then runs the normal `slot.provision` step before returning
+`PROVISIONED`.
+
+Pooled snapshots are not supported. An acquire with both `snapshotId` and
+`pool.empty: true` returns `400 SPEC_FIELD_INVALID`. Omit `pool` or set
+`pool.empty: false` to use the existing snapshot path. Requests with
+`requestedCredentials` also stay on the shared-credential non-pooled path.
+
+Release has two stages:
+
+1. **Synchronous before the response:** mark the resource `REVOKING`, run
+   `ALTER ROLE ... NOLOGIN`, revoke schema `USAGE`/`CREATE`, terminate every
+   backend belonging to the old role, and confirm none remain. Uncommitted
+   transactions roll back when those backends terminate. The slot row is then
+   deleted and the resource becomes `RECYCLING`.
+2. **Asynchronous after the response:** a worker drops the old schema and role,
+   creates the next schema/role/password, reapplies the group's requested
+   privileges, and self-checks the new resource before marking it `READY`.
+
+If synchronous revocation or backend termination fails, release fails and the
+resource remains `REVOKING` for retry by release, TTL reclamation or the
+sweeper. It is not reported as successfully released. Release, acquire/provision
+failure cleanup and TTL recovery all use this same pooled revocation path.
+
+Pool administration and the exact Prometheus alert expressions are described
+in [Metrics & Monitoring](../administration/metrics.md#postgresql-pool-metrics).
+The ROOT-only list/discard endpoints are in the
+[API Reference](../api-reference.md#postgresql-empty-pool-administration).
+
 ## Instance gauges
 
 The agent's heartbeat probe (default every 10s) collects two numeric
@@ -186,9 +300,35 @@ necessarily the gauges' collection time; there is currently no separate gauges
 timestamp. Collection failures are logged on the agent and do not change the
 health probe's verdict.
 
+## Management connection pools
+
+Each registered instance has three independent Hikari pools. Foreground
+acquire/release/snapshot and slot-level probes use the **admin** pool;
+background empty-pool `RECYCLE`/`DISCARD` cleanup, next-generation shell
+creation, and self-checks use the **worker** pool; instance health probes use
+the single-connection **probe** pool. A busy worker pool therefore cannot
+consume foreground capacity, and an exhausted admin pool cannot block health
+probes.
+
+| Environment variable | Default | Validation |
+| --- | --- | --- |
+| `KAILASH_PLUGIN_PG_POOL_SIZE` | `8` | Must be at least `3` |
+| `KAILASH_PLUGIN_PG_WORKER_POOL_SIZE` | `8` | Must be greater than `0` |
+
+The per-instance budget is `pool-size + worker-pool-size + 1` probe
+connection (17 with defaults). Account for every agent replica and other
+clients against PostgreSQL's `max_connections` before increasing either
+setting. Pooled release and background recycle completion do not wait for
+the instance row lock; resource row locks and conditional updates still
+protect state transitions. During instance address rotation, old-address
+cleanup keeps using the old handle's worker pool; next-generation creation
+and self-checks use the new handle's worker pool. Old pools close after
+their last outstanding lease is returned.
+
 ## Notes
 
-- **Snapshots** capture the schema's full structure (`pg_dump --schema-only`:
+- **Snapshots** are not supported by the empty pool. Use the non-pooled path
+  for snapshot acquires. Snapshots capture the schema's full structure (`pg_dump --schema-only`:
   identity columns, constraints, indexes, views, custom types, generated
   columns, comments) plus row data via COPY — not credentials or roles, and
   not privileges either: the export keeps `--no-privileges`, so grants to
@@ -210,5 +350,7 @@ health probe's verdict.
 - **`createSchemaPrivilege` in a group**: the role is shared, so any one slot
   in the group requesting the privilege grants it to the whole group (the
   grant is idempotent); it disappears with the role at deprovision.
-- Release drops the schema and, for the last slot of a group, the role —
-  nothing is left behind on the instance.
+- Non-pooled release drops the schema and, for the last slot of a credential
+  group, the role. Pooled release synchronously revokes access first, then a
+  worker asynchronously drops and rebuilds the schema/role as described in
+  [Empty resource pool](#empty-resource-pool).

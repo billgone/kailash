@@ -34,6 +34,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.env.StandardEnvironment;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -267,6 +268,17 @@ class EmbeddedAgentHostConfigurationTest {
             });
 
     Mockito.verify(facade, Mockito.times(1)).registerEmbedded(Mockito.any());
+  }
+
+  @Test
+  @DisplayName("embedded host assembly passes the injected PG pool size without a driver default")
+  void embeddedHostAssemblyUsesInjectedPgPoolSize() {
+    EmbeddedAgentHost host =
+        new EmbeddedAgentHostConfiguration()
+            .embeddedAgentHost(null, null, null, null, null, null, 13, 6);
+
+    assertThat(ReflectionTestUtils.getField(host, "pgPoolSize")).isEqualTo(13);
+    assertThat(ReflectionTestUtils.getField(host, "pgWorkerPoolSize")).isEqualTo(6);
   }
 
   @Test

@@ -83,6 +83,10 @@ import static org.mockito.Mockito.when;
 
 @SuppressWarnings("PMD.CouplingBetweenObjects")
 class RedisPinnedSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(RedisPinnedSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_NAME = "ut-redis-b";
   private static final String PROXY_ENDPOINT = "redis://127.0.0.1:1";

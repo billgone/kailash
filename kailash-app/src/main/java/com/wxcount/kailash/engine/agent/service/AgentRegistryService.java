@@ -31,6 +31,18 @@ public class AgentRegistryService {
 
   public void upsertAgent(
       String agentId, String pool, String tenantId, String site, double weight, Instant now) {
+    upsertAgent(agentId, pool, tenantId, site, weight, now, null, null);
+  }
+
+  public void upsertAgent(
+      String agentId,
+      String pool,
+      String tenantId,
+      String site,
+      double weight,
+      Instant now,
+      Boolean poolEmptyEnabled,
+      Boolean poolInitializedEnabled) {
     AgentEntity agent = agentRepository.findById(agentId).orElseGet(AgentEntity::new);
     agent.setAgentId(agentId);
     agent.setLastHeartbeatAt(now);
@@ -38,6 +50,8 @@ public class AgentRegistryService {
     agent.setTenantId(tenantId);
     agent.setSite(site);
     agent.setWeight(weight);
+    agent.setPoolEmptyEnabled(poolEmptyEnabled);
+    agent.setPoolInitializedEnabled(poolInitializedEnabled);
     if (agent.getRegisteredAt() == null) {
       agent.setRegisteredAt(now);
     }

@@ -33,6 +33,8 @@ public final class EmbeddedAgentHost implements DisposableBean {
   private final ProductVersion engineVersion;
   private final AgentDriverRegistry drivers;
   private final LocalAgentInstanceCatalog catalog;
+  private final int pgPoolSize;
+  private final int pgWorkerPoolSize;
 
   private ScheduledExecutorService scheduler;
 
@@ -42,13 +44,28 @@ public final class EmbeddedAgentHost implements DisposableBean {
       EmbeddedAgentHostConfiguration.EmbeddedAgentConfig config,
       ProductVersion engineVersion,
       AgentDriverRegistry drivers,
-      LocalAgentInstanceCatalog catalog) {
+      LocalAgentInstanceCatalog catalog,
+      int pgPoolSize) {
+    this(facade, properties, config, engineVersion, drivers, catalog, pgPoolSize, 4);
+  }
+
+  public EmbeddedAgentHost(
+      AgentRegistryFacade facade,
+      EmbeddedAgentProperties properties,
+      EmbeddedAgentHostConfiguration.EmbeddedAgentConfig config,
+      ProductVersion engineVersion,
+      AgentDriverRegistry drivers,
+      LocalAgentInstanceCatalog catalog,
+      int pgPoolSize,
+      int pgWorkerPoolSize) {
     this.facade = facade;
     this.properties = properties;
     this.config = config;
     this.engineVersion = engineVersion;
     this.drivers = drivers;
     this.catalog = catalog;
+    this.pgPoolSize = pgPoolSize;
+    this.pgWorkerPoolSize = pgWorkerPoolSize;
   }
 
   @EventListener(ApplicationReadyEvent.class)
@@ -83,9 +100,43 @@ public final class EmbeddedAgentHost implements DisposableBean {
                         instance.getCapacity(),
                         instance.getSite(),
                         instance.getWeight(),
-                        supportedVersionsOf(instance.getCategory())))
+                        supportedVersionsOf(instance.getCategory()),
+                        capabilitiesOf(instance.getCategory()),
+                        poolOf(instance),
+                        instance.getPoolEndpoint(),
+                        "postgresql".equals(instance.getCategory()) ? pgPoolSize : null,
+                        "postgresql".equals(instance.getCategory()) ? pgWorkerPoolSize : null))
             .toList();
-    return new AgentMessages.RegisterRequest(engineVersion.toString(), instances);
+    return new AgentMessages.RegisterRequest(
+        engineVersion.toString(),
+        instances,
+        new AgentMessages.RegisterRequest.PoolSwitches(
+            new AgentMessages.RegisterRequest.LayerSwitch(
+                config.properties().getPool().getEmpty().isEnabled()),
+            new AgentMessages.RegisterRequest.LayerSwitch(
+                config.properties().getPool().getInitialized().isEnabled())));
+  }
+
+  private List<String> capabilitiesOf(String category) {
+    return drivers
+        .tryGet(category)
+        .map(driver -> driver.capabilities().stream().map(Enum::name).toList())
+        .orElseGet(List::of);
+  }
+
+  private AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration poolOf(
+      AgentInstanceProperties.Instance instance) {
+    if (instance.getPool() == null) {
+      return null;
+    }
+    return new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+        instance.getPool().getCapacity(),
+        instance.getPool().getWarmup().stream()
+            .map(
+                group ->
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        group.getSchemaSuffix(), group.isCreateSchemaPrivilege(), group.getCount()))
+            .toList());
   }
 
   private List<String> supportedVersionsOf(String category) {

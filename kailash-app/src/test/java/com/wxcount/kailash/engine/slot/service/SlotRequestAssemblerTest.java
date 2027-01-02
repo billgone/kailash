@@ -12,6 +12,8 @@ import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.plugin.redis.RedisConnection;
 import com.wxcount.kailash.plugin.redis.RedisSpecModule;
+import com.wxcount.kailash.sdk.dto.PoolAction;
+import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
@@ -48,6 +50,28 @@ class SlotRequestAssemblerTest {
     entity.setCreatedAt(Instant.parse("2026-09-20T00:00:00Z"));
     entity.setExpiresAt(Instant.parse("2026-09-20T01:00:00Z"));
     return entity;
+  }
+
+  @Test
+  void pooledRequestsCarryCorrelationIdsAndLegacyOverloadsLeaveThemNull() {
+    SlotEntity slot = entityWithoutConnection("pool-log");
+    slot.setPoolResourceId("pool-log");
+    slot.setPoolResourceGeneration(4L);
+
+    ShellRequest shell =
+        assembler.shellRequestOf(
+            slot, PoolAction.REVOKE, 2L, null, null, null, "req-log", "op-log", "agent-log");
+    SeedRequest seed = assembler.seedRequestOf(slot, 2L, "req-log", "op-log", "agent-log");
+
+    assertThat(shell.requestId()).isEqualTo("req-log");
+    assertThat(shell.operationId()).isEqualTo("op-log");
+    assertThat(shell.agentId()).isEqualTo("agent-log");
+    assertThat(seed.requestId()).isEqualTo("req-log");
+    assertThat(seed.operationId()).isEqualTo("op-log");
+    assertThat(seed.agentId()).isEqualTo("agent-log");
+    assertThat(assembler.shellRequestOf(slot, PoolAction.REVOKE, 2L, null, null, null).requestId())
+        .isNull();
+    assertThat(assembler.seedRequestOf(slot, 2L).requestId()).isNull();
   }
 
   @Test
@@ -91,7 +115,8 @@ class SlotRequestAssemblerTest {
 
   @Test
   @DisplayName(
-      "toSlotForProbe (probe exit): null-connection row still assembles (transitional read allowed)")
+      "toSlotForProbe (probe exit): null-connection row still assembles (transitional read"
+          + " allowed)")
   void toSlotForProbe_nullConnection_stillAssembles() {
     SlotEntity entity = entityWithoutConnection("kg-nocx-probe");
 
@@ -106,7 +131,8 @@ class SlotRequestAssemblerTest {
 
   @Test
   @DisplayName(
-      "toSlotForProbe: connection passes through and urls stay empty (probe SPI reads none of them)")
+      "toSlotForProbe: connection passes through and urls stay empty (probe SPI reads none of"
+          + " them)")
   void toSlotForProbe_connectionPassthrough_urlsEmpty() {
     SlotEntity entity = entityWithoutConnection("kg-probe-cx");
     entity.setStatus(SlotStatus.PROVISIONED);
@@ -117,6 +143,199 @@ class SlotRequestAssemblerTest {
     assertThat(slot.connection())
         .isEqualTo(new RedisConnection("redis", "127.0.0.1", 6379, 3, "kg_ab12cd34"));
     assertThat(slot.urls()).isEmpty();
+  }
+
+  @Test
+  void ordinaryShellRequestOmitsAllPoolFieldsEvenForPooledSlot() {
+    SlotEntity entity = pooledRedisEntity();
+
+    ShellRequest request = assembler.shellRequestOf(entity);
+
+    assertThat(request.slotId()).isEqualTo(entity.getSlotId());
+    assertThat(request.poolAction()).isNull();
+    assertThat(request.poolResourceId()).isNull();
+    assertThat(request.poolGeneration()).isNull();
+    assertThat(request.poolAttempt()).isNull();
+    assertThat(request.poolNextSchema()).isNull();
+    assertThat(request.poolNextRole()).isNull();
+    assertThat(request.poolNextPassword()).isNull();
+  }
+
+  @Test
+  void pooledShellRequestCarriesActionAttemptAndRecycleIdentity() {
+    SlotEntity entity = pooledRedisEntity();
+
+    ShellRequest request =
+        assembler.shellRequestOf(
+            entity, PoolAction.RECYCLE, 3L, "kp_next", "kp_role", "next-secret");
+
+    assertThat(request.slotId()).isEqualTo("pool-resource");
+    assertThat(request.poolAction()).isEqualTo(PoolAction.RECYCLE);
+    assertThat(request.poolResourceId()).isEqualTo("pool-resource");
+    assertThat(request.poolGeneration()).isEqualTo(4L);
+    assertThat(request.poolAttempt()).isEqualTo(3L);
+    assertThat(request.poolNextSchema()).isEqualTo("kp_next");
+    assertThat(request.poolNextRole()).isEqualTo("kp_role");
+    assertThat(request.poolNextPassword()).isEqualTo("next-secret");
+  }
+
+  @Test
+  void pooledRevokeAndDiscardRejectNextGenerationFields() {
+    SlotEntity entity = pooledRedisEntity();
+    for (PoolAction action : List.of(PoolAction.REVOKE, PoolAction.DISCARD)) {
+      ShellRequest request = assembler.shellRequestOf(entity, action, 3L, null, null, null);
+      assertThat(request.poolAction()).isEqualTo(action);
+      assertThat(request.poolNextSchema()).isNull();
+      assertThatThrownBy(
+              () -> assembler.shellRequestOf(entity, action, 3L, "kp_next", "kp_role", "secret"))
+          .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+          .hasMessageContaining("must not carry next-generation fields");
+    }
+  }
+
+  @Test
+  void pooledShellRequestRejectsIncompleteAssembly() {
+    SlotEntity ordinary = redisEntity("ordinary");
+    assertThatThrownBy(
+            () -> assembler.shellRequestOf(ordinary, PoolAction.REVOKE, 1L, null, null, null))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+        .hasMessageContaining("no pool resource identity");
+    assertThatThrownBy(
+            () ->
+                assembler.shellRequestOf(
+                    pooledRedisEntity(), PoolAction.RECYCLE, 1L, null, null, null))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+        .hasMessageContaining("complete next-generation identity");
+  }
+
+  @Test
+  void seedRequestsUseExplicitPooledOverload() {
+    SlotEntity entity = pooledRedisEntity();
+    SeedRequest ordinary = assembler.seedRequestOf(entity);
+    assertThat(ordinary.slotId()).isEqualTo(entity.getSlotId());
+    assertThat(ordinary.poolResourceId()).isNull();
+    assertThat(ordinary.poolGeneration()).isNull();
+    assertThat(ordinary.poolAttempt()).isNull();
+
+    SeedRequest pooled = assembler.seedRequestOf(entity, 5L);
+    assertThat(pooled.slotId()).isEqualTo("pool-resource");
+    assertThat(pooled.poolResourceId()).isEqualTo("pool-resource");
+    assertThat(pooled.poolGeneration()).isEqualTo(4L);
+    assertThat(pooled.poolAttempt()).isEqualTo(5L);
+  }
+
+  @Test
+  void pooledInlineSeedCarriesWriteBackIdentityAndCorrelationIds() {
+    SlotEntity slot = pooledRedisEntity();
+    slot.setConnection(new RedisConnection("redis", "127.0.0.1", 6379, 3, "kg_ab12cd34"));
+    var instance =
+        new com.wxcount.kailash.sdk.dto.InstanceHandle(
+            "redis-1", "redis", null, null, null, null, null);
+    var out =
+        new com.wxcount.kailash.sdk.driver.AcquireResult(
+            new SlotCredentials("slot-user", "pw", null),
+            "final-resource",
+            slot.getConnection(),
+            "write-back-resource",
+            9L,
+            6L);
+
+    SeedRequest legacy = assembler.seedRequestOf(slot, out, instance, 6L);
+    assertThat(legacy.slotId()).isEqualTo("write-back-resource");
+    assertThat(legacy.resourceName()).isEqualTo("final-resource");
+    assertThat(legacy.slotCredentials()).isEqualTo(out.credentials());
+    assertThat(legacy.connection()).isEqualTo(out.connection());
+    assertThat(legacy.instance()).isSameAs(instance);
+    assertThat(legacy.poolResourceId()).isEqualTo("write-back-resource");
+    assertThat(legacy.poolGeneration()).isEqualTo(9L);
+    assertThat(legacy.poolAttempt()).isEqualTo(6L);
+    assertThat(legacy.requestId()).isNull();
+    assertThat(legacy.operationId()).isNull();
+    assertThat(legacy.agentId()).isNull();
+
+    SeedRequest correlated =
+        assembler.seedRequestOf(slot, out, instance, 6L, "req-inline", "op-inline", "agent-inline");
+    assertThat(correlated.requestId()).isEqualTo("req-inline");
+    assertThat(correlated.operationId()).isEqualTo("op-inline");
+    assertThat(correlated.agentId()).isEqualTo("agent-inline");
+  }
+
+  @Test
+  void pooledInlineSeedRejectsMissingIdentityAndNonPositiveAttempt() {
+    SlotEntity slot = pooledRedisEntity();
+    var instance =
+        new com.wxcount.kailash.sdk.dto.InstanceHandle(
+            "redis-1", "redis", null, null, null, null, null);
+    var valid =
+        new com.wxcount.kailash.sdk.driver.AcquireResult(
+            null, "final-resource", null, "resource", 9L, 6L);
+    for (var invalid :
+        List.of(
+            new com.wxcount.kailash.sdk.driver.AcquireResult(
+                null, "final-resource", null, null, 9L, 6L),
+            new com.wxcount.kailash.sdk.driver.AcquireResult(
+                null, "final-resource", null, "resource", null, 6L))) {
+      assertThatThrownBy(() -> assembler.seedRequestOf(slot, invalid, instance, 6L))
+          .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+          .hasMessageContaining("pooled inline seed requires write-back identity and poolAttempt");
+    }
+    for (Long attempt : new Long[] {null, 0L, -1L}) {
+      assertThatThrownBy(() -> assembler.seedRequestOf(slot, valid, instance, attempt))
+          .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+          .hasMessageContaining("pooled inline seed requires write-back identity and poolAttempt");
+    }
+  }
+
+  @Test
+  void pooledRequestsRejectMissingGenerationAndNonPositiveAttempt() {
+    SlotEntity missingGeneration = pooledRedisEntity();
+    missingGeneration.setPoolResourceGeneration(null);
+    assertThatThrownBy(() -> assembler.seedRequestOf(missingGeneration, 1L))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+        .hasMessageContaining("pooled seed requires resource identity");
+    assertThatThrownBy(
+            () ->
+                assembler.shellRequestOf(
+                    missingGeneration, PoolAction.REVOKE, 1L, null, null, null))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+        .hasMessageContaining("no pool resource identity");
+    SlotEntity slot = pooledRedisEntity();
+    for (Long attempt : new Long[] {null, 0L, -1L}) {
+      assertThatThrownBy(() -> assembler.seedRequestOf(slot, attempt))
+          .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+          .hasMessageContaining("pooled seed requires resource identity");
+      assertThatThrownBy(
+              () -> assembler.shellRequestOf(slot, PoolAction.REVOKE, attempt, null, null, null))
+          .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+          .hasMessageContaining("poolAction and a positive poolAttempt are required");
+    }
+    assertThatThrownBy(() -> assembler.shellRequestOf(slot, null, 1L, null, null, null))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class)
+        .hasMessageContaining("poolAction and a positive poolAttempt are required");
+  }
+
+  @Test
+  void poolAttemptOneIsAcceptedByShellSeedAndInlineSeed() {
+    SlotEntity slot = pooledRedisEntity();
+    ShellRequest shell = assembler.shellRequestOf(slot, PoolAction.REVOKE, 1L, null, null, null);
+    SeedRequest seed = assembler.seedRequestOf(slot, 1L);
+    var instance =
+        new com.wxcount.kailash.sdk.dto.InstanceHandle(
+            "redis-1", "redis", null, null, null, null, null);
+    var out =
+        new com.wxcount.kailash.sdk.driver.AcquireResult(
+            null, "final-resource", null, "resource", 1L, 1L);
+    SeedRequest inline = assembler.seedRequestOf(slot, out, instance, 1L);
+    assertThat(shell.poolAttempt()).isEqualTo(1L);
+    assertThat(seed.poolAttempt()).isEqualTo(1L);
+    assertThat(inline.poolAttempt()).isEqualTo(1L);
+  }
+
+  private static SlotEntity pooledRedisEntity() {
+    SlotEntity entity = redisEntity("slot-pooled");
+    entity.setPoolResourceId("pool-resource");
+    entity.setPoolResourceGeneration(4L);
+    return entity;
   }
 
   @Test

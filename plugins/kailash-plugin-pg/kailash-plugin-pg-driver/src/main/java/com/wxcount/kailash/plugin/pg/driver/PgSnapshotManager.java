@@ -17,6 +17,7 @@ import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -62,12 +63,32 @@ final class PgSnapshotManager {
   }
 
   static SchemaDdlSource defaultSchemaDdlSource(PgPluginProperties properties) {
-    return (instance, schema, serverMajor) ->
-        new PgDumpClient(properties.getDumpBinary()).dumpSchema(instance, schema, serverMajor);
+    return (instance, schema, serverMajor, slotRole) ->
+        new PgDumpClient(properties.getDumpBinary())
+            .dumpSchema(instance, schema, serverMajor, slotRole);
   }
 
+  @SuppressWarnings({
+    "PMD.NcssCount",
+    "PMD.UnusedLocalVariable"
+  })
+  @SuppressFBWarnings(
+      value = "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
+      justification =
+          "Role names are quoted and schema/sequence names pass PgIdentifierValidator before SQL assembly")
   String snapshot(ShellRequest req) {
     String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    String slotRole = req.slotUsername();
+    if (slotRole == null || slotRole.isEmpty()) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID, "slotUsername must not be blank");
+    }
+    if (slotRole.getBytes(StandardCharsets.UTF_8).length > 63) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "slotUsername must be at most 63 UTF-8 bytes when quoted");
+    }
+    String quotedSlotRole = "\"" + slotRole.replace("\"", "\"\"") + "\"";
     String ref = SNAPSHOT_REF_PREFIX + UUID.randomUUID();
     Map<String, String> tableDumps = new ConcurrentHashMap<>();
     Map<String, PgSequenceState> sequences = new ConcurrentHashMap<>();
@@ -75,97 +96,122 @@ final class PgSnapshotManager {
     PgFkTopoPlanner.FkTopoPlan topoPlan;
 
     InstanceHandle instance = PgInstanceConnections.requireShellInstance(req);
-    JdbcTemplate jdbc = connections.forInstance(instance);
+    PgInstanceConnections.ConnectionLease lease = connections.leaseInstance(instance);
+    try {
+      JdbcTemplate jdbc = lease.jdbc();
 
-    String schemaDdl = schemaDdlSource.dump(instance, schema, queryServerMajor(jdbc));
+      String schemaDdl = schemaDdlSource.dump(instance, schema, queryServerMajor(jdbc), slotRole);
 
-    DataSource dataSource =
-        Objects.requireNonNull(
-            jdbc.getDataSource(),
-            "JdbcTemplate DataSource is null (instance connection not initialized?)");
-    try (Connection conn = dataSource.getConnection()) {
-      CopyManager copyManager = conn.unwrap(PGConnection.class).getCopyAPI();
+      DataSource dataSource =
+          Objects.requireNonNull(
+              jdbc.getDataSource(),
+              "JdbcTemplate DataSource is null (instance connection not initialized?)");
+      try (Connection conn = dataSource.getConnection()) {
+        boolean autoCommit = conn.getAutoCommit();
 
-      List<String> tables =
-          jdbc.queryForList(
-              "SELECT c.relname FROM pg_class c"
-                  + " JOIN pg_namespace n ON n.oid = c.relnamespace"
-                  + " WHERE n.nspname = ? AND c.relkind = 'r'"
-                  + " ORDER BY c.relname",
-              String.class,
-              schema);
+        try (SnapshotConnectionCleanup cleanup = new SnapshotConnectionCleanup(conn, autoCommit)) {
+          conn.setAutoCommit(false);
+          CopyManager copyManager = conn.unwrap(PGConnection.class).getCopyAPI();
 
-      topoPlan = PgFkTopoPlanner.plan(jdbc, schema, tables);
+          List<String> tables =
+              jdbc.queryForList(
+                  "SELECT c.relname FROM pg_class c"
+                      + " JOIN pg_namespace n ON n.oid = c.relnamespace"
+                      + " WHERE n.nspname = ? AND c.relkind = 'r'"
+                      + " ORDER BY c.relname",
+                  String.class,
+                  schema);
 
-      for (String table : tables) {
+          topoPlan = PgFkTopoPlanner.plan(jdbc, schema, tables);
 
-        PgIdentifierValidator.validate(table, "table");
-        String qualifiedName = schema + "." + table;
-        StringWriter writer = new StringWriter();
-        copyManager.copyOut(
-            "COPY " + qualifiedName + " TO STDOUT WITH (FORMAT csv, HEADER)", writer);
-        tableDumps.put(table, writer.toString());
-      }
+          try (Statement statement = conn.createStatement()) {
 
-      List<String> seqNames =
-          jdbc.queryForList(
-              "SELECT sequencename FROM pg_sequences WHERE schemaname = ? ORDER BY sequencename",
-              String.class,
-              schema);
-      for (String seqName : seqNames) {
+            statement.execute("SET LOCAL ROLE " + quotedSlotRole);
 
-        PgIdentifierValidator.validate(seqName, "sequence");
-        Map<String, Object> row =
-            jdbc.queryForMap("SELECT last_value, is_called FROM " + schema + "." + seqName);
-        Object lastValue = row.get("last_value");
-        long value = lastValue == null ? 0L : ((Number) lastValue).longValue();
-        Object calledValue = row.get("is_called");
-        boolean called =
-            calledValue instanceof Boolean b
-                ? b
-                : Boolean.parseBoolean(String.valueOf(calledValue));
-        sequences.put(seqName, new PgSequenceState(value, called));
-      }
-    } catch (SQLException | DataAccessException | IOException e) {
-      log.error(
-          "[pg-driver] snapshot failed, slotId={}, schema={}, tables={}, seqs={}",
-          req.slotId(),
-          schema,
-          tableDumps.size(),
-          sequences.size(),
-          e);
-      throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
-    }
+            for (String table : tables) {
 
-    PgSnapshot snap =
-        new PgSnapshot(
+              PgIdentifierValidator.validate(table, "table");
+              String qualifiedName = schema + "." + table;
+              StringWriter writer = new StringWriter();
+              copyManager.copyOut(
+                  "COPY " + qualifiedName + " TO STDOUT WITH (FORMAT csv, HEADER)", writer);
+              tableDumps.put(table, writer.toString());
+            }
+
+            List<String> seqNames =
+                jdbc.queryForList(
+                    "SELECT sequencename FROM pg_sequences WHERE schemaname = ? ORDER BY sequencename",
+                    String.class,
+                    schema);
+            for (String seqName : seqNames) {
+              PgIdentifierValidator.validate(seqName, "sequence");
+              try (ResultSet rows =
+                  statement.executeQuery(
+                      "SELECT last_value, is_called FROM " + schema + "." + seqName)) {
+                if (!rows.next()) {
+                  throw new InternalErrorException(
+                      SlotErrorCode.SNAPSHOT_FAILED,
+                      "sequence query returned no row: " + schema + "." + seqName);
+                }
+                Object lastValue = rows.getObject("last_value");
+                long value = lastValue == null ? 0L : ((Number) lastValue).longValue();
+                Object calledValue = rows.getObject("is_called");
+                boolean called =
+                    calledValue instanceof Boolean b
+                        ? b
+                        : Boolean.parseBoolean(String.valueOf(calledValue));
+                sequences.put(seqName, new PgSequenceState(value, called));
+              }
+            }
+          }
+        }
+      } catch (SQLException | DataAccessException | IOException e) {
+        logCleanupFailures(e, req, schema);
+        log.error(
+            "[pg-driver] snapshot failed, slotId={}, schema={}, tables={}, seqs={}",
             req.slotId(),
             schema,
-            tableDumps,
-            sequences,
-            topoPlan.insertOrder(),
-            schemaDdl,
-            topoPlan.cycleBatches());
+            tableDumps.size(),
+            sequences.size(),
+            e);
+        throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
+      } catch (RuntimeException | Error e) {
+        logCleanupFailures(e, req, schema);
+        throw e;
+      }
 
-    try {
-      snapshotStore.save(ref, PgSnapshotCodec.encode(snap));
-    } catch (SnapshotStoreException e) {
-      log.error(
-          "[pg-driver] snapshot payload save failed, slotId={}, ref={}", req.slotId(), ref, e);
-      throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
+      PgSnapshot snap =
+          new PgSnapshot(
+              req.slotId(),
+              schema,
+              tableDumps,
+              sequences,
+              topoPlan.insertOrder(),
+              schemaDdl,
+              topoPlan.cycleBatches());
+
+      try {
+        snapshotStore.save(ref, PgSnapshotCodec.encode(snap));
+      } catch (SnapshotStoreException e) {
+        log.error(
+            "[pg-driver] snapshot payload save failed, slotId={}, ref={}", req.slotId(), ref, e);
+        throw new InternalErrorException(SlotErrorCode.SNAPSHOT_FAILED, e);
+      }
+      log.info(
+          "[pg-driver] snapshot slotId={}, schema={}, ref={}, tables={}, seqs={}, ddlBytes={},"
+              + " insertOrder={}, cycleBatches={}",
+          req.slotId(),
+          schema,
+          ref,
+          tableDumps.size(),
+          sequences.size(),
+          schemaDdl == null ? 0 : schemaDdl.length(),
+          topoPlan.insertOrder(),
+          topoPlan.cycleBatches() == null ? 0 : topoPlan.cycleBatches().size());
+      return ref;
+    } finally {
+      lease.close();
     }
-    log.info(
-        "[pg-driver] snapshot slotId={}, schema={}, ref={}, tables={}, seqs={}, ddlBytes={},"
-            + " insertOrder={}, cycleBatches={}",
-        req.slotId(),
-        schema,
-        ref,
-        tableDumps.size(),
-        sequences.size(),
-        schemaDdl == null ? 0 : schemaDdl.length(),
-        topoPlan.insertOrder(),
-        topoPlan.cycleBatches() == null ? 0 : topoPlan.cycleBatches().size());
-    return ref;
   }
 
   private static int queryServerMajor(JdbcTemplate jdbc) {
@@ -430,6 +476,52 @@ final class PgSnapshotManager {
               snapshotRef,
               closeEx);
         }
+      }
+    }
+  }
+
+  private static void logCleanupFailures(Throwable failure, ShellRequest req, String schema) {
+    for (Throwable suppressed : failure.getSuppressed()) {
+      if (suppressed instanceof InternalErrorException
+          && suppressed.getCause() instanceof SQLException) {
+        log.warn(
+            "[pg-driver] snapshot cleanup failed after body failure, slotId={}, schema={}",
+            req.slotId(),
+            schema,
+            suppressed);
+      }
+    }
+  }
+
+  private static final class SnapshotConnectionCleanup implements AutoCloseable {
+    private final Connection connection;
+    private final boolean autoCommit;
+
+    private SnapshotConnectionCleanup(Connection connection, boolean autoCommit) {
+      this.connection = connection;
+      this.autoCommit = autoCommit;
+    }
+
+    @Override
+    public void close() {
+      SQLException failure = null;
+      try {
+        connection.rollback();
+      } catch (SQLException e) {
+        failure = e;
+      }
+      try {
+        connection.setAutoCommit(autoCommit);
+      } catch (SQLException e) {
+        if (failure == null) {
+          failure = e;
+        } else {
+          failure.addSuppressed(e);
+        }
+      }
+      if (failure != null) {
+        throw new InternalErrorException(
+            SlotErrorCode.SNAPSHOT_FAILED, "snapshot connection cleanup failed", failure);
       }
     }
   }

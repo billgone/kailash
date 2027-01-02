@@ -1,5 +1,6 @@
 import ApiClient from '../ApiClient';
 import DemoSeedSpec from './DemoSeedSpec';
+import PoolSpec from './PoolSpec';
 import SlotCredentials from './SlotCredentials';
 
 class DemoSlotSpec {
@@ -31,6 +32,9 @@ class DemoSlotSpec {
             }
             if (data.hasOwnProperty('label')) {
                 obj['label'] = ApiClient.convertToType(data['label'], 'String');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -75,6 +79,10 @@ class DemoSlotSpec {
             throw new Error("Expected the field `label` to be a primitive type in the JSON string but got " + data['label']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -101,6 +109,8 @@ DemoSlotSpec.prototype['callerRun'] = undefined;
 DemoSlotSpec.prototype['category'] = 'demo';
 
 DemoSlotSpec.prototype['label'] = undefined;
+
+DemoSlotSpec.prototype['pool'] = undefined;
 
 DemoSlotSpec.prototype['precreateResource'] = undefined;
 

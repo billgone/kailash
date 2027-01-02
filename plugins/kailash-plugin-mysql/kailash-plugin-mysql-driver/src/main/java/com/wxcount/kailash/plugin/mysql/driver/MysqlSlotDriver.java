@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.plugin.mysql.driver;
 
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.kailash.plugin.mysql.MysqlConnection;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
@@ -17,13 +18,18 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.slot.CredentialGroupMembership;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import com.wxcount.kailash.sdk.spi.SnapshotStore;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.util.Collection;
 import java.util.List;
 import java.util.OptionalInt;
 import java.util.function.Function;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 @SuppressWarnings("PMD.CouplingBetweenObjects")
+@Slf4j
 public class MysqlSlotDriver implements SlotDriver {
 
   static final String CATEGORY_ID = "mysql";
@@ -38,10 +44,9 @@ public class MysqlSlotDriver implements SlotDriver {
 
   private final MysqlProbe probe;
 
-  private static java.sql.Connection driverManagerSeedConnection(SeedRequest req)
-      throws java.sql.SQLException {
+  private static Connection driverManagerSeedConnection(SeedRequest req) throws SQLException {
     MysqlConnection connection = (MysqlConnection) req.connection();
-    return java.sql.DriverManager.getConnection(
+    return DriverManager.getConnection(
         connection.deriveUrls(req.slotCredentials()).get("jdbcAuth"));
   }
 
@@ -170,42 +175,208 @@ public class MysqlSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
-    return lifecycle.acquire(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
+    AcquireResult result;
+    try {
+      result = lifecycle.acquire(req);
+    } catch (RuntimeException | Error e) {
+      logLifecycle(
+          "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    }
+    logLifecycle(
+        "acquire",
+        req,
+        result.resourceName(),
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
+    return result;
   }
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
-    lifecycle.provision(req, payload);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      lifecycle.provision(req, payload);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "provision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void deprovision(ShellRequest req) {
-    lifecycle.deprovision(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      lifecycle.deprovision(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public String snapshot(ShellRequest req) {
-    return snapshots.snapshot(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return snapshots.snapshot(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "snapshot",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
-    snapshots.restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshots.restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-    snapshots.restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshots.restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    snapshots.restoreCrossNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshots.restoreCrossNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    snapshots.restoreCrossNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshots.restoreCrossNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -216,21 +387,208 @@ public class MysqlSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
-    return probe.probeHealth(slot);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return probe.probeHealth(slot);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeHealth",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
-    return probe.probeStats(slot);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return probe.probeStats(slot);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeStats",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return probe.probeLogs(req, page, size, query);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return probe.probeLogs(req, page, size, query);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[mysql-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[mysql-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

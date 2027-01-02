@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.hatchet.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.hatchet.HatchetConnection;
 import com.wxcount.kailash.plugin.hatchet.HatchetSlotSpec;
@@ -24,6 +25,7 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -114,6 +116,8 @@ public class HatchetSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
 
     if (spec.requestedCredentials() != null) {
@@ -140,14 +144,25 @@ public class HatchetSlotDriver implements SlotDriver {
       String token = admin.mintToken(tenantId, slug).token();
 
       partitionAssigner.assignSchedulerPartition(req, tenantId);
-      log.info(
-          "[hatchet-driver] acquire ok: slotId={}, slug={}, tenantId={}",
-          req.slotId(),
-          slug,
-          tenantId);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[hatchet-driver] acquire ok: slotId={}, slug={}, tenantId={}",
+            req.slotId(),
+            slug,
+            tenantId);
+      }
 
+      logLifecycle(
+          "acquire",
+          req,
+          tenantId,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new AcquireResult(new SlotCredentials(null, null, token), tenantId, connection);
     } catch (InternalErrorException e) {
+      logLifecycle(
+          "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       if (SlotErrorCode.PROVISION_FAILED.equals(e.getErrorCode())) {
 
         cleanupPartialTenantQuietly(req, admin, tenantId, "acquire");
@@ -158,6 +173,8 @@ public class HatchetSlotDriver implements SlotDriver {
       cleanupPartialTenantQuietly(req, admin, tenantId, "acquire");
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
     } catch (RuntimeException e) {
+      logLifecycle(
+          "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[hatchet-driver] acquire failed: slotId={}, slug={}", req.slotId(), slug, e);
       cleanupPartialTenantQuietly(req, admin, tenantId, "acquire");
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
@@ -172,12 +189,14 @@ public class HatchetSlotDriver implements SlotDriver {
     try {
       revokeAllTokens(admin, req.slotId(), tenantId);
       deleteTenant(admin, req.slotId(), tenantId);
-      log.info(
-          "[hatchet-driver] {} failure self-cleanup ok (tokens revoked + tenant deleted):"
-              + " slotId={}, tenantId={}",
-          verb,
-          req.slotId(),
-          tenantId);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[hatchet-driver] {} failure self-cleanup ok (tokens revoked + tenant deleted):"
+                + " slotId={}, tenantId={}",
+            verb,
+            req.slotId(),
+            tenantId);
+      }
     } catch (RuntimeException cleanupEx) {
       log.warn(
           "[hatchet-driver] {} failure self-cleanup failed (partial tenant may remain, slug-collision"
@@ -208,33 +227,60 @@ public class HatchetSlotDriver implements SlotDriver {
       for (HatchetAdminClient.TokenInfo t : tokens) {
         admin.revokeToken(t.id());
       }
-      log.info(
-          "[hatchet-driver] reuse own partial tenant after slug conflict: slug={}, tenantId={},"
-              + " revokedTokens={}",
-          slug,
-          existing.id(),
-          tokens.size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[hatchet-driver] reuse own partial tenant after slug conflict: slug={}, tenantId={},"
+                + " revokedTokens={}",
+            slug,
+            existing.id(),
+            tokens.size());
+      }
       return existing.id();
     }
   }
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
 
+    logLifecycle(
+        "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
   }
 
   @Override
   public void deprovision(ShellRequest req) {
-    String tenantId = req.resourceName();
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      String tenantId = req.resourceName();
 
-    HatchetAdminClient admin =
-        instanceClients.adminFor(HatchetInstanceClients.requireShellInstance(req));
-    revokeAllTokens(admin, req.slotId(), tenantId);
-    deleteTenant(admin, req.slotId(), tenantId);
-    log.info(
-        "[hatchet-driver] deprovision ok (tokens revoked + tenant deleted): slotId={}, tenantId={}",
-        req.slotId(),
-        tenantId);
+      HatchetAdminClient admin =
+          instanceClients.adminFor(HatchetInstanceClients.requireShellInstance(req));
+      revokeAllTokens(admin, req.slotId(), tenantId);
+      deleteTenant(admin, req.slotId(), tenantId);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[hatchet-driver] deprovision ok (tokens revoked + tenant deleted): slotId={}, tenantId={}",
+            req.slotId(),
+            tenantId);
+      }
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   private void revokeAllTokens(HatchetAdminClient admin, String slotId, String tenantId) {
@@ -243,11 +289,13 @@ public class HatchetSlotDriver implements SlotDriver {
       tokens = admin.listTokens(tenantId);
     } catch (HatchetManagementException e) {
       if (e.getStatus() != null && e.getStatus() == 404) {
-        log.info(
-            "[hatchet-driver] tenant already gone (404 on listTokens = no tokens to"
-                + " revoke, target state reached): slotId={}, tenantId={}",
-            slotId,
-            tenantId);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[hatchet-driver] tenant already gone (404 on listTokens = no tokens to"
+                  + " revoke, target state reached): slotId={}, tenantId={}",
+              slotId,
+              tenantId);
+        }
         tokens = List.of();
       } else {
         log.error(
@@ -296,31 +344,101 @@ public class HatchetSlotDriver implements SlotDriver {
 
   @Override
   public String snapshot(ShellRequest req) {
-    return snapshotSupport.takeSnapshot(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return snapshotSupport.takeSnapshot(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "snapshot",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
-    snapshotSupport.restoreSame(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshotSupport.restoreSame(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    throw unsupported(
-        "hatchet does not support snapshot template distribution (snapshots are rollback-reset"
-            + " baselines, not replicable content; true tenant copy is tracked in docs/18)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "hatchet does not support snapshot template distribution (snapshots are rollback-reset"
+                + " baselines, not replicable content; true tenant copy is tracked in docs/18)");
+    logLifecycle(
+        "restoreCrossNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    throw unsupported(
-        "hatchet does not support snapshot template distribution (snapshots are rollback-reset"
-            + " baselines, not replicable content; true tenant copy is tracked in docs/18)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "hatchet does not support snapshot template distribution (snapshots are rollback-reset"
+                + " baselines, not replicable content; true tenant copy is tracked in docs/18)");
+    logLifecycle(
+        "restoreCrossNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
@@ -331,51 +449,105 @@ public class HatchetSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
     String tenantId = slot.resourceName();
 
     HatchetAdminClient admin = instanceClients.adminFor(requireInstance(slot));
     try (HatchetAdminSession session = admin.openSession()) {
       boolean present = session.findTenant(tenantId).isPresent();
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(
           slot.slotId(), slot.status(), present ? "UP" : "DOWN", Instant.now());
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error(
           "[hatchet-driver] probeHealth failed: slotId={}, tenantId={}",
           slot.slotId(),
           tenantId,
           e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "DOWN", Instant.now());
     }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
-    String tenantId = slot.resourceName();
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      String tenantId = slot.resourceName();
 
-    try (HatchetAdminSession session =
-        instanceClients.adminFor(requireInstance(slot)).openSession()) {
-      JsonNode queueMetrics = session.queueMetrics(tenantId);
-      JsonNode taskStats = session.taskStats(tenantId);
+      try (HatchetAdminSession session =
+          instanceClients.adminFor(requireInstance(slot)).openSession()) {
+        JsonNode queueMetrics = session.queueMetrics(tenantId);
+        JsonNode taskStats = session.taskStats(tenantId);
 
-      long backlog = 0;
-      JsonNode queues = queueMetrics.path("queues");
-      if (queues.isObject()) {
-        for (JsonNode q : queues) {
-          backlog +=
-              q.path("numQueued").asLong(0)
-                  + q.path("numRunning").asLong(0)
-                  + q.path("numPending").asLong(0);
+        long backlog = 0;
+        JsonNode queues = queueMetrics.path("queues");
+        if (queues.isObject()) {
+          for (JsonNode q : queues) {
+            backlog +=
+                q.path("numQueued").asLong(0)
+                    + q.path("numRunning").asLong(0)
+                    + q.path("numPending").asLong(0);
+          }
         }
+        Map<String, Object> extra = new ConcurrentHashMap<>();
+        extra.put("queueMetrics", jsonToMap(queueMetrics));
+        extra.put("taskStats", jsonToMap(taskStats));
+        return new ProbeResult.StatsProbe(slot.slotId(), backlog, "0b", extra);
       }
-      Map<String, Object> extra = new ConcurrentHashMap<>();
-      extra.put("queueMetrics", jsonToMap(queueMetrics));
-      extra.put("taskStats", jsonToMap(taskStats));
-      return new ProbeResult.StatsProbe(slot.slotId(), backlog, "0b", extra);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeStats",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
     }
   }
 
@@ -455,5 +627,135 @@ public class HatchetSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[hatchet-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[hatchet-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

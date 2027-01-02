@@ -78,6 +78,25 @@ public enum AuditEventType {
   USER_PASSWORD_CHANGE,
   /** Instance registration (detail_json: category + name + endpoint + version + capacity). */
   INSTANCE_REGISTER,
+  /**
+   * PostgreSQL pool prewarm start/completion/failure (resourceId + instance + generation +
+   * attempt).
+   */
+  POOL_PREWARM,
+  /**
+   * PostgreSQL pool resource recycled successfully or unsuccessfully (resourceId + instance +
+   * generation + attempt).
+   */
+  POOL_RECYCLE,
+  /** PostgreSQL pool resource physically discarded. */
+  POOL_DISCARD,
+  /** PostgreSQL instance disabled its empty pool; READY resources are revoked one by one. */
+  POOL_DISABLE,
+  /**
+   * PostgreSQL pool resource kept the same error beyond the threshold; alert only, never
+   * auto-delete.
+   */
+  POOL_UNRECOVERABLE,
   /** Instance deregistration (detail_json: category + name). */
   INSTANCE_DEREGISTER,
   /**

@@ -319,7 +319,18 @@ public enum SlotErrorCode implements StandardErrorCode {
     public boolean preserveRawMessage() {
       return true;
     }
-  };
+  },
+
+  /** PostgreSQL pool resource does not exist (404); used by the ROOT-only pool admin API. */
+  POOL_RESOURCE_NOT_FOUND("SLOT", 1027, "kailash.slot.pool_resource_not_found", 404) {
+    @Override
+    public boolean preserveRawMessage() {
+      return true;
+    }
+  },
+
+  /** The category does not implement the requested pooled action (501 Not Implemented). */
+  POOL_ACTION_UNSUPPORTED("SLOT", 1028, "kailash.slot.pool_action_unsupported", 501);
 
   private final String modulePrefix;
   private final int sequence;

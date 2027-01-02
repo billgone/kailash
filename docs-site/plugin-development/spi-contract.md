@@ -92,6 +92,10 @@ field must return a clear 400 rather than being ignored:
 - `timeoutSeconds` (required), `callerApp`, `callerRun` — audit metadata the
   consumer must fill in; you never read them in the driver.
 - `seed()` — the seed sub-spec; `null` means the category has no seed.
+- `pool` — optional `{ "empty": Boolean, "initialized": Boolean }`. Each value
+  is tri-state: `null` follows server and agent configuration, `false` disables
+  that layer for this acquire, and `true` requires it (no silent fallback to the
+  synchronous path). Pool selection is excluded from idempotency equivalence.
 
 ## `SpecModule` metadata { #the-specmodule-report }
 
@@ -255,14 +259,15 @@ public class YourSlotDriver implements SlotDriver {
 }
 ```
 
-That is the full contract surface: 23 methods, **19 abstract + four defaults**
-(three capability declarations — `supportsAgent()`,
-`performsInlineSeedProvision()`, `reconcile()` — plus the declaration hook
+That is the full contract surface: 25 methods, **20 abstract + five defaults**
+(four capability declarations — `supportsAgent()`,
+`performsInlineSeedProvision()`, `capabilities()`, `reconcile()` — plus the declaration hook
 `validateInstanceDeclaration()`). Every other method is abstract — "this
 category has no such step" is declared with an explicit empty method body
 (plus a comment saying so), never a silent inherited no-op. The defaults must
 also be explicit answers: `supportsAgent()` defaults to `true`,
-`performsInlineSeedProvision()` to `false`, and `reconcile()` to throwing
+`performsInlineSeedProvision()` to `false`, `capabilities()` to an empty set,
+and `reconcile()` to throwing
 `InternalErrorException` (`sys.illegal_state`, 500 — this category declares no
 reconcile capability; reconcile has no client-facing surface, so a hit means
 the engine's reconcile category list was configured beyond driver capability).
@@ -476,9 +481,9 @@ rather than advertising behavior it doesn't provide:
   Reuse a per-instance cached connection inside the probe rather than dialing
   fresh each time (rebuilding per probe is how connection leaks happen).
 
-### The four defaults { #the-two-defaults-supportsagent-and-reconcile }
+### The five defaults { #the-two-defaults-supportsagent-and-reconcile }
 
-Everything above is abstract. The interface carries four defaults: three
+Everything above is abstract. The interface carries five defaults: four
 capability declarations and one declaration-validation hook. Each default is
 an explicit answer, never a silent fallback:
 
@@ -505,6 +510,14 @@ an explicit answer, never a silent fallback:
   still leaves a row the sweeper can clean by the real resource name. Override
   to `true` only if your own `acquire` seeds inline; the engine then skips its
   follow-up provision to avoid loading the seed twice.
+- **`capabilities()`** (default `Set.of()`) — declares optional resource-pool
+  support as `DriverCapability.EMPTY_POOL` / `INITIALIZED_POOL`. PostgreSQL
+  currently returns only `EMPTY_POOL`; the initialized layer is reserved but
+  not implemented. This declaration uses the word "capability" like
+  `performsInlineSeedProvision()`, but means something different: that method
+  defines seed call order, not resource-pool support. The engine persists the
+  reported names in the instance metadata row; an absent declaration means
+  no pool support.
 - **`validateInstanceDeclaration(InstanceHandle)`** (default: non-null instance
   check, no category-specific rules) — category-specific validation of an instance
   declaration. The agent calls it locally at startup, before the first register; an

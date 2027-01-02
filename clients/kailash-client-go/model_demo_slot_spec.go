@@ -14,7 +14,8 @@ type DemoSlotSpec struct {
 	CallerRun string  `json:"callerRun"`
 	Category  *string `json:"category,omitempty"`
 
-	Label *string `json:"label,omitempty"`
+	Label *string   `json:"label,omitempty"`
+	Pool  *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool            `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials `json:"requestedCredentials,omitempty"`
@@ -136,6 +137,33 @@ func (o *DemoSlotSpec) HasLabel() bool {
 
 func (o *DemoSlotSpec) SetLabel(v string) {
 	o.Label = &v
+}
+
+func (o *DemoSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *DemoSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *DemoSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *DemoSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
 }
 
 func (o *DemoSlotSpec) GetPrecreateResource() bool {
@@ -283,6 +311,9 @@ func (o DemoSlotSpec) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.Label) {
 		toSerialize["label"] = o.Label
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

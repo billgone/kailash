@@ -32,6 +32,8 @@
     "MYSQL_ROOT_PASSWORD",
     "RABBITMQ_DEFAULT_PASSWORD",
     "PG_OPS_PASSWORD",
+    "PGBOUNCER_AUTH_PASSWORD",
+    "PGBOUNCER_ADMIN_PASSWORD",
     "ES_OPS_PASSWORD",
     "REDIS_OPS_PASSWORD",
     "MINIO_OPS_PASSWORD",
@@ -47,6 +49,7 @@
     "KAILASH_AGENT_RELAY_PORT",
     "KAILASH_TUNNEL_PORT",
     "PG_PORT",
+    "PGBOUNCER_PORT",
     "ES_PORT",
     "REDIS_PINNED_PROXY_PORT",
     "MINIO_API_PORT",
@@ -80,6 +83,8 @@
   ],
   "infra_services": [
     "pg-1",
+    "kailash-init-pgbouncer",
+    "pgbouncer-1",
     "es-1",
     "redis-b",
     "proxy-a",
@@ -159,6 +164,11 @@
       "env_key": "KAILASH_CAMELLIA_IMAGE",
       "label": "kailash-camellia（redis-pinned 数据面 proxy）",
       "lockstep_group": "kailash"
+    },
+    {
+      "key": "pgbouncer",
+      "env_key": "PGBOUNCER_IMAGE",
+      "label": "pgbouncer（消费方唯一 PG 入口）"
     },
     {
       "key": "postgres",

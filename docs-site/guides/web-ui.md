@@ -60,8 +60,10 @@ seconds), and the advanced fields — `precreateResource`, `version`,
 ## The other pages
 
 - **Instances** — the read-only instance pool view: pick a category, see each
-  registered instance's reported health, active-slot count, capacity, and numeric
-  gauges; expand a row for probe details.
+  registered instance's reported health, `activeSlots` (leased-slot count), capacity, and numeric
+  gauges; expand a row for probe details. `activeSlots` is slots without
+  a pool resource plus non-`READY` PostgreSQL pool resources; `READY` pool
+  resources do not count, and other categories do not read the pool table.
 - **Snapshots** — your snapshots with their source slot and age; restore one
   onto its slot. Deletion is not in the UI — use `DELETE /api/snapshots/{id}`.
   Default baseline snapshots are deleted automatically when their source slot is

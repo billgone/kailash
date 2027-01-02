@@ -43,6 +43,54 @@ class AgentMessagesTest {
   }
 
   @Test
+  void instanceSpec_carriesWorkerPoolSizeAndCompatibilityConstructorDefaultsItToNull() {
+    var spec =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec(
+            "pg-main",
+            "postgresql",
+            "18",
+            "pg.internal:5432",
+            null,
+            50,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            8,
+            4);
+    var legacy =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec(
+            "pg-main", "postgresql", "18", "pg.internal:5432", null, 50, null, null, null);
+
+    assertThat(spec.pgPoolSize()).isEqualTo(8);
+    assertThat(spec.pgWorkerPoolSize()).isEqualTo(4);
+    assertThat(legacy.pgPoolSize()).isNull();
+    assertThat(legacy.pgWorkerPoolSize()).isNull();
+  }
+
+  @Test
+  void poolWireRecords_carrySwitchesDeclarationAndWarmupGroups() {
+    var empty = new AgentMessages.RegisterRequest.LayerSwitch(true);
+    var initialized = new AgentMessages.RegisterRequest.LayerSwitch(false);
+    var switches = new AgentMessages.RegisterRequest.PoolSwitches(empty, initialized);
+    assertThat(switches.empty()).isSameAs(empty);
+    assertThat(switches.initialized()).isSameAs(initialized);
+    assertThat(empty.enabled()).isTrue();
+    assertThat(initialized.enabled()).isFalse();
+
+    var group = new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup("app", true, 3);
+    var declaration =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(3, List.of(group));
+    assertThat(declaration.capacity()).isEqualTo(3);
+    assertThat(declaration.warmup()).containsExactly(group);
+    assertThat(group.schemaSuffix()).isEqualTo("app");
+    assertThat(group.createSchemaPrivilege()).isTrue();
+    assertThat(group.count()).isEqualTo(3);
+  }
+
+  @Test
   void registerResponse_carriesEngineVersionAndHeartbeatInterval() {
     AgentMessages.RegisterResponse response = new AgentMessages.RegisterResponse("0.11.7", 10L);
 

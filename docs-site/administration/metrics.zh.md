@@ -103,6 +103,82 @@ driver 的计时器与计数器用 Micrometer 名 `kailash.<category>.driver`。
 输出直方图而非摘要）；分位数在查询端用 `histogram_quantile()` 计算，可以跨
 agent、跨时间窗口聚合。
 
+## PostgreSQL 池指标 { #postgresql-pool-metrics }
+
+PostgreSQL 空资源池的 engine 侧指标也从同一个 `/actuator/prometheus` 端点输出。
+当前 `layer` 恒为 `empty`；已初始化池尚未实现。标签刻意不包含 schema 名、角色名、
+密码、seed SQL 或完整 pool key。
+
+| Prometheus 名 | 类型 | 标签 | 含义 |
+| --- | --- | --- | --- |
+| `kailash_pool_resources_total` | Gauge | `instance_name`、`state`、`layer` | 按状态统计的当前池资源数。每个已启用池的实例会预注册全部状态，因此没有 `READY` 序列时也会输出 `0`。`READY` 不占实例租约容量。 |
+| `kailash_pool_wait_oldest_seconds` | Gauge | `instance_name`、`state`、`layer` | 在 `PREPARING`、`REVOKING`、`RECYCLING`、`DISCARDING` 中等待最久的资源年龄；已确认的 DISCARD 墓碑在下次复查被认领前不计入。 |
+| `kailash_pool_release_to_ready_seconds` | Histogram | `instance_name`、`layer` | 从 release 同步撤权成功，到重建资源进入 `READY` 的时间。release 时间会持久化，engine 重启不会把正在进行的统计清零。 |
+| `kailash_pool_recycle_duration_seconds` | Histogram | `instance_name`、`outcome`、`layer` | worker 回收耗时，按 `outcome` 分开。 |
+| `kailash_pool_acquire_total` | Counter | `result`、`category` | 池化 acquire 结果：`hit`、`miss`、`wait`、`no_capacity`；`category` 为 `postgresql`。 |
+| `kailash_agent_operation_seconds` | Histogram | 原有 `op`/`phase`/`outcome` 标签，加 `poolAction` | agent journal/RPC 耗时。池化 deprovision 用 `poolAction` 区分 `REVOKE`、`RECYCLE`、`DISCARD`；非池化操作使用 `poolAction="none"`。按直方图惯例查询 `_bucket`、`_sum`、`_count`。 |
+
+最老等待超过 `kailash.pool.oldest-wait-warn`（缺省 60 秒）时 engine 会打 WARN。
+下面的 Prometheus 规则表达式可作为起点；阈值要按你的 acquire 延迟要求和 worker
+处理能力调整。
+
+```yaml
+groups:
+  - name: kailash-postgresql-pool
+    rules:
+      - alert: KailashPgPoolOldestWait
+        expr: max by (instance_name, state, layer) (kailash_pool_wait_oldest_seconds) > 120
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool work has been waiting for more than 120 seconds"
+
+      - alert: KailashPgPoolNoReadyResources
+        expr: kailash_pool_resources_total{state="READY"} == 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool has no READY resources"
+
+      - alert: KailashPgPoolRecycleFailures
+        expr: sum by (instance_name) (rate(kailash_pool_recycle_duration_seconds_count{outcome="failure"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL pool recycle is failing"
+
+      - alert: KailashPgPoolReleaseToReadySlow
+        expr: histogram_quantile(0.95, sum by (le, instance_name, layer) (rate(kailash_pool_release_to_ready_seconds_bucket[10m]))) > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "PostgreSQL pool p95 release-to-ready exceeds 60 seconds"
+
+      - alert: KailashPgPoolAcquireMissRatioHigh
+        expr: sum(rate(kailash_pool_acquire_total{result="miss"}[10m])) / sum(rate(kailash_pool_acquire_total[10m])) > 0.5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than half of PostgreSQL pool acquires missed READY resources"
+
+      - alert: KailashPgPoolRecycleOperationFailures
+        expr: sum by (poolAction) (rate(kailash_agent_operation_seconds_count{op="DEPROVISION",poolAction="RECYCLE",outcome=~"failure|timeout"}[10m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL pool RECYCLE agent operations are failing or timing out"
+```
+
+只要出现一次容量不足就要告警时，可用
+`increase(kailash_pool_acquire_total{result="no_capacity"}[10m]) > 0`。查看资源状态和
+错误的列表/销毁端点见 [API 参考](../api-reference.zh.md#postgresql-empty-pool-administration)。
+
 ## 升级顺序 { #upgrade-order }
 
 升级时先停旧 agent，再启动升级后的 engine：旧 agent 发的 `agent.register` notify 无法在新

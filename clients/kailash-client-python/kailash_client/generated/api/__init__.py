@@ -4,6 +4,7 @@ from kailash_client.generated.api.auth_controller_api import AuthControllerApi
 from kailash_client.generated.api.category_controller_api import CategoryControllerApi
 from kailash_client.generated.api.cdp_discovery_controller_api import CdpDiscoveryControllerApi
 from kailash_client.generated.api.instance_controller_api import InstanceControllerApi
+from kailash_client.generated.api.pool_admin_controller_api import PoolAdminControllerApi
 from kailash_client.generated.api.probe_controller_api import ProbeControllerApi
 from kailash_client.generated.api.slot_controller_api import SlotControllerApi
 from kailash_client.generated.api.slot_list_controller_api import SlotListControllerApi

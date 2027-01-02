@@ -59,7 +59,8 @@ class EmbeddedAgentHostTest {
             new EmbeddedAgentHostConfiguration.EmbeddedAgentConfig(agentProperties()),
             new ProductVersion(0, 11, 7),
             drivers,
-            catalog);
+            catalog,
+            8);
   }
 
   private static AgentInstanceProperties agentProperties() {
@@ -94,7 +95,9 @@ class EmbeddedAgentHostTest {
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("invalid endpoint shape");
 
-    verify(facade, never()).registerEmbedded(any());
+    verify(facade, never())
+        .registerEmbedded(
+            any());
 
     verify(facade, never()).heartbeatEmbedded(any());
   }
@@ -110,6 +113,32 @@ class EmbeddedAgentHostTest {
         ArgumentCaptor.forClass(AgentMessages.RegisterRequest.class);
     verify(facade).registerEmbedded(captor.capture());
     assertThat(captor.getValue().agentVersion()).isEqualTo("0.11.7");
+    host.destroy();
+  }
+
+  @Test
+  @DisplayName("startup registration reports the configured PG management pool size")
+  void onApplicationReady_reportsCustomPgPoolSize() {
+    EmbeddedAgentProperties properties = new EmbeddedAgentProperties();
+    host =
+        new EmbeddedAgentHost(
+            facade,
+            properties,
+            new EmbeddedAgentHostConfiguration.EmbeddedAgentConfig(agentProperties()),
+            new ProductVersion(0, 11, 7),
+            drivers,
+            catalog,
+            13,
+            6);
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+
+    host.onApplicationReady(null);
+
+    ArgumentCaptor<AgentMessages.RegisterRequest> captor =
+        ArgumentCaptor.forClass(AgentMessages.RegisterRequest.class);
+    verify(facade).registerEmbedded(captor.capture());
+    assertThat(captor.getValue().instances().get(0).pgPoolSize()).isEqualTo(13);
+    assertThat(captor.getValue().instances().get(0).pgWorkerPoolSize()).isEqualTo(6);
     host.destroy();
   }
 
@@ -137,9 +166,57 @@ class EmbeddedAgentHostTest {
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("missing extension hstore");
 
-    verify(facade, never()).registerEmbedded(any());
+    verify(facade, never())
+        .registerEmbedded(
+            any());
 
     verify(facade, never()).heartbeatEmbedded(any());
+  }
+
+  @Test
+  void onApplicationReady_reportsPoolDeclarationAndWarmupGroups() {
+    AgentInstanceProperties properties = agentProperties();
+    var pool = new AgentInstanceProperties.Instance.PoolDeclaration();
+    pool.setCapacity(3);
+    var group = new AgentInstanceProperties.Instance.WarmupGroup();
+    group.setSchemaSuffix("app");
+    group.setCreateSchemaPrivilege(true);
+    group.setCount(3);
+    pool.setWarmup(List.of(group));
+    properties.getInstances().get(0).setPool(pool);
+    properties.getInstances().get(0).setPoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    host =
+        new EmbeddedAgentHost(
+            facade,
+            new EmbeddedAgentProperties(),
+            new EmbeddedAgentHostConfiguration.EmbeddedAgentConfig(properties),
+            new ProductVersion(0, 11, 7),
+            drivers,
+            catalog,
+            8);
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+
+    host.onApplicationReady(null);
+
+    ArgumentCaptor<AgentMessages.RegisterRequest> captor =
+        ArgumentCaptor.forClass(AgentMessages.RegisterRequest.class);
+    verify(facade).registerEmbedded(captor.capture());
+    var declared = captor.getValue().instances().get(0);
+    assertThat(declared.pool().capacity()).isEqualTo(3);
+    assertThat(declared.pool().warmup()).hasSize(1);
+    assertThat(declared.pool().warmup().get(0).schemaSuffix()).isEqualTo("app");
+    assertThat(declared.pool().warmup().get(0).createSchemaPrivilege()).isTrue();
+    assertThat(declared.pool().warmup().get(0).count()).isEqualTo(3);
+    assertThat(declared.poolEndpoint()).isEqualTo("jdbc:postgresql://pooler:6432/db");
+    host.destroy();
+  }
+
+  @Test
+  void heartbeatOnce_swallowsReportingFailure() {
+    when(catalog.require(CATEGORY, INSTANCE)).thenReturn(handle());
+    doThrow(new IllegalStateException("meta unavailable")).when(facade).heartbeatEmbedded(any());
+
+    org.assertj.core.api.Assertions.assertThatCode(host::heartbeatOnce).doesNotThrowAnyException();
   }
 
   @Test

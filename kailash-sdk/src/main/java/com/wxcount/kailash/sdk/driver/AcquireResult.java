@@ -44,21 +44,43 @@ import com.wxcount.kailash.sdk.dto.SlotCredentials;
  *     com.wxcount.kailash.sdk.dto.Slot#resourceName})
  * @param connection the structured slot connection (the category's {@code @JsonTypeName}-annotated
  *     {@link ResourceConnection} subclass; nullable — see the class javadoc for the null semantics)
+ * @param poolResourceId stable pool resource identity; {@code null} for ordinary non-pooled acquire
+ * @param poolGeneration pool resource generation addressed by the acquire
+ * @param poolAttempt pool resource attempt addressed by the acquire
  * @author kailash-sdk
  * @since 1.0
  */
 public record AcquireResult(
-    SlotCredentials credentials, String resourceName, ResourceConnection connection) {
+    SlotCredentials credentials,
+    String resourceName,
+    ResourceConnection connection,
+    String poolResourceId,
+    Long poolGeneration,
+    Long poolAttempt) {
+
+  /**
+   * Compatibility constructor without pool identity; the canonical constructor has six arguments.
+   */
+  public AcquireResult(
+      SlotCredentials credentials, String resourceName, ResourceConnection connection) {
+    this(credentials, resourceName, connection, null, null, null);
+  }
+
+  /** Returns a copy carrying the pool resource identity; the original result is unchanged. */
+  public AcquireResult withPoolIdentity(String resourceId, Long generation, Long attempt) {
+    return new AcquireResult(
+        credentials, resourceName, connection, resourceId, generation, attempt);
+  }
 
   /**
    * Two-argument constructor (connection = {@code null}) — the fixture/interim shape (see the class
    * javadoc): production drivers construct their full category connection and use the canonical
-   * three-argument form.
+   * six-argument form.
    *
    * @param credentials access credentials
    * @param resourceName final resource name
    */
   public AcquireResult(SlotCredentials credentials, String resourceName) {
-    this(credentials, resourceName, null);
+    this(credentials, resourceName, null, null, null, null);
   }
 }

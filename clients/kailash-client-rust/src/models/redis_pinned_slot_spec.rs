@@ -9,6 +9,8 @@ pub struct RedisPinnedSlotSpec {
     pub caller_run: String,
     #[serde(rename = "category", skip_serializing_if = "Option::is_none")]
     pub category: Option<String>,
+    #[serde(rename = "pool", skip_serializing_if = "Option::is_none")]
+    pub pool: Option<Box<models::PoolSpec>>,
         #[serde(rename = "precreateResource", skip_serializing_if = "Option::is_none")]
     pub precreate_resource: Option<bool>,
     #[serde(
@@ -34,6 +36,7 @@ impl RedisPinnedSlotSpec {
             caller_app,
             caller_run,
             category: None,
+            pool: None,
             precreate_resource: None,
             requested_credentials: None,
             seed: None,

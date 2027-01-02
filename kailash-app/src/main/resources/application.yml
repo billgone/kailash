@@ -4,6 +4,21 @@
 #
 
 kailash:
+
+  pool:
+    empty:
+      enabled: ${KAILASH_POOL_EMPTY_ENABLED:false}
+    initialized:
+      enabled: ${KAILASH_POOL_INITIALIZED_ENABLED:false}
+    prewarm-scan-interval: ${KAILASH_POOL_PREWARM_SCAN_INTERVAL:1s}
+    worker:
+      scan-interval: ${KAILASH_POOL_WORKER_SCAN_INTERVAL:1s}
+      parallelism: ${KAILASH_POOL_WORKER_PARALLELISM:8}
+      backoff-max: ${KAILASH_POOL_WORKER_BACKOFF_MAX:60s}
+    operation-timeouts:
+      pool-recycle: ${KAILASH_POOL_OPERATION_TIMEOUTS_POOL_RECYCLE:600s}
+    unrecoverable-after: ${KAILASH_POOL_UNRECOVERABLE_AFTER:30m}
+    oldest-wait-warn: ${KAILASH_POOL_OLDEST_WAIT_WARN:60s}
   meta:
     store: ${KAILASH_META_STORE:sqlite}
   auth:
@@ -86,6 +101,8 @@ spring.ai:
 logging:
   level:
     org.hibernate.orm.core: info
+
+    org.hibernate.orm.jdbc.bind: off
 server:
   port: 18080
 

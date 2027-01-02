@@ -29,7 +29,8 @@ class ContractClosureTest {
             .collect(Collectors.toSet());
     assertThat(actual)
         .as(
-            "ShellSpec field set is fixed — new fields require security review and updating this assertion")
+            "ShellSpec field set is fixed — new fields require security review and updating this"
+                + " assertion")
         .isEqualTo(allowed);
 
     long stringFields =
@@ -43,7 +44,19 @@ class ContractClosureTest {
   void seedRequest_instanceFieldOnlyReachesDriver() {
 
     Set<String> allowed =
-        Set.of("slotId", "resourceName", "slotCredentials", "connection", "instance", "tenantId");
+        Set.of(
+            "slotId",
+            "resourceName",
+            "slotCredentials",
+            "connection",
+            "instance",
+            "tenantId",
+            "poolResourceId",
+            "poolGeneration",
+            "poolAttempt",
+            "requestId",
+            "operationId",
+            "agentId");
     Set<String> actual =
         Arrays.stream(SeedRequest.class.getRecordComponents())
             .map(java.lang.reflect.RecordComponent::getName)
@@ -72,7 +85,20 @@ class ContractClosureTest {
             "instance",
             "consumerSpec",
             "tenantId",
-            "credentialGroupId");
+            "credentialGroupId",
+            "poolAction",
+            "poolResourceId",
+            "poolGeneration",
+            "poolAttempt",
+            "poolNextSchema",
+            "poolNextRole",
+            "poolNextPassword",
+            "poolPrepareEndpoint",
+            "poolPreparePoolEndpoint",
+            "requestId",
+            "operationId",
+            "agentId",
+            "poolWorker");
     Set<String> actual =
         Arrays.stream(ShellRequest.class.getRecordComponents())
             .map(java.lang.reflect.RecordComponent::getName)

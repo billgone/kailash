@@ -15,7 +15,8 @@ type EsSlotSpec struct {
 	Category    *string   `json:"category,omitempty"`
 	IndexConfig *JsonNode `json:"indexConfig,omitempty"`
 
-	IndexSuffix *string `json:"indexSuffix,omitempty"`
+	IndexSuffix *string   `json:"indexSuffix,omitempty"`
+	Pool        *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool            `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials `json:"requestedCredentials,omitempty"`
@@ -166,6 +167,33 @@ func (o *EsSlotSpec) HasIndexSuffix() bool {
 
 func (o *EsSlotSpec) SetIndexSuffix(v string) {
 	o.IndexSuffix = &v
+}
+
+func (o *EsSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *EsSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *EsSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *EsSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
 }
 
 func (o *EsSlotSpec) GetPrecreateResource() bool {
@@ -343,6 +371,9 @@ func (o EsSlotSpec) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.IndexSuffix) {
 		toSerialize["indexSuffix"] = o.IndexSuffix
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

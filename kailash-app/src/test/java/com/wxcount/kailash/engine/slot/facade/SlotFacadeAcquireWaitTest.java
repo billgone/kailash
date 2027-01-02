@@ -4,6 +4,7 @@
  */
 package com.wxcount.kailash.engine.slot.facade;
 
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ServiceUnavailableException;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
 import com.wxcount.kailash.engine.placement.service.ProviderSnapshotGuard;
@@ -20,6 +21,7 @@ import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.WhenFull;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,18 +37,22 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SlotFacadeAcquireWaitTest {
 
+  private SlotService slotService;
   private SlotFacade selfFacade;
   private Sleeper sleeper;
   private SlotFacade facade;
 
   @BeforeEach
   void setUp() {
-    SlotService slotService = mock(SlotService.class);
+    slotService = mock(SlotService.class);
+    when(slotService.validateAcquireRequest(any(), any()))
+        .thenAnswer(invocation -> ((AcquireRequest) invocation.getArgument(0)).spec());
     selfFacade = mock(SlotFacade.class);
     sleeper = mock(Sleeper.class);
     SlotWaitProperties waitProperties = new SlotWaitProperties();
@@ -78,12 +84,42 @@ class SlotFacadeAcquireWaitTest {
   }
 
   @Test
+  void acquire_nullSpecFailsValidationBeforePoolDispatch() {
+    SlotService validatingService = mock(SlotService.class);
+    InstanceService instanceService = mock(InstanceService.class);
+    BadRequestException expected =
+        new BadRequestException(
+            SlotErrorCode.SPEC_FIELD_INVALID, "acquire request must contain spec");
+    when(validatingService.validateAcquireRequest(any(), any())).thenThrow(expected);
+    AtomicReference<SlotFacade> realSelf = new AtomicReference<>();
+    @SuppressWarnings("unchecked")
+    ObjectFactory<SlotFacade> self = mock(ObjectFactory.class);
+    when(self.getObject()).thenAnswer(invocation -> realSelf.get());
+    SlotFacade realFacade =
+        new SlotFacade(
+            validatingService,
+            instanceService,
+            new SlotWaitProperties(),
+            mock(Sleeper.class),
+            self,
+            mock(KailashMetrics.class),
+            new SlotTimeoutProperties(),
+            org.mockito.Mockito.mock(ProviderSnapshotGuard.class));
+    realSelf.set(realFacade);
+
+    assertThatThrownBy(() -> realFacade.acquire(new AcquireRequest(null))).isSameAs(expected);
+    verify(validatingService).validateAcquireRequest(any(), any());
+    verify(validatingService, never()).shellSpecOf(any());
+    verify(instanceService, never()).rankPoolCandidates(any(), any(), any(), any());
+  }
+
+  @Test
   void acquire_failFastDelegatesAcquireOnce() {
 
     Slot expected = mock(Slot.class);
     SlotEntity claimed = mock(SlotEntity.class);
     when(claimed.getSlotId()).thenReturn("slot-1");
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenReturn(claimed);
     when(selfFacade.acquireFinalizeInTransaction(
             eq("slot-1"), any(), eq(false), isNull(), anyLong(), any()))
@@ -98,7 +134,7 @@ class SlotFacadeAcquireWaitTest {
   @Test
   void acquireWait_timesOutWithNoCapacity() {
 
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(noCapacity());
 
     assertThatThrownBy(
@@ -111,7 +147,7 @@ class SlotFacadeAcquireWaitTest {
 
   @Test
   void acquireWait_nonCapacity503PropagatesImmediately() {
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(new ServiceUnavailableException(SlotErrorCode.NO_AVAILABLE_INSTANCE, "none"));
 
     assertThatThrownBy(
@@ -124,7 +160,7 @@ class SlotFacadeAcquireWaitTest {
 
   @Test
   void acquireWait_interruptedGivesUpWithLastNoCapacity() throws Exception {
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(noCapacity());
     doThrow(new InterruptedException()).when(sleeper).sleep(any(Duration.class));
 

@@ -102,7 +102,14 @@ public final class SlotDrivers {
         req.instance(),
         req.consumerSpec(),
         req.tenantId(),
-        req.credentialGroupId());
+        req.credentialGroupId(),
+        req.poolAction(),
+        req.poolResourceId(),
+        req.poolGeneration(),
+        req.poolAttempt(),
+        req.poolNextSchema(),
+        req.poolNextRole(),
+        req.poolNextPassword());
   }
 
   /**

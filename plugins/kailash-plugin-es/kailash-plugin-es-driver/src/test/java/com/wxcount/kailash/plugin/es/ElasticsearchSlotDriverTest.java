@@ -94,6 +94,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ElasticsearchSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger)
+            org.slf4j.LoggerFactory.getLogger(ElasticsearchSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String SLOT_ID = "slot-aaaabbbbccccddddeeeeffff00001111";
 
@@ -2600,5 +2605,62 @@ class ElasticsearchSlotDriverTest {
         .hasStackTraceContaining("put role failed");
     verify(indicesClient).delete(any(java.util.function.Function.class));
     assertThat(requests).noneMatch(r -> r.startsWith("DELETE /_security/"));
+  }
+
+  @Test
+  void acquire_sharedGroupWithoutHexFailsFast() throws Exception {
+    CredentialGroupMembership membership = mock(CredentialGroupMembership.class);
+    when(membership.join(anyLong(), anyString(), any()))
+        .thenReturn(
+            new CredentialGroupJoinResult(
+                CredentialGroupJoinDecision.REUSE, "u1", "p1", null, List.of()));
+    ElasticsearchSlotDriver noHexDriver =
+        new ElasticsearchSlotDriver(
+            catalog,
+            membership,
+            new EsPluginProperties(),
+            snapshotStore,
+            h -> esClient,
+            h -> esExecutor);
+    EsSlotSpec spec = new EsSlotSpec("it_x", null, null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+
+    assertThatThrownBy(() -> noHexDriver.acquire(shell(newSlot(SLOT_ID, "placeholder"), spec)))
+        .isInstanceOf(com.wxcount.common.exception.SystemException.class)
+        .hasMessageContaining("missing group hex");
+  }
+
+  @Test
+  void lifecycleFailureBranchesAndUnsupportedReasonAreCovered() {
+    ShellRequest shell = mock(ShellRequest.class);
+    when(shell.slotId()).thenReturn("slot-cross");
+    when(shell.requestId())
+        .thenReturn("req-cross")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell, "missing"))
+        .isInstanceOf(RuntimeException.class);
+    SeedRequest seed = mock(SeedRequest.class);
+    when(seed.slotId()).thenReturn("slot-cross-seed");
+    when(seed.requestId())
+        .thenReturn("req-cross-seed")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross-seed");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(seed, "missing"))
+        .isInstanceOf(RuntimeException.class);
+    ShellRequest logs = mock(ShellRequest.class);
+    when(logs.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("logs failed"))
+        .thenReturn("slot-logs");
+    assertThatThrownBy(() -> driver.probeLogs(logs, 1, 10, ""))
+        .isInstanceOf(RuntimeException.class);
+    driver.prepareInstance(instanceHandle);
+    Object reason =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            ElasticsearchSlotDriver.class,
+            "safeFailureReason",
+            new UnsupportedOperationException("unsupported"));
+    assertThat(reason).isEqualTo("unsupported_operation");
   }
 }

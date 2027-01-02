@@ -16,7 +16,7 @@ kailash 引擎是纯控制面：自己不起容器、不持有任何基础设施
 
 - 重申报**本 agent** 已拥有的同名实例时，按名称更新其字段值（version、endpoint、capacity、tenant、site），admin 凭证列始终清空；
 - **其他 agent** 已拥有的同名实例不能靠重新申报抢过来：整次 register 被拒（`409 SLOT-1026 INSTANCE_AGENT_MISMATCH`）、整批回滚，抢名 agent 停止注册、进程继续运行，健康端点只返回 `DOWN`。失败原因在 agent 的 WARN 日志里，修正申报后重启 agent。两个 agent 意外共用同一实例名的存量部署升级后从静默共存变为 fail-fast；合法接管 = 从归属 agent 的申报清单摘除该实例或由运维清 DB 行。（两个 agent 并发首注册同一全新名会撞数据库唯一键——败者报通用错误而非 409，其重发的 register 收敛为上面的干净 409。）
-- agent 不再申报的实例会被**移除**；若实例仍有活跃 slot，引擎拒绝整次报文（`409 SLOT-1013`），保留正在使用的实例记录。对分离式 agent 来说这是终态拒绝：它停止注册、健康端点只返回 `DOWN`，直到你把该实例加回 `agent.yml`（或释放这些 slot）并重启 agent；
+- agent 不再申报的实例会被**移除**；若实例仍有租约（没有池资源引用的 slot，或非 `READY` 的 PostgreSQL 池资源），或仍有任何 PostgreSQL 池资源（含 `READY`），引擎拒绝整次报文（`409 SLOT-1013`），防止改文件时遗留正在使用的 slot 或可复用凭证。其他 category 不读取 PostgreSQL 池资源表。对分离式 agent 来说这是终态拒绝：它停止注册、健康端点只返回 `DOWN`，直到你把该实例加回 `agent.yml`（或释放 slot 并销毁池资源）并重启 agent；
 - 每次注册都会刷新 `registered_at` 时间戳，运维可以识别「长期未再注册」的实例。
 
 要增删或调整实例，改所属 agent 的 `agent.yml` 并重启 agent。它会重新注册完整清单，
@@ -63,7 +63,7 @@ acquire 时引擎跑一条固定流水线。租户是第一道：USER 的候选 
 1. **站点序列**——租户配了 `sitePriority`（ROOT 专属 `PUT /api/tenants`）则每个站点按序成为一个候选段；没配 = 没有站点维、全池一段。站点在归属 agent 的 `agent.yml` 里逐实例申报（同一 agent 的全部实例必须申报一致）。
 2. **段内硬过滤**——健康、enabled、版本匹配、有余容、凭证组绑定创建实例、快照绑定来源实例及所属 agent——候选必须全过。
 3. **client 亲和**——请求带了 `clientId`（见[认证与归属](auth-ownership.zh.md#clientid-placement-hint)）时，该 client 上次 acquire 的实例只要还在当前段候选里就直接用它。
-4. **加权评分**——否则挑 `(活跃 slot 数 + 排队指令数 + 1) / weight` 最小的那台，并列取名字字母序最小。`weight` 按 agent 申报（一个 agent 名下实例一个值，同批申报必须一致），只在**本池内**相对比较——按自己的压测/机型设置。
+4. **加权评分**——否则挑 `(activeSlots + 排队指令数 + 1) / weight` 最小的那台，并列取名字字母序最小。`activeSlots` 是“有租约的数量”：没有池资源引用的 slot 数 + 非 `READY` 的 PostgreSQL 池资源数；`READY` 池资源不计数，其他 category 不读取 PostgreSQL 池资源表。`weight` 按 agent 申报（一个 agent 名下实例一个值，同批申报必须一致），只在**本池内**相对比较——按自己的压测/机型设置。
 5. **下一段，然后 PROVIDER 池**——某段候选耗尽（全满/全不健康/被过滤）就进下一站点；全部站点耗尽后，`providerFallback=ENABLED` 的租户落入共享 **PROVIDER 池**（PROVIDER 池 agent 的实例，无站点概念）——受该租户 `providerSlotQuota` 个活跃 PROVIDER slot 的配额约束。租户经 PROVIDER 兜底获得的 slot 带 `provider: true` 且 `site: null`——你的工具能看出它跑在兜底容量上。ROOT 直接选中 PROVIDER 实例时不走兜底，`provider` 仍为 `false`。兜底 `DISABLED`（或配额耗尽）时 acquire 失败：`409 SLOT-1022`。这条对内嵌 agent 同样成立：兜底关闭后，租户完全用不了内嵌 agent 的实例。
 
 容量复核最后仍在行锁内进行，两个并发 acquire 不会把某台实例的 `capacity` 超卖。

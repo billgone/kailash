@@ -1,5 +1,6 @@
 import ApiClient from '../ApiClient';
 import MysqlSeedSpec from './MysqlSeedSpec';
+import PoolSpec from './PoolSpec';
 import SlotCredentials from './SlotCredentials';
 
 class MysqlSlotSpec {
@@ -34,6 +35,9 @@ class MysqlSlotSpec {
             }
             if (data.hasOwnProperty('databaseName')) {
                 obj['databaseName'] = ApiClient.convertToType(data['databaseName'], 'String');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -78,6 +82,10 @@ class MysqlSlotSpec {
             throw new Error("Expected the field `databaseName` to be a primitive type in the JSON string but got " + data['databaseName']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -106,6 +114,8 @@ MysqlSlotSpec.prototype['category'] = 'mysql';
 MysqlSlotSpec.prototype['createSchemaPrivilege'] = undefined;
 
 MysqlSlotSpec.prototype['databaseName'] = undefined;
+
+MysqlSlotSpec.prototype['pool'] = undefined;
 
 MysqlSlotSpec.prototype['precreateResource'] = undefined;
 

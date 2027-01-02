@@ -1,5 +1,6 @@
 import ApiClient from '../ApiClient';
 import MinioSeedSpec from './MinioSeedSpec';
+import PoolSpec from './PoolSpec';
 import SlotCredentials from './SlotCredentials';
 
 class MinioSlotSpec {
@@ -31,6 +32,9 @@ class MinioSlotSpec {
             }
             if (data.hasOwnProperty('category')) {
                 obj['category'] = ApiClient.convertToType(data['category'], 'String');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -75,6 +79,10 @@ class MinioSlotSpec {
             throw new Error("Expected the field `category` to be a primitive type in the JSON string but got " + data['category']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -101,6 +109,8 @@ MinioSlotSpec.prototype['callerApp'] = undefined;
 MinioSlotSpec.prototype['callerRun'] = undefined;
 
 MinioSlotSpec.prototype['category'] = 'minio';
+
+MinioSlotSpec.prototype['pool'] = undefined;
 
 MinioSlotSpec.prototype['precreateResource'] = undefined;
 

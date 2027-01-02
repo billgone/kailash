@@ -9,11 +9,18 @@ stack (`2xxxx`).
 ## Services
 
 - Control plane: `kailash`, `kailash-cdp-relay`, `kailash-agent`,
-  `kailash-init-accounts`, `kailash-init`
-- Resources: `pg-1`, `es-1`, `redis-b` + `proxy-a` (redis-pinned), `minio-1`,
+  `kailash-init-accounts`, `kailash-init-pgbouncer`, `kailash-init-ops`, `kailash-init`
+- Resources: `pg-1` + `pgbouncer-1` (consumer entry), `es-1`, `redis-b` + `proxy-a` (redis-pinned), `minio-1`,
   `mysql-meta` (control-plane metadata database, not a slot resource),
   `mysql-8`, `rabbitmq-1`, `chrome-1`
 - Operations: `kailash-tunnel` (chisel server)
+
+`kailash-init-pgbouncer` runs `--pgbouncer-auth-only` after `pg-1` is healthy
+and before `pgbouncer-1` starts its authenticated healthcheck.
+`kailash-init-ops` runs `--ops-only --skip-pgbouncer-auth` and is a startup gate
+for the agent; `kailash-init` runs `--skip-ops` and only checks readiness. The three PG
+passwords (`PG_OPS_PASSWORD`, `PGBOUNCER_AUTH_PASSWORD`,
+`PGBOUNCER_ADMIN_PASSWORD`) must match `[A-Za-z0-9._-]+`.
 
 **Explicitly excluded:** Hatchet, direct Redis (category `redis`), redis-ns,
 MySQL 9, Demo, and team companion services (litellm, gotenberg, and otel-lgtm).
@@ -38,7 +45,8 @@ metadata database and is not registered in the instance pool.
 | `KAILASH_CDP_RELAY_PORT` | 12081 | standalone cdp-relay |
 | `KAILASH_AGENT_RELAY_PORT` | 12082 | agent-embedded cdp-relay |
 | `KAILASH_TUNNEL_PORT` | 12100 | chisel server control port |
-| `PG_PORT` | 12432 | pg-1 |
+| `PG_PORT` | 12432 | pg-1 (loopback only) |
+| `PGBOUNCER_PORT` | 12532 | pgbouncer-1 (consumer entry) |
 | `ES_PORT` | 12200 | es-1 |
 | `REDIS_PINNED_PROXY_PORT` | 12379 | proxy-a (redis-pinned data plane) |
 | `MINIO_API_PORT` / `MINIO_CONSOLE_PORT` | 12000 / 12001 | minio-1 |

@@ -19,6 +19,7 @@ import com.wxcount.kailash.agentcore.kernel.AgentInstancePreparation;
 import com.wxcount.kailash.agentcore.kernel.AgentInstanceProperties;
 import com.wxcount.kailash.agentcore.kernel.AgentOperationExecutor;
 import com.wxcount.kailash.agentcore.kernel.LocalAgentInstanceCatalog;
+import com.wxcount.kailash.plugin.pg.driver.PgPluginProperties;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
@@ -37,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.DisposableBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.info.BuildProperties;
@@ -69,6 +71,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
   private final AgentTokenClient tokenClient;
   private final JsonRpcClient client;
   private final BuildProperties buildProperties;
+  private final PgPluginProperties pgProperties;
   private final URI wsUri;
 
   private final AtomicInteger connectionsEstablished = new AtomicInteger();
@@ -88,6 +91,27 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       AgentTokenClient tokenClient,
       JsonRpcClient client,
       BuildProperties buildProperties) {
+    this(
+        properties,
+        catalog,
+        registry,
+        executor,
+        tokenClient,
+        client,
+        buildProperties,
+        new PgPluginProperties());
+  }
+
+  @Autowired
+  public AgentConnectionRunner(
+      AgentInstanceProperties properties,
+      LocalAgentInstanceCatalog catalog,
+      AgentDriverRegistry registry,
+      AgentOperationExecutor executor,
+      AgentTokenClient tokenClient,
+      JsonRpcClient client,
+      BuildProperties buildProperties,
+      PgPluginProperties pgProperties) {
     this.properties = properties;
     this.catalog = catalog;
     this.registry = registry;
@@ -95,6 +119,7 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
     this.tokenClient = tokenClient;
     this.client = client;
     this.buildProperties = buildProperties;
+    this.pgProperties = pgProperties;
     this.agentVersion.set(buildProperties.getVersion());
     this.wsUri = deriveWsUri(properties.getControlPlaneUrl());
 
@@ -477,7 +502,8 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
         return;
       }
       log.info(
-          "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={}, chunks={}",
+          "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={},"
+              + " chunks={}",
           reports.size(),
           1);
       return;
@@ -509,7 +535,8 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
       chunks++;
     }
     log.info(
-        "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={}, chunks={}",
+        "[kailash-agent] unconfirmed results submitted to send layer via agent.results, count={},"
+            + " chunks={}",
         reports.size(),
         chunks);
   }
@@ -690,9 +717,47 @@ public class AgentConnectionRunner implements ApplicationRunner, DisposableBean 
                         instance.getCapacity(),
                         instance.getSite(),
                         instance.getWeight(),
-                        supportedVersionsOf(instance.getCategory())))
+                        supportedVersionsOf(instance.getCategory()),
+                        capabilitiesOf(instance.getCategory()),
+                        poolOf(instance),
+                        instance.getPoolEndpoint(),
+                        "postgresql".equals(instance.getCategory())
+                            ? pgProperties.getPoolSize()
+                            : null,
+                        "postgresql".equals(instance.getCategory())
+                            ? pgProperties.getWorkerPoolSize()
+                            : null))
             .toList();
-    return new AgentMessages.RegisterRequest(agentVersion.get(), instances);
+    return new AgentMessages.RegisterRequest(
+        agentVersion.get(),
+        instances,
+        new AgentMessages.RegisterRequest.PoolSwitches(
+            new AgentMessages.RegisterRequest.LayerSwitch(
+                properties.getPool().getEmpty().isEnabled()),
+            new AgentMessages.RegisterRequest.LayerSwitch(
+                properties.getPool().getInitialized().isEnabled())));
+  }
+
+  private List<String> capabilitiesOf(String category) {
+    return registry
+        .tryGet(category)
+        .map(driver -> driver.capabilities().stream().map(Enum::name).toList())
+        .orElseGet(List::of);
+  }
+
+  private AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration poolOf(
+      AgentInstanceProperties.Instance instance) {
+    if (instance.getPool() == null) {
+      return null;
+    }
+    return new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+        instance.getPool().getCapacity(),
+        instance.getPool().getWarmup().stream()
+            .map(
+                group ->
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        group.getSchemaSuffix(), group.isCreateSchemaPrivilege(), group.getCount()))
+            .toList());
   }
 
   private List<String> supportedVersionsOf(String category) {

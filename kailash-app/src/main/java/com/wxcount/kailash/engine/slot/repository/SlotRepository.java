@@ -24,6 +24,8 @@ public interface SlotRepository
   @Query("select s from SlotEntity s where s.slotId = :slotId")
   Optional<SlotEntity> findById(@Param("slotId") String slotId);
 
+  Optional<SlotEntity> findFirstByPoolResourceIdAndStatus(String poolResourceId, SlotStatus status);
+
   @Query("select count(s) > 0 from SlotEntity s where s.slotId = :slotId")
   boolean existsById(@Param("slotId") String slotId);
 
@@ -37,8 +39,8 @@ public interface SlotRepository
 
   @Query(
       "select count(s) from SlotEntity s where s.category = :category and s.instanceName ="
-          + " :instanceName")
-  long countByInstanceName(
+          + " :instanceName and s.poolResourceId is null")
+  long countByInstanceNameAndPoolResourceIdIsNull(
       @Param("category") String category, @Param("instanceName") String instanceName);
 
   long countByTenantIdAndProvider(String tenantId, boolean provider);

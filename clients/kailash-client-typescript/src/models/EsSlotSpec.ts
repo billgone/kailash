@@ -2,6 +2,13 @@
 /* eslint-disable */
 
 import { mapValues } from '../runtime';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { EsSeedSpec } from './EsSeedSpec';
 import {
     EsSeedSpecFromJSON,
@@ -43,6 +50,8 @@ export interface EsSlotSpec {
 
     indexSuffix?: string;
 
+    pool?: PoolSpec;
+
     precreateResource?: boolean;
 
     requestedCredentials?: SlotCredentials;
@@ -78,6 +87,7 @@ export function EsSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: boolean)
         'category': json['category'] == null ? undefined : json['category'],
         'indexConfig': json['indexConfig'] == null ? undefined : JsonNodeFromJSON(json['indexConfig']),
         'indexSuffix': json['indexSuffix'] == null ? undefined : json['indexSuffix'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
         'seed': json['seed'] == null ? undefined : EsSeedSpecFromJSON(json['seed']),
@@ -103,6 +113,7 @@ export function EsSlotSpecToJSONTyped(value?: EsSlotSpec | null, ignoreDiscrimin
         'category': value['category'],
         'indexConfig': JsonNodeToJSON(value['indexConfig']),
         'indexSuffix': value['indexSuffix'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),
         'seed': EsSeedSpecToJSON(value['seed']),

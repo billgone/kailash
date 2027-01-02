@@ -99,6 +99,31 @@ class LocalAgentInstanceCatalogTest {
         .hasMessageContaining("not declared");
   }
 
+  @Test
+  void listAndPoolDeclarationAttributesReflectConfiguredInstances() {
+    AgentInstanceProperties properties = properties(null);
+    Instance instance = instance("pg-1", "postgresql", "18");
+    instance.setPoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    var pool = new AgentInstanceProperties.Instance.PoolDeclaration();
+    pool.setCapacity(2);
+    var group = new AgentInstanceProperties.Instance.WarmupGroup();
+    group.setSchemaSuffix("app");
+    group.setCount(2);
+    pool.setWarmup(List.of(group));
+    instance.setPool(pool);
+    properties.setInstances(List.of(instance));
+    LocalAgentInstanceCatalog catalog = new LocalAgentInstanceCatalog(properties);
+
+    assertThat(catalog.list("postgresql")).extracting(InstanceHandle::name).containsExactly("pg-1");
+    assertThat(catalog.list("missing")).isEmpty();
+    InstanceHandle handle = catalog.require("postgresql", "pg-1");
+    assertThat(handle.attributes())
+        .containsEntry(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE, "jdbc:postgresql://pooler:6432/db")
+        .containsKeys(InstanceHandle.POOL_ATTRIBUTE);
+    assertThat((String) handle.attributes().get(InstanceHandle.POOL_ATTRIBUTE))
+        .contains("app", "count", "2");
+  }
+
   private static AgentInstanceProperties properties(String publicBaseUrl) {
     AgentInstanceProperties properties = new AgentInstanceProperties();
     properties.setPublicBaseUrl(publicBaseUrl);

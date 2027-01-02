@@ -10,7 +10,7 @@ on:
         type: boolean
 
       allow_existing_tags:
-        description: "Skip the existing-tag preflight (re-entry only, e.g. post-push step failed)"
+        description: "Skip the seven business-image existing-tag preflight (re-entry only)"
         required: false
         default: false
         type: boolean
@@ -23,6 +23,9 @@ jobs:
   images:
     name: Build and push public images
     runs-on: ubuntu-latest
+    env:
+
+      PGBOUNCER_VERSION: "1.26.2"
     steps:
       - uses: actions/checkout@v4
 
@@ -88,6 +91,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check whether public PgBouncer tag already exists
+        id: pgbouncer_tag
+        if: ${{ inputs.dry_run == false }}
+        run: |
+          set -euo pipefail
+          ref="ghcr.io/billgone/pgbouncer:${PGBOUNCER_VERSION}"
+          inspect="$(mktemp)"
+          if docker manifest inspect "${ref}" >"${inspect}" 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "PgBouncer tag already exists; build will be skipped: ${ref}"
+          elif grep -Eiq "manifest unknown|no such manifest" "${inspect}"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "PgBouncer tag does not exist; build will run: ${ref}"
+          else
+            echo "PgBouncer manifest inspect failed with an unexpected error (network/auth?): ${ref}" >&2
+            cat "${inspect}" >&2
+            exit 1
+          fi
+          rm -f "${inspect}"
 
       - name: Refuse to overwrite existing target tags
         if: ${{ inputs.dry_run == false && inputs.allow_existing_tags == false }}
@@ -166,27 +189,40 @@ jobs:
           push: ${{ inputs.dry_run == false }}
           tags: ghcr.io/billgone/kailash-chisel:${{ env.VERSION }}
 
-      - name: Make all seven packages public
+      - name: Build pgbouncer
+        if: ${{ inputs.dry_run == true || steps.pgbouncer_tag.outputs.exists == 'false' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: kailash-pgbouncer
+          file: kailash-pgbouncer/Dockerfile
+          push: ${{ inputs.dry_run == false }}
+          tags: ghcr.io/billgone/pgbouncer:${{ env.PGBOUNCER_VERSION }}
+
+      - name: Make all eight packages public
         if: ${{ inputs.dry_run == false }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
+          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia pgbouncer; do
             if ! gh api -X PATCH "/user/packages/container/${image}" -f visibility=public >/dev/null; then
-              echo "WARNING: 自动公开失败（GITHUB_TOKEN 可能无此权限）——请手动将七个 package 设为 public 后重跑匿名验收"
+              echo "WARNING: 自动公开失败（GITHUB_TOKEN 可能无此权限）——请手动将八个 package 设为 public 后重跑匿名验收"
               continue
             fi
             echo "${image}: visibility PATCH ok"
           done
 
-      - name: Verify anonymous manifest and pull for all seven images
+      - name: Verify anonymous manifest and pull for all eight images
         if: ${{ inputs.dry_run == false }}
         run: |
           set -euo pipefail
           docker logout ghcr.io
-          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia; do
-            ref="ghcr.io/billgone/${image}:${VERSION}"
+          for image in kailash-app kailash-init kailash-agent kailash-cdp-relay kailash-chrome kailash-chisel kailash-camellia pgbouncer; do
+            tag="${VERSION}"
+            if [[ "${image}" == "pgbouncer" ]]; then
+              tag="${PGBOUNCER_VERSION}"
+            fi
+            ref="ghcr.io/billgone/${image}:${tag}"
             docker manifest inspect "${ref}" >/dev/null
             docker pull "${ref}"
             echo "anonymous manifest + pull passed: ${ref}"

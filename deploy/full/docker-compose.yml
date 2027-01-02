@@ -117,8 +117,10 @@ services:
       kailash: { condition: service_healthy }
 
       kailash-init-accounts: { condition: service_completed_successfully }
+      kailash-init-ops: { condition: service_completed_successfully }
 
       pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
       es-1: { condition: service_healthy }
       redis-1: { condition: service_healthy }
       redis-b: { condition: service_healthy }
@@ -139,6 +141,7 @@ services:
 
       KAILASH_PUBLIC_HOST: ${KAILASH_PUBLIC_HOST:?missing KAILASH_PUBLIC_HOST}
       PG_PORT: ${PG_PORT}
+      PGBOUNCER_PORT: ${PGBOUNCER_PORT}
       ES_PORT: ${ES_PORT}
       REDIS_1_PORT: ${REDIS_1_PORT}
       MINIO_API_PORT: ${MINIO_API_PORT}
@@ -168,8 +171,8 @@ services:
       RABBITMQ_1_ADMIN_PASSWORD: ${RABBITMQ_DEFAULT_PASSWORD}
 
       HATCHET_META_PG_JDBC_URL: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${HATCHET_META_PG_PORT}/hatchet
-      HATCHET_META_PG_USERNAME: ${PG_ADMIN_USER}
-      HATCHET_META_PG_PASSWORD: ${PG_ADMIN_PASSWORD}
+      HATCHET_META_PG_USERNAME: ${HATCHET_META_PG_USER}
+      HATCHET_META_PG_PASSWORD: ${HATCHET_META_PG_PASSWORD}
 
       CAMELLIA_ADMIN_API_KEY: ${CAMELLIA_ADMIN_API_KEY:?missing CAMELLIA_ADMIN_API_KEY}
       CAMELLIA_HELPER_PASSWORD: ${CAMELLIA_HELPER_PASSWORD:?missing CAMELLIA_HELPER_PASSWORD}
@@ -212,11 +215,10 @@ services:
     <<: *defaults
     image: ${KAILASH_INIT_IMAGE}
     restart: "no"
-    volumes:
-
-      - ./configs/ops-accounts:/ops-accounts:ro
+    command: ["--skip-ops"]
     depends_on:
       pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
       es-1: { condition: service_healthy }
       redis-1: { condition: service_healthy }
       minio-1: { condition: service_healthy }
@@ -245,6 +247,26 @@ services:
 
       KAILASH_EXPECTED_INSTANCES: "postgresql=1 elasticsearch=1 redis=1 minio=1 hatchet=1 mysql=2 rabbitmq=1 chrome=1 demo=1 redis-pinned=1 redis-ns=1"
 
+  kailash-init-ops:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    command: ["--ops-only", "--skip-pgbouncer-auth"]
+    volumes:
+
+      - ./configs/ops-accounts:/ops-accounts:ro
+    depends_on:
+      pg-1: { condition: service_healthy }
+      pgbouncer-1: { condition: service_healthy }
+      es-1: { condition: service_healthy }
+      redis-1: { condition: service_healthy }
+      minio-1: { condition: service_healthy }
+      mysql-8: { condition: service_healthy }
+      mysql-9: { condition: service_healthy }
+      redis-b: { condition: service_healthy }
+      redis-c: { condition: service_healthy }
+    environment:
+
       OPS_PG_SUPERUSER_USER: ${PG_ADMIN_USER}
       OPS_PG_SUPERUSER_PASSWORD: ${PG_ADMIN_PASSWORD}
       OPS_ES_SUPERUSER_PASSWORD: ${ES_ADMIN_PASSWORD}
@@ -260,7 +282,7 @@ services:
 
       INSTANCES: "pg-1 es-1 redis-1 minio-1 hatchet-1 mysql-8 mysql-9 rabbitmq-1 chrome-1 redis-b redis-c"
       PG_1_CATEGORY: postgresql
-      PG_1_ENDPOINT: jdbc:postgresql://${KAILASH_PUBLIC_HOST}:${PG_PORT}/kailash
+      PG_1_ENDPOINT: jdbc:postgresql://pg-1:5432/kailash
 
       PG_1_OPS_USERNAME: kailash_ops
       ES_1_CATEGORY: elasticsearch
@@ -294,9 +316,47 @@ services:
     volumes:
       - ./data/pg:/var/lib/postgresql
     ports:
-      - "${PG_PORT}:5432"
+
+      - "127.0.0.1:${PG_PORT}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PG_ADMIN_USER} -d kailash"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kailash-init-pgbouncer:
+    <<: *defaults
+    image: ${KAILASH_INIT_IMAGE}
+    restart: "no"
+    command: ["--pgbouncer-auth-only"]
+    depends_on:
+      pg-1: { condition: service_healthy }
+    volumes:
+      - ./configs/ops-accounts:/ops-accounts:ro
+    environment:
+      OPS_PG_SUPERUSER_USER: ${PG_ADMIN_USER}
+      OPS_PG_SUPERUSER_PASSWORD: ${PG_ADMIN_PASSWORD}
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?missing PGBOUNCER_AUTH_PASSWORD}
+      PGBOUNCER_ADMIN_PASSWORD: ${PGBOUNCER_ADMIN_PASSWORD:?missing PGBOUNCER_ADMIN_PASSWORD}
+
+  pgbouncer-1:
+    <<: *defaults
+    image: ${PGBOUNCER_IMAGE}
+    pull_policy: always
+    depends_on:
+      pg-1: { condition: service_healthy }
+      kailash-init-pgbouncer: { condition: service_completed_successfully }
+    environment:
+      DATABASES_HOST: pg-1
+      DATABASES_PORT: "5432"
+      DATABASES_DBNAME: kailash
+      AUTH_USER: pgbouncer_auth
+      PGBOUNCER_AUTH_PASSWORD: ${PGBOUNCER_AUTH_PASSWORD:?missing PGBOUNCER_AUTH_PASSWORD}
+      PGBOUNCER_ADMIN_PASSWORD: ${PGBOUNCER_ADMIN_PASSWORD:?missing PGBOUNCER_ADMIN_PASSWORD}
+    ports:
+      - "${PGBOUNCER_PORT}:6432"
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(PGPASSWORD=\"$$PGBOUNCER_ADMIN_PASSWORD\" psql -h 127.0.0.1 -p 6432 -U pgbouncer_admin -d kailash -tAc 'SELECT 1')\" = 1"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -449,8 +509,8 @@ services:
     image: ${POSTGRES_IMAGE}
     command: ["postgres", "-c", "max_connections=300"]
     environment:
-      POSTGRES_USER: ${PG_ADMIN_USER}
-      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD}
+      POSTGRES_USER: ${HATCHET_META_PG_USER}
+      POSTGRES_PASSWORD: ${HATCHET_META_PG_PASSWORD}
       POSTGRES_DB: kailash
     volumes:
       - ./data/hatchet-meta-pg:/var/lib/postgresql
@@ -458,7 +518,7 @@ services:
     ports:
       - "${HATCHET_META_PG_PORT}:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${PG_ADMIN_USER} -d kailash"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${HATCHET_META_PG_USER} -d kailash"]
       interval: 3s
       timeout: 3s
       retries: 20
@@ -469,7 +529,7 @@ services:
     depends_on:
       hatchet-meta-pg: { condition: service_healthy }
     environment:
-      DATABASE_URL: postgresql://${PG_ADMIN_USER}:${PG_ADMIN_PASSWORD}@hatchet-meta-pg:5432/hatchet?sslmode=disable
+      DATABASE_URL: postgresql://${HATCHET_META_PG_USER}:${HATCHET_META_PG_PASSWORD}@hatchet-meta-pg:5432/hatchet?sslmode=disable
       SERVER_MSGQUEUE_KIND: postgres
       SERVER_AUTH_COOKIE_DOMAIN: ${KAILASH_PUBLIC_HOST}
       SERVER_AUTH_COOKIE_INSECURE: "t"

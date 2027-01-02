@@ -219,6 +219,33 @@ class AgentConnectionRunnerTest {
   }
 
   @Test
+  void registerReportsConfiguredPgWorkerPoolSize() {
+    properties.setInstances(List.of(instance("pg-1", "postgresql")));
+    var pg = new com.wxcount.kailash.plugin.pg.driver.PgPluginProperties();
+    pg.setPoolSize(9);
+    pg.setWorkerPoolSize(5);
+    runner =
+        new AgentConnectionRunner(
+            properties,
+            new LocalAgentInstanceCatalog(properties),
+            new AgentDriverRegistry(List.of(driver)),
+            executor,
+            tokenClient,
+            client,
+            buildProperties("0.11.5"),
+            pg);
+
+    runner.run(null);
+    runner.onConnected();
+
+    ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
+    verify(client).invoke(eq("agent.register"), params.capture(), eq(Duration.ofSeconds(30)));
+    var spec = ((AgentMessages.RegisterRequest) params.getValue()).instances().getFirst();
+    assertThat(spec.pgPoolSize()).isEqualTo(9);
+    assertThat(spec.pgWorkerPoolSize()).isEqualTo(5);
+  }
+
+  @Test
   void registerAcceptedAppliesIntervalAndReportsResults() throws Exception {
     properties.setHeartbeatInterval(Duration.ofMillis(80));
     runner = newRunner();
@@ -780,7 +807,11 @@ class AgentConnectionRunnerTest {
         .hasMessageContaining("invalid endpoint shape");
     verify(client, never()).connect(any(), any());
 
-    verify(client, never()).invoke(eq("agent.register"), any(), any());
+    verify(client, never())
+        .invoke(
+            eq("agent.register"),
+            any(),
+            any());
 
   }
 
@@ -805,7 +836,11 @@ class AgentConnectionRunnerTest {
         .hasMessageContaining("does not provide extension");
     verify(client, never()).connect(any(), any());
 
-    verify(client, never()).invoke(eq("agent.register"), any(), any());
+    verify(client, never())
+        .invoke(
+            eq("agent.register"),
+            any(),
+            any());
 
   }
 
@@ -843,6 +878,9 @@ class AgentConnectionRunnerTest {
     assertThat(request.instances().get(0).supportedVersions())
         .as("register carries the local driver's static version metadata (design §4)")
         .containsExactly("17", "16");
+    assertThat(request.instances().get(0).capabilities()).isEmpty();
+    assertThat(request.pool().empty().enabled()).isFalse();
+    assertThat(request.pool().initialized().enabled()).isFalse();
   }
 
   @Test
@@ -1050,6 +1088,48 @@ class AgentConnectionRunnerTest {
     assertThatCode(() -> runner.ensureConnection())
         .as("保活轮 login 失败降级 warn（不抛——调度任务异常会终止周期），下轮重试")
         .doesNotThrowAnyException();
+  }
+
+  @Test
+  void deriveWsUriTreatsNullControlPlaneUrlAsEmptyAndRejectsIt() {
+    assertThatThrownBy(
+            () ->
+                ReflectionTestUtils.invokeMethod(
+                    AgentConnectionRunner.class, "deriveWsUri", (Object) null))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("must start with http:// or https://");
+  }
+
+  @Test
+  void registerCarriesPoolDeclarationAndStopWithoutFailureIsNoOp() throws Exception {
+    var pool = new AgentInstanceProperties.Instance.PoolDeclaration();
+    pool.setCapacity(3);
+    var group = new AgentInstanceProperties.Instance.WarmupGroup();
+    group.setSchemaSuffix("app");
+    group.setCreateSchemaPrivilege(true);
+    group.setCount(3);
+    pool.setWarmup(List.of(group));
+    properties.getInstances().get(0).setPool(pool);
+    properties.getInstances().get(0).setPoolEndpoint("jdbc:postgresql://pooler:6432/db");
+    acceptRegistration();
+
+    ArgumentCaptor<Object> params = ArgumentCaptor.forClass(Object.class);
+    verify(client).invoke(eq("agent.register"), params.capture(), any());
+    var declared = ((AgentMessages.RegisterRequest) params.getValue()).instances().get(0);
+    assertThat(declared.pool().capacity()).isEqualTo(3);
+    assertThat(declared.pool().warmup()).hasSize(1);
+    assertThat(declared.pool().warmup().get(0).schemaSuffix()).isEqualTo("app");
+    assertThat(declared.poolEndpoint()).isEqualTo("jdbc:postgresql://pooler:6432/db");
+    ReflectionTestUtils.invokeMethod(runner, "stopChannel", 1, currentToken, null);
+  }
+
+  @Test
+  void heartbeatNotifyFailureIsSwallowed() throws Exception {
+    acceptRegistration();
+    doThrow(new IllegalStateException("notify failed"))
+        .when(client)
+        .notify(any(), eq("agent.heartbeat"), any());
+    assertThatCode(() -> runner.heartbeatOnce(1, currentToken)).doesNotThrowAnyException();
   }
 
   @Test

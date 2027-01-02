@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.redisns.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.redisns.RedisNsConnection;
 import com.wxcount.kailash.plugin.redisns.RedisNsSeedPayload;
@@ -42,6 +43,7 @@ import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -190,6 +192,8 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
 
     if (spec.requestedCredentials() != null) {
@@ -230,21 +234,38 @@ public class RedisNsSlotDriver implements SlotDriver {
           probeThroughRoute(
               jedis, adminClient, req.slotId(), prefix, instance.endpoint(), slotCredentials);
         } catch (RuntimeException routeStepFailed) {
+          logLifecycle(
+              "acquire",
+              req,
+              "FAILURE",
+              (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+              routeStepFailed);
 
           deleteRouteQuietly(adminClient, req.slotId(), "acquire route/probe");
           throw routeStepFailed;
         }
-        log.info(
-            "[redis-ns-driver] acquire ok: slotId={}, instance={}, aclUser={}",
-            req.slotId(),
-            instance.name(),
-            aclUser);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-ns-driver] acquire ok: slotId={}, instance={}, aclUser={}",
+              req.slotId(),
+              instance.name(),
+              aclUser);
+        }
 
+        logLifecycle(
+            "acquire",
+            req,
+            req.slotId(),
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
         return new AcquireResult(
             slotCredentials,
             req.slotId(),
             new RedisNsConnection("redis", address.getHost(), address.getPort()));
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         log.error(
             "[redis-ns-driver] acquire failed: slotId={}, instance={}",
             req.slotId(),
@@ -262,7 +283,11 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof RedisNsSeedPayload nsSeed)) {
@@ -272,6 +297,8 @@ public class RedisNsSlotDriver implements SlotDriver {
               + payload.getClass().getName());
     }
     if (nsSeed.entries().isEmpty()) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
 
@@ -288,11 +315,15 @@ public class RedisNsSlotDriver implements SlotDriver {
           jedis.set(keyBytes, entry.value());
         }
       }
-      log.info(
-          "[redis-ns-driver] provision ok: slotId={}, entries={}, path=proxy",
-          req.slotId(),
-          nsSeed.entries().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-ns-driver] provision ok: slotId={}, entries={}, path=proxy",
+            req.slotId(),
+            nsSeed.entries().size());
+      }
     } catch (RuntimeException e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[redis-ns-driver] provision failed: slotId={}", req.slotId(), e);
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
     }
@@ -300,6 +331,8 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
     InstanceHandle instance = requireShellInstance(req);
 
     registeredAddress(instance);
@@ -314,6 +347,12 @@ public class RedisNsSlotDriver implements SlotDriver {
         adminClient.deleteRoute(req.slotId());
         routeDeleted = true;
       } catch (RuntimeException e) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
         log.warn(
             "[redis-ns-driver] deprovision deleteRoute failed (rethrow after backend cleanup):"
                 + " slotId={}",
@@ -337,16 +376,24 @@ public class RedisNsSlotDriver implements SlotDriver {
 
         AclPersistence.saveIfPersisting(jedis, instance.attributes());
         int cleared = clearPrefixDomain(jedis, prefix);
-        log.info(
-            "[redis-ns-driver] deprovision backend cleanup done: slotId={}, instance={}, aclUser={},"
-                + " aclRemoved={}, keysCleared={}, routeDeleted={}",
-            req.slotId(),
-            instance.name(),
-            aclUser,
-            aclRemoved,
-            cleared,
-            routeDeleted);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-ns-driver] deprovision backend cleanup done: slotId={}, instance={}, aclUser={},"
+                  + " aclRemoved={}, keysCleared={}, routeDeleted={}",
+              req.slotId(),
+              instance.name(),
+              aclUser,
+              aclRemoved,
+              cleared,
+              routeDeleted);
+        }
       } catch (RuntimeException e) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
         log.error(
             "[redis-ns-driver] deprovision backend cleanup failed: slotId={}, instance={}",
             req.slotId(),
@@ -358,11 +405,15 @@ public class RedisNsSlotDriver implements SlotDriver {
         throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, softFailures.get(0));
       }
     }
+    logLifecycle(
+        "deprovision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
   }
 
   @SuppressWarnings("PMD.UseConcurrentHashMap")
   @Override
   public String snapshot(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
 
     InstanceHandle instance = requireShellInstance(req);
     String prefix = AclRuleComposer.slotPrefix(req.slotId());
@@ -414,20 +465,28 @@ public class RedisNsSlotDriver implements SlotDriver {
       } while (!"0".equals(cursor));
 
       snapshotStore.save(ref, RedisSnapshotCodec.encode(data));
-      log.info(
-          "[redis-ns-driver] snapshot ok: slotId={}, instance={}, prefix={}, ref={}, keys={},"
-              + " bytes={}",
-          req.slotId(),
-          instance.name(),
-          prefix,
-          ref,
-          data.size(),
-          totalBytes);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-ns-driver] snapshot ok: slotId={}, instance={}, prefix={}, ref={}, keys={},"
+                + " bytes={}",
+            req.slotId(),
+            instance.name(),
+            prefix,
+            ref,
+            data.size(),
+            totalBytes);
+      }
+      logLifecycle(
+          "snapshot", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return ref;
     } catch (InternalErrorException e) {
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
       throw e;
     } catch (RuntimeException e) {
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error(
           "[redis-ns-driver] snapshot failed: slotId={}, instance={}, prefix={}",
           req.slotId(),
@@ -440,13 +499,27 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
     final Map<String, KeySnapshot> data;
     try {
       data = RedisSnapshotCodec.decode(snapshotStore.load(snapshotRef));
     } catch (SnapshotNotFoundException e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
       throw new BadRequestException(
           SystemErrorCode.INVALID_ARGUMENT, "snapshot does not exist: " + snapshotRef);
     } catch (JacksonException | IllegalStateException | SnapshotStoreException e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
 
       throw new InternalErrorException(
           SlotErrorCode.RESTORE_FAILED,
@@ -478,6 +551,12 @@ public class RedisNsSlotDriver implements SlotDriver {
               RestoreParams.restoreParams().replace());
         }
       } catch (RuntimeException e) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
         log.error(
             "[redis-ns-driver] restore failed: slotId={}, instance={}, prefix={}, ref={}",
             req.slotId(),
@@ -489,29 +568,91 @@ public class RedisNsSlotDriver implements SlotDriver {
         clearPrefixDomainQuietly(jedis, prefix, "restore", req.slotId());
         throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
       }
-      log.info(
-          "[redis-ns-driver] restore ok: slotId={}, instance={}, prefix={}, ref={}, keys={}",
-          req.slotId(),
-          instance.name(),
-          prefix,
-          snapshotRef,
-          data.size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-ns-driver] restore ok: slotId={}, instance={}, prefix={}, ref={}, keys={}",
+            req.slotId(),
+            instance.name(),
+            prefix,
+            snapshotRef,
+            data.size());
+      }
     }
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -522,6 +663,8 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
     SlotCredentials cred = slot.credentials();
     if (cred == null) {
       throw new InternalErrorException(
@@ -541,6 +684,12 @@ public class RedisNsSlotDriver implements SlotDriver {
       try {
         jedis.del(probeKey);
       } catch (RuntimeException delFailure) {
+        logLifecycle(
+            "probeHealth",
+            slot,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            delFailure);
 
         log.warn(
             "[redis-ns-driver] probe DEL failed, probe key may remain until slot teardown:"
@@ -549,9 +698,23 @@ public class RedisNsSlotDriver implements SlotDriver {
             probeKey,
             delFailure);
       }
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "UP", Instant.now());
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[redis-ns-driver] probeHealth failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(
           slot.slotId(), slot.status(), "proxy probe failed: " + e.getMessage(), Instant.now());
     }
@@ -559,11 +722,32 @@ public class RedisNsSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
     InstanceHandle instance = requireInstance(slot);
     String prefix = AclRuleComposer.slotPrefix(slot.slotId());
     try (Jedis jedis = adminJedisFactory.apply(instance)) {
@@ -575,16 +759,79 @@ public class RedisNsSlotDriver implements SlotDriver {
         count += page.getResult().size();
         cursor = page.getCursor();
       } while (!"0".equals(cursor));
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), count, "0b", Map.of("prefix", prefix));
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[redis-ns-driver] probeStats failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1, "unknown", Map.of());
     }
+  }
+
+  private Set<String> appearedDuringRound(
+      InstanceHandle instance,
+      Set<String> routeIdsAtRecheck,
+      Map<String, RouteSummary> startRouteBySlotId,
+      Set<String> usersAtRecheck,
+      List<String> aclUsersAtRoundStart,
+      Set<String> activeSlotIds) {
+
+    Set<String> appearedDuringRound = new HashSet<>();
+    for (String slotId : routeIdsAtRecheck) {
+      if (!startRouteBySlotId.containsKey(slotId)) {
+        appearedDuringRound.add(slotId);
+      }
+    }
+    for (String user : usersAtRecheck) {
+      if (user.startsWith(ACL_USER_PREFIX)
+          && !aclUsersAtRoundStart.contains(user)
+          && !activeSlotIds.contains(user.substring(ACL_USER_PREFIX.length()))) {
+        appearedDuringRound.add(user.substring(ACL_USER_PREFIX.length()));
+      }
+    }
+    if (!appearedDuringRound.isEmpty() && log.isDebugEnabled()) {
+
+      log.debug(
+          "[redis-ns-driver] reconcile deferred slots appeared mid-round (fresh acquire or late"
+              + " dispatch window, re-judged next round): instance={}, slotIds={}",
+          instance.name(),
+          appearedDuringRound);
+    }
+    return appearedDuringRound;
+  }
+
+  private InternalErrorException unreadableRoutes(
+      InstanceHandle instance, String phase, long durationMs, CamelliaAdminException cause) {
+    logLifecycle("reconcile", instance, "FAILURE", durationMs, cause);
+    String detail = "recheck".equals(phase) ? " on pre-delete re-check" : "";
+    return new InternalErrorException(
+        SystemErrorCode.ILLEGAL_STATE,
+        "reconcile aborted: camellia route list unreadable"
+            + detail
+            + " (instance="
+            + instance.name()
+            + "): "
+            + cause.getMessage(),
+        cause);
   }
 
   @SuppressWarnings("PMD.UseConcurrentHashMap")
   @Override
   public ReconcileResult reconcile(InstanceHandle instance, Collection<Slot> slots) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("reconcile", instance, "START", 0L, null);
 
     try (CamelliaAdminClient adminClient = adminClientFactory.apply(instance)) {
 
@@ -593,13 +840,8 @@ public class RedisNsSlotDriver implements SlotDriver {
         routesAtRoundStart = adminClient.getRoutes();
       } catch (CamelliaAdminException e) {
 
-        throw new InternalErrorException(
-            SystemErrorCode.ILLEGAL_STATE,
-            "reconcile aborted: camellia route list unreadable (instance="
-                + instance.name()
-                + "): "
-                + e.getMessage(),
-            e);
+        throw unreadableRoutes(
+            instance, "initial", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       }
       try (Jedis jedis = adminJedisFactory.apply(instance)) {
         List<String> aclUsersAtRoundStart = jedis.aclUsers();
@@ -625,39 +867,21 @@ public class RedisNsSlotDriver implements SlotDriver {
           routesAtRecheck = adminClient.getRoutes();
         } catch (CamelliaAdminException e) {
 
-          throw new InternalErrorException(
-              SystemErrorCode.ILLEGAL_STATE,
-              "reconcile aborted: camellia route list unreadable on pre-delete re-check (instance="
-                  + instance.name()
-                  + "): "
-                  + e.getMessage(),
-              e);
+          throw unreadableRoutes(
+              instance, "recheck", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         }
         Set<String> routeIdsAtRecheck =
             routesAtRecheck.stream().map(RouteSummary::slotId).collect(Collectors.toSet());
         Set<String> usersAtRecheck = new HashSet<>(jedis.aclUsers());
 
-        Set<String> appearedDuringRound = new HashSet<>();
-        for (String slotId : routeIdsAtRecheck) {
-          if (!startRouteBySlotId.containsKey(slotId)) {
-            appearedDuringRound.add(slotId);
-          }
-        }
-        for (String user : usersAtRecheck) {
-          if (user.startsWith(ACL_USER_PREFIX)
-              && !aclUsersAtRoundStart.contains(user)
-              && !activeSlotIds.contains(user.substring(ACL_USER_PREFIX.length()))) {
-            appearedDuringRound.add(user.substring(ACL_USER_PREFIX.length()));
-          }
-        }
-        if (!appearedDuringRound.isEmpty()) {
-
-          log.info(
-              "[redis-ns-driver] reconcile deferred slots appeared mid-round (fresh acquire or late"
-                  + " dispatch window, re-judged next round): instance={}, slotIds={}",
-              instance.name(),
-              appearedDuringRound);
-        }
+        Set<String> appearedDuringRound =
+            appearedDuringRound(
+                instance,
+                routeIdsAtRecheck,
+                startRouteBySlotId,
+                usersAtRecheck,
+                aclUsersAtRoundStart,
+                activeSlotIds);
 
         List<String> confirmedOrphanRouteIds =
             routesAtRoundStart.stream()
@@ -684,12 +908,14 @@ public class RedisNsSlotDriver implements SlotDriver {
         }
         for (String slotId : orphanSlotIds) {
           int cleared = clearPrefixDomain(jedis, AclRuleComposer.slotPrefix(slotId));
-          log.info(
-              "[redis-ns-driver] reconcile cleared orphan prefix domain: instance={}, slotId={},"
-                  + " keysCleared={}",
-              instance.name(),
-              slotId,
-              cleared);
+          if (log.isDebugEnabled()) {
+            log.debug(
+                "[redis-ns-driver] reconcile cleared orphan prefix domain: instance={}, slotId={},"
+                    + " keysCleared={}",
+                instance.name(),
+                slotId,
+                cleared);
+          }
         }
 
         Set<String> deletedRouteSlotIds = new LinkedHashSet<>();
@@ -706,18 +932,32 @@ public class RedisNsSlotDriver implements SlotDriver {
         if (!deletedAclUsernames.isEmpty()) {
           AclPersistence.saveIfPersisting(jedis, instance.attributes());
         }
-        log.info(
-            "[redis-ns-driver] reconcile ok: instance={}, activeSlots={}, missing={},"
-                + " orphanRoutesDeleted={}, orphanAclUsersDeleted={}, deferredMidRound={}",
-            instance.name(),
-            activeSlotIds.size(),
-            missing.size(),
-            deletedRouteSlotIds.size(),
-            deletedAclUsernames.size(),
-            appearedDuringRound.size());
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-ns-driver] reconcile ok: instance={}, activeSlots={}, missing={},"
+                  + " orphanRoutesDeleted={}, orphanAclUsersDeleted={}, deferredMidRound={}",
+              instance.name(),
+              activeSlotIds.size(),
+              missing.size(),
+              deletedRouteSlotIds.size(),
+              deletedAclUsernames.size(),
+              appearedDuringRound.size());
+        }
 
+        logLifecycle(
+            "reconcile",
+            instance,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
         return new ReconcileResult(missing, deletedRouteSlotIds, deletedAclUsernames, false);
       } catch (RuntimeException e) {
+        logLifecycle(
+            "reconcile",
+            instance,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
 
         throw new InternalErrorException(
             SystemErrorCode.ILLEGAL_STATE,
@@ -970,5 +1210,155 @@ public class RedisNsSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation,
+      InstanceHandle instance,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        null,
+        instance.name(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[redis-ns-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[redis-ns-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

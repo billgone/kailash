@@ -2,6 +2,13 @@
 /* eslint-disable */
 
 import { mapValues } from '../runtime';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { SlotCredentials } from './SlotCredentials';
 import {
     SlotCredentialsFromJSON,
@@ -17,6 +24,8 @@ export interface HatchetSlotSpec {
     callerRun: string;
 
     category?: string;
+
+    pool?: PoolSpec;
 
     precreateResource?: boolean;
 
@@ -47,6 +56,7 @@ export function HatchetSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: boo
         'callerApp': json['callerApp'],
         'callerRun': json['callerRun'],
         'category': json['category'] == null ? undefined : json['category'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
         'timeoutSeconds': json['timeoutSeconds'],
@@ -68,6 +78,7 @@ export function HatchetSlotSpecToJSONTyped(value?: HatchetSlotSpec | null, ignor
         'callerApp': value['callerApp'],
         'callerRun': value['callerRun'],
         'category': value['category'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),
         'timeoutSeconds': value['timeoutSeconds'],

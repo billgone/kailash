@@ -70,6 +70,17 @@ public class SlotEntity {
   @Column(nullable = false)
   private long resourceGeneration;
 
+  @Column(length = 64)
+  private String poolResourceId;
+
+  @Column private Long poolResourceGeneration;
+
+  @Column(length = 1024)
+  private String poolPrepareEndpoint;
+
+  @Column(length = 1024)
+  private String poolPreparePoolEndpoint;
+
   @Deprecated @Column private String endpoint;
 
   @Mutability(ImmutableResourceConnectionMutabilityPlan.class)
@@ -198,6 +209,38 @@ public class SlotEntity {
 
   public void setResourceGeneration(long resourceGeneration) {
     this.resourceGeneration = resourceGeneration;
+  }
+
+  public String getPoolResourceId() {
+    return poolResourceId;
+  }
+
+  public void setPoolResourceId(String poolResourceId) {
+    this.poolResourceId = poolResourceId;
+  }
+
+  public Long getPoolResourceGeneration() {
+    return poolResourceGeneration;
+  }
+
+  public void setPoolResourceGeneration(Long poolResourceGeneration) {
+    this.poolResourceGeneration = poolResourceGeneration;
+  }
+
+  public String getPoolPrepareEndpoint() {
+    return poolPrepareEndpoint;
+  }
+
+  public void setPoolPrepareEndpoint(String poolPrepareEndpoint) {
+    this.poolPrepareEndpoint = poolPrepareEndpoint;
+  }
+
+  public String getPoolPreparePoolEndpoint() {
+    return poolPreparePoolEndpoint;
+  }
+
+  public void setPoolPreparePoolEndpoint(String poolPreparePoolEndpoint) {
+    this.poolPreparePoolEndpoint = poolPreparePoolEndpoint;
   }
 
   @Deprecated

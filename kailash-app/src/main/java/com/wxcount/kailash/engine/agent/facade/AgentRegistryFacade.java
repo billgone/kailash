@@ -19,6 +19,7 @@ import com.wxcount.kailash.engine.auth.service.Authz;
 import com.wxcount.kailash.engine.auth.service.UserManagementService;
 import com.wxcount.kailash.engine.config.KailashMetaJson;
 import com.wxcount.kailash.engine.placement.service.AgentPlacementMeta;
+import com.wxcount.kailash.engine.slot.facade.PoolFacade;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
@@ -59,6 +60,7 @@ public class AgentRegistryFacade {
   private final AgentOperationProperties properties;
   private final EmbeddedAgentProperties embeddedProperties;
   private final AuditService auditService;
+  private final PoolFacade poolFacade;
   private final ObjectFactory<AgentRegistryFacade> self;
   private final ProductVersion engineVersion;
 
@@ -69,6 +71,7 @@ public class AgentRegistryFacade {
       AgentOperationProperties properties,
       EmbeddedAgentProperties embeddedProperties,
       AuditService auditService,
+      PoolFacade poolFacade,
       ObjectFactory<AgentRegistryFacade> self,
       ProductVersion engineVersion) {
     this.agentRegistryService = agentRegistryService;
@@ -77,6 +80,7 @@ public class AgentRegistryFacade {
     this.properties = properties;
     this.embeddedProperties = embeddedProperties;
     this.auditService = auditService;
+    this.poolFacade = poolFacade;
     this.self = self;
     this.engineVersion = engineVersion;
   }
@@ -87,7 +91,8 @@ public class AgentRegistryFacade {
     ProductVersion agent = ProductVersion.parse(request.agentVersion());
     if (agent.isNewerThan(engineVersion)) {
       log.warn(
-          "[agent-registry] register rejected: agent version {} is newer than engine version {}, agentId={}",
+          "[agent-registry] register rejected: agent version {} is newer than engine version {},"
+              + " agentId={}",
           agent,
           engineVersion,
           principal.username());
@@ -97,14 +102,15 @@ public class AgentRegistryFacade {
               + agent
               + " is newer than the control plane version "
               + engineVersion
-              + " (field agentVersion); the control plane refuses agents newer than itself — upgrade the"
-              + " control plane to at least "
+              + " (field agentVersion); the control plane refuses agents newer than itself —"
+              + " upgrade the control plane to at least "
               + agent
               + ", then restart the agent");
     }
     if (!agent.equals(engineVersion)) {
       log.info(
-          "[agent-registry] register accepted with an older agent version, agentId={}, agentVersion={}, engineVersion={}",
+          "[agent-registry] register accepted with an older agent version, agentId={},"
+              + " agentVersion={}, engineVersion={}",
           principal.username(),
           agent,
           engineVersion);
@@ -113,14 +119,7 @@ public class AgentRegistryFacade {
     AccountOwnership ownership = resolveOwnership(principal);
     requireSiteMatrix(ownership, placement.site());
     for (AgentMessages.RegisterRequest.AgentInstanceSpec spec : request.instances()) {
-      instanceService.validateAgentInstance(
-          spec.category(),
-          spec.name(),
-          spec.version(),
-          spec.endpoint(),
-          spec.managementUrl(),
-          spec.capacity(),
-          spec.supportedVersions());
+      validateInstanceSpec(request, spec);
     }
     try {
       self.getObject()
@@ -130,12 +129,14 @@ public class AgentRegistryFacade {
               ownership.tenantId(),
               placement.site(),
               placement.weight(),
-              request.instances());
+              request.instances(),
+              request.pool());
     } catch (ConflictException e) {
 
       auditInstanceOwnershipConflict(principal.username(), request.instances(), e);
       throw e;
     }
+    poolFacade.requestPrewarm(principal.username());
     return new AgentMessages.RegisterResponse(
         engineVersion.toString(), properties.getHeartbeatInterval().toSeconds());
   }
@@ -146,14 +147,7 @@ public class AgentRegistryFacade {
     AccountOwnership ownership = new AccountOwnership(AgentPlacementMeta.POOL_PROVIDER, null);
     requireSiteMatrix(ownership, placement.site());
     for (AgentMessages.RegisterRequest.AgentInstanceSpec spec : request.instances()) {
-      instanceService.validateAgentInstance(
-          spec.category(),
-          spec.name(),
-          spec.version(),
-          spec.endpoint(),
-          spec.managementUrl(),
-          spec.capacity(),
-          spec.supportedVersions());
+      validateInstanceSpec(request, spec);
     }
     try {
       self.getObject()
@@ -163,12 +157,24 @@ public class AgentRegistryFacade {
               ownership.tenantId(),
               placement.site(),
               placement.weight(),
-              request.instances());
+              request.instances(),
+              request.pool());
     } catch (ConflictException e) {
 
       auditInstanceOwnershipConflict(embeddedProperties.getEmbeddedId(), request.instances(), e);
       throw e;
     }
+    poolFacade.requestPrewarm(embeddedProperties.getEmbeddedId());
+  }
+
+  public void registerInTransaction(
+      String agentId,
+      String pool,
+      String tenantId,
+      String site,
+      double weight,
+      List<AgentMessages.RegisterRequest.AgentInstanceSpec> instances) {
+    registerInTransaction(agentId, pool, tenantId, site, weight, instances, null);
   }
 
   @Transactional
@@ -178,68 +184,23 @@ public class AgentRegistryFacade {
       String tenantId,
       String site,
       double weight,
-      List<AgentMessages.RegisterRequest.AgentInstanceSpec> instances) {
+      List<AgentMessages.RegisterRequest.AgentInstanceSpec> instances,
+      AgentMessages.RegisterRequest.PoolSwitches poolSwitches) {
     Instant now = Instant.now();
-    agentRegistryService.upsertAgent(agentId, pool, tenantId, site, weight, now);
+    upsertRegisteredAgent(agentId, pool, tenantId, site, weight, now, poolSwitches);
 
     agentRegistryService.findAgentForUpdate(agentId);
 
-    Set<String> reportedKeys = new HashSet<>();
-    List<RegisterStep> steps = new ArrayList<>();
-    for (AgentMessages.RegisterRequest.AgentInstanceSpec spec : instances) {
-      reportedKeys.add(instanceKey(spec.category(), spec.name()));
-      steps.add(new RegisterStep(spec.name(), spec.category(), spec));
-    }
+    List<RegisterStep> steps = registerSteps(agentId, instances);
     int removedCount = 0;
-    for (InstanceEntity existing : instanceService.listAgentInstances(agentId)) {
-      if (!reportedKeys.contains(instanceKey(existing.getCategory(), existing.getName()))) {
-        steps.add(new RegisterStep(existing.getName(), existing.getCategory(), null));
-      }
-    }
-    steps.sort(Comparator.comparing(RegisterStep::name).thenComparing(RegisterStep::category));
-
     List<String> recoveredFromDown = new ArrayList<>();
     for (RegisterStep step : steps) {
-      if (step.spec() != null) {
-        AgentMessages.RegisterRequest.AgentInstanceSpec spec = step.spec();
-        InstanceService.RegisteredInstanceHealth prior =
-            instanceService.persistAgentInstance(
-                spec.category(),
-                spec.name(),
-                spec.version(),
-                spec.endpoint(),
-                spec.managementUrl(),
-                spec.capacity(),
-                spec.supportedVersions(),
-                agentId,
-                tenantId,
-                site);
-        if (!prior.wasHealthy()) {
-          recordInstanceHealthChange(
-              spec.category(),
-              spec.name(),
-              agentId,
-              agentId,
-              false,
-              0,
-              registerFlipContext(prior.previousAgentId()));
-        }
-        if (prior.wasDownMarked()) {
-
-          recoveredFromDown.add(instanceKey(spec.category(), spec.name()));
-        }
-        auditService.record(
-            AuditEventRecord.builder()
-                .eventType(AuditEventType.INSTANCE_REGISTER)
-                .outcome(AuditEventRecord.OUTCOME_SUCCESS)
-                .operator(agentId)
-                .triggerSource(TriggerSource.API)
-                .category(spec.category())
-                .resourceName(spec.name())
-                .detailJson(registerDetailJson(spec, weight))
-                .build());
-      } else if (instanceService.retireUnreportedInstance(step.category(), step.name(), agentId)) {
+      RegisterStepOutcome outcome = applyRegisterStep(step, agentId, tenantId, site, weight);
+      if (outcome.removed()) {
         removedCount++;
+      }
+      if (outcome.recoveredKey() != null) {
+        recoveredFromDown.add(outcome.recoveredKey());
       }
     }
     log.info(
@@ -248,6 +209,167 @@ public class AgentRegistryFacade {
         instances.size(),
         removedCount);
     auditRecoveryIfNeeded(agentId, recoveredFromDown);
+  }
+
+  private void upsertRegisteredAgent(
+      String agentId,
+      String pool,
+      String tenantId,
+      String site,
+      double weight,
+      Instant now,
+      AgentMessages.RegisterRequest.PoolSwitches poolSwitches) {
+    if (poolSwitches == null) {
+      agentRegistryService.upsertAgent(agentId, pool, tenantId, site, weight, now);
+    } else {
+      agentRegistryService.upsertAgent(
+          agentId,
+          pool,
+          tenantId,
+          site,
+          weight,
+          now,
+          poolSwitches.empty() == null ? null : poolSwitches.empty().enabled(),
+          poolSwitches.initialized() == null ? null : poolSwitches.initialized().enabled());
+    }
+  }
+
+  private List<RegisterStep> registerSteps(
+      String agentId, List<AgentMessages.RegisterRequest.AgentInstanceSpec> instances) {
+    Set<String> reportedKeys = new HashSet<>();
+    List<RegisterStep> steps = new ArrayList<>();
+    for (AgentMessages.RegisterRequest.AgentInstanceSpec spec : instances) {
+      reportedKeys.add(instanceKey(spec.category(), spec.name()));
+      steps.add(new RegisterStep(spec.name(), spec.category(), spec));
+    }
+    for (InstanceEntity existing : instanceService.listAgentInstances(agentId)) {
+      if (!reportedKeys.contains(instanceKey(existing.getCategory(), existing.getName()))) {
+        steps.add(new RegisterStep(existing.getName(), existing.getCategory(), null));
+      }
+    }
+    steps.sort(Comparator.comparing(RegisterStep::name).thenComparing(RegisterStep::category));
+    return steps;
+  }
+
+  private RegisterStepOutcome applyRegisterStep(
+      RegisterStep step, String agentId, String tenantId, String site, double weight) {
+    if (step.spec() == null) {
+      return new RegisterStepOutcome(
+          instanceService.retireUnreportedInstance(step.category(), step.name(), agentId), null);
+    }
+    AgentMessages.RegisterRequest.AgentInstanceSpec spec = step.spec();
+    InstanceService.RegisteredInstanceHealth prior =
+        persistInstanceSpec(spec, agentId, tenantId, site);
+    if (prior.connectionAddressChanged()) {
+      poolFacade.recycleReadyForAddressChange(
+          spec.category(), spec.name(), prior.previousEndpoint(), prior.previousPoolEndpoint());
+    }
+    if (!prior.wasHealthy()) {
+      recordInstanceHealthChange(
+          spec.category(),
+          spec.name(),
+          agentId,
+          agentId,
+          false,
+          0,
+          registerFlipContext(prior.previousAgentId()));
+    }
+    auditService.record(
+        AuditEventRecord.builder()
+            .eventType(AuditEventType.INSTANCE_REGISTER)
+            .outcome(AuditEventRecord.OUTCOME_SUCCESS)
+            .operator(agentId)
+            .triggerSource(TriggerSource.API)
+            .category(spec.category())
+            .resourceName(spec.name())
+            .detailJson(registerDetailJson(spec, weight))
+            .build());
+    String recoveredKey = prior.wasDownMarked() ? instanceKey(spec.category(), spec.name()) : null;
+    return new RegisterStepOutcome(false, recoveredKey);
+  }
+
+  private record RegisterStepOutcome(boolean removed, String recoveredKey) {}
+
+  private void validateInstanceSpec(
+      AgentMessages.RegisterRequest request, AgentMessages.RegisterRequest.AgentInstanceSpec spec) {
+    if (spec.capabilities() == null
+        && spec.pool() == null
+        && spec.poolEndpoint() == null
+        && spec.pgPoolSize() == null
+        && spec.pgWorkerPoolSize() == null
+        && !"postgresql".equals(spec.category())
+        && request.pool() == null) {
+      instanceService.validateAgentInstance(
+          spec.category(),
+          spec.name(),
+          spec.version(),
+          spec.endpoint(),
+          spec.managementUrl(),
+          spec.capacity(),
+          spec.supportedVersions());
+      return;
+    }
+    instanceService.validateAgentInstance(
+        spec.category(),
+        spec.name(),
+        spec.version(),
+        spec.endpoint(),
+        spec.managementUrl(),
+        spec.capacity(),
+        spec.supportedVersions(),
+        spec.capabilities(),
+        spec.pool(),
+        spec.poolEndpoint(),
+        spec.pgPoolSize(),
+        spec.pgWorkerPoolSize(),
+        Boolean.TRUE.equals(
+            request.pool() != null
+                && request.pool().empty() != null
+                && request.pool().empty().enabled()));
+  }
+
+  private InstanceService.RegisteredInstanceHealth persistInstanceSpec(
+      AgentMessages.RegisterRequest.AgentInstanceSpec spec,
+      String agentId,
+      String tenantId,
+      String site) {
+    if (spec.capabilities() == null
+        && spec.pool() == null
+        && spec.poolEndpoint() == null
+        && spec.pgPoolSize() == null
+        && spec.pgWorkerPoolSize() == null
+        && !"postgresql".equals(spec.category())) {
+      return instanceService.persistAgentInstance(
+          spec.category(),
+          spec.name(),
+          spec.version(),
+          spec.endpoint(),
+          spec.managementUrl(),
+          spec.capacity(),
+          spec.supportedVersions(),
+          agentId,
+          tenantId,
+          site);
+    }
+    return instanceService.persistAgentInstance(
+        spec.category(),
+        spec.name(),
+        spec.version(),
+        spec.endpoint(),
+        spec.managementUrl(),
+        spec.capacity(),
+        spec.supportedVersions(),
+        agentId,
+        tenantId,
+        site,
+        spec.capabilities(),
+        spec.pool() == null ? null : spec.pool().capacity(),
+        spec.pool() == null
+            ? null
+            : KailashMetaJson.mapper().writeValueAsString(spec.pool().warmup()),
+        spec.poolEndpoint(),
+        spec.pgPoolSize(),
+        spec.pgWorkerPoolSize());
   }
 
   private void auditInstanceOwnershipConflict(

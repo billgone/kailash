@@ -11,8 +11,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class AuditEventTypeTest {
 
   @Test
-  void values_countIs28() {
-    assertEquals(28, AuditEventType.values().length);
+  void values_countIs33() {
+    assertEquals(33, AuditEventType.values().length);
   }
 
   @Test
@@ -43,6 +43,11 @@ class AuditEventTypeTest {
     assertEquals(
         AuditEventType.USER_PASSWORD_CHANGE, AuditEventType.valueOf("USER_PASSWORD_CHANGE"));
     assertEquals(AuditEventType.INSTANCE_REGISTER, AuditEventType.valueOf("INSTANCE_REGISTER"));
+    assertEquals(AuditEventType.POOL_PREWARM, AuditEventType.valueOf("POOL_PREWARM"));
+    assertEquals(AuditEventType.POOL_RECYCLE, AuditEventType.valueOf("POOL_RECYCLE"));
+    assertEquals(AuditEventType.POOL_DISCARD, AuditEventType.valueOf("POOL_DISCARD"));
+    assertEquals(AuditEventType.POOL_DISABLE, AuditEventType.valueOf("POOL_DISABLE"));
+    assertEquals(AuditEventType.POOL_UNRECOVERABLE, AuditEventType.valueOf("POOL_UNRECOVERABLE"));
     assertEquals(AuditEventType.INSTANCE_DEREGISTER, AuditEventType.valueOf("INSTANCE_DEREGISTER"));
     assertEquals(
         AuditEventType.INSTANCE_HEALTH_CHANGE, AuditEventType.valueOf("INSTANCE_HEALTH_CHANGE"));

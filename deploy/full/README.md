@@ -8,12 +8,23 @@ so local validation cannot take over a production stack.
 ## Services
 
 - Control plane: `kailash`, `kailash-cdp-relay`, `kailash-agent`,
-  `kailash-init-accounts`, `kailash-init`
-- Resources: `pg-1`, `es-1`, `redis-1` (category `redis`), `redis-b` + `proxy-a`
+  `kailash-init-accounts`, `kailash-init-pgbouncer`, `kailash-init-ops`, `kailash-init`
+- Resources: `pg-1` + `pgbouncer-1` (consumer entry), `es-1`, `redis-1` (category `redis`), `redis-b` + `proxy-a`
   (redis-pinned), `redis-c` + `proxy-b` (redis-ns), `minio-1`,
   `hatchet-meta-pg`, `hatchet-1`, `mysql-meta` (control-plane metadata database),
   `mysql-8`, `mysql-9`, `rabbitmq-1`, `chrome-1`
 - Operations: `kailash-tunnel` (chisel server), `hatchet-log-rotate`
+
+`kailash-init-pgbouncer` runs `--pgbouncer-auth-only` after `pg-1` is healthy
+and before `pgbouncer-1` starts its authenticated healthcheck.
+`kailash-init-ops` runs `--ops-only --skip-pgbouncer-auth` and is a startup gate
+for the agent; `kailash-init` runs `--skip-ops` and only checks readiness. The three PG
+passwords (`PG_OPS_PASSWORD`, `PGBOUNCER_AUTH_PASSWORD`,
+`PGBOUNCER_ADMIN_PASSWORD`) must match `[A-Za-z0-9._-]+`.
+
+`HATCHET_META_PG_USER` / `HATCHET_META_PG_PASSWORD` are independent from
+`PG_ADMIN_USER` / `PG_ADMIN_PASSWORD`. The password is generated into
+`.env.local`; the resident agent only receives the Hatchet-specific pair.
 
 The stack does not include team companion services (litellm, gotenberg, or
 otel-lgtm) or Jenkins; they are not part of the kailash product.
@@ -39,7 +50,8 @@ driver state inside the agent container), and `chrome-1` (connected directly to
 | `KAILASH_API_PORT` | 48080 | kailash API |
 | `KAILASH_CDP_RELAY_PORT` | 48081 | standalone cdp-relay |
 | `KAILASH_AGENT_RELAY_PORT` | 48082 | agent-embedded cdp-relay |
-| `PG_PORT` | 45432 | pg-1 |
+| `PG_PORT` | 45432 | pg-1 (loopback only) |
+| `PGBOUNCER_PORT` | 46432 | pgbouncer-1 (consumer entry) |
 | `ES_PORT` | 49200 | es-1 |
 | `REDIS_1_PORT` | 46379 | redis-1 |
 | `REDIS_PINNED_PROXY_PORT` | 46400 | proxy-a (redis-pinned data plane) |

@@ -40,6 +40,7 @@ import com.wxcount.kailash.engine.audit.repository.AuditEventRepository;
 import com.wxcount.kailash.engine.audit.service.AuditEventRecord;
 import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
+import com.wxcount.kailash.engine.pool.PoolProperties;
 import com.wxcount.kailash.engine.slot.EngineTestConnection;
 import com.wxcount.kailash.engine.slot.EngineTestSlotSpec;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
@@ -109,6 +110,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -138,6 +140,7 @@ class AgentOperationServiceTest {
   private SlotRepository slotRepository;
   private SnapshotRepository snapshotRepository;
   private AgentOperationProperties properties;
+  private PoolProperties poolProperties;
   private AuditService auditService;
   private AuditEventRepository auditEventRepository;
   private JsonRpcServer jsonRpcServer;
@@ -157,6 +160,7 @@ class AgentOperationServiceTest {
     stubInvokeIncomplete();
     properties = new AgentOperationProperties();
     properties.setOperationTimeout(Duration.ofSeconds(2));
+    poolProperties = new PoolProperties();
     newService();
   }
 
@@ -212,9 +216,59 @@ class AgentOperationServiceTest {
             any(Instant.class));
     writeBeforeAck.verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("none"));
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("result"), eq("success"), elapsedPhaseMillis(), eq("none"));
+  }
+
+  @Test
+  void pooledRecycleUsesDedicatedTimeoutAndKeepsJournalIdsWithinColumnLimits() {
+    poolProperties.getOperationTimeouts().setPoolRecycle(Duration.ofSeconds(900));
+    when(jsonRpcServer.invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any()))
+        .thenReturn(successResponse(null));
+    String payload =
+        "{\"category\":\"postgresql\",\"requestId\":\"req-recycle\",\"resourceName\":\"kp_old\","
+            + "\"poolResourceId\":\"pool-recycle\",\"poolGeneration\":4,\"poolAttempt\":2,"
+            + "\"poolAction\":\"RECYCLE\",\"poolNextSchema\":\"kp_next\","
+            + "\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"next-secret\"}";
+
+    Logger logger = (Logger) LoggerFactory.getLogger(AgentOperationService.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      service.executeAndAwait("deprovision", "pool-recycle", AGENT_A, INSTANCE, payload);
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+
+    assertThat(appender.list)
+        .extracting(ILoggingEvent::getFormattedMessage)
+        .filteredOn(message -> message.contains("dispatch"))
+        .anySatisfy(
+            message -> assertThat(message).contains("requestId=req-recycle", "poolAction=RECYCLE"))
+        .noneSatisfy(message -> assertThat(message).contains("next-secret"));
+
+    OperationEntity operation = onlyOperation();
+    assertThat(operation.getId()).startsWith("op-").hasSizeLessThanOrEqualTo(32);
+    assertThat(operation.getSlotId()).isEqualTo("pool-recycle");
+    verify(jsonRpcServer)
+        .invoke(
+            eq(AGENT_A),
+            eq("slot.deprovision"),
+            any(),
+            eq(Duration.ofSeconds(900)),
+            eq(operation.getId()));
+    assertThat(poolProperties.getWorker().getClaimLease()).isEqualTo(Duration.ofSeconds(960));
+    verify(metrics)
+        .recordAgentOperation(
+            eq("DEPROVISION"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("RECYCLE"));
+    verify(metrics)
+        .recordAgentOperation(
+            eq("DEPROVISION"), eq("result"), eq("success"), elapsedPhaseMillis(), eq("RECYCLE"));
   }
 
   @Test
@@ -246,9 +300,10 @@ class AgentOperationServiceTest {
         .isSameAs(databaseDown);
 
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("failure"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("failure"), elapsedPhaseMillis(), eq("none"));
     verify(metrics, never())
-        .recordAgentOperation(eq("ACQUIRE"), eq("result"), anyString(), anyLong());
+        .recordAgentOperation(eq("ACQUIRE"), eq("result"), anyString(), anyLong(), eq("none"));
     verifyNoInteractions(jsonRpcServer);
   }
 
@@ -287,9 +342,11 @@ class AgentOperationServiceTest {
 
     verify(jsonRpcServer).sendResultAck(AGENT_A, operation.getId());
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("none"));
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("failure"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("result"), eq("failure"), elapsedPhaseMillis(), eq("none"));
   }
 
   @Test
@@ -638,9 +695,11 @@ class AgentOperationServiceTest {
     assertThat(operation.getStatus()).isEqualTo(OperationStatus.CANCELLED);
     assertThat(operation.getFinishedAt()).isNotNull();
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("none"));
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis(), eq("none"));
   }
 
   @Test
@@ -673,9 +732,11 @@ class AgentOperationServiceTest {
     assertDoesNotThrow(() -> interrupter.get(1, TimeUnit.SECONDS));
 
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("none"));
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("result"), eq("timeout"), elapsedPhaseMillis(), eq("none"));
   }
 
   @Test
@@ -705,14 +766,16 @@ class AgentOperationServiceTest {
 
     assertThat(onlyOperation().getStatus()).isEqualTo(OperationStatus.CANCELLED);
     verify(metrics)
-        .recordAgentOperation(eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis());
+        .recordAgentOperation(
+            eq("ACQUIRE"), eq("dispatch"), eq("success"), elapsedPhaseMillis(), eq("none"));
 
     verify(metrics)
         .recordAgentOperation(
             eq("ACQUIRE"),
             eq("result"),
             eq("timeout"),
-            elapsedPhaseMillisAtLeast(operationTimeout.toMillis()));
+            elapsedPhaseMillisAtLeast(operationTimeout.toMillis()),
+            eq("none"));
   }
 
   @Test
@@ -785,6 +848,11 @@ class AgentOperationServiceTest {
                     "acquire", SLOT_ID, AGENT_A, INSTANCE, acquirePayload(null)));
 
     String operationId = awaitFirstOperationId();
+    long invokeDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+    while (pending.get() == null && System.nanoTime() < invokeDeadline) {
+      Thread.sleep(10);
+    }
+    assertThat(pending.get()).as("agent invoke reached before response race injection").isNotNull();
     repository.updateStatus(
         operationId, List.of(OperationStatus.SENT), OperationStatus.SUCCEEDED, Instant.now());
     pending
@@ -1357,6 +1425,72 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void pooledAcquireLateSuccessViaAgentResultsDoesNotCompensate() {
+    OperationEntity operation = saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.SENT);
+    operation.setPayload(pooledAcquirePayload());
+    String result = acquireResult("kp_next", "kp_role");
+
+    service.applyAgentResults(
+        AGENT_A,
+        List.of(new AgentMessages.OpReport(operation.getId(), "completed", "SUCCEEDED", result)));
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.SUCCEEDED);
+    assertThat(operation.getResult()).isEqualTo(result);
+    assertNoDeprovisionSaved();
+  }
+
+  @Test
+  void pooledAcquireResponseAfterJournalCancelledDoesNotCompensate() throws Exception {
+    AtomicReference<CompletableFuture<JsonRpcResponse>> pending = new AtomicReference<>();
+    when(jsonRpcServer.invoke(anyString(), anyString(), any(), any(Duration.class), any()))
+        .thenAnswer(
+            invocation -> {
+              pending.set(new CompletableFuture<>());
+              return pending.get();
+            });
+    Future<?> waiter =
+        executor.submit(
+            () ->
+                service.executeAndAwait(
+                    "acquire", "pool-cancelled", AGENT_A, INSTANCE, pooledAcquirePayload()));
+    String operationId = awaitFirstOperationId();
+    repository.updateStatus(
+        operationId, List.of(OperationStatus.SENT), OperationStatus.CANCELLED, Instant.now());
+    pending
+        .get()
+        .complete(JsonRpcResponse.success(1, JSON.readTree(acquireResult("kp_next", "kp_role"))));
+
+    assertThatThrownBy(() -> waiter.get(5, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class)
+        .hasCauseInstanceOf(ServiceUnavailableException.class);
+    assertThat(operations.get(operationId).getStatus()).isEqualTo(OperationStatus.CANCELLED);
+    assertNoDeprovisionSaved();
+  }
+
+  @Test
+  void pooledAcquireSuccessFromReconnectReconcileDoesNotCompensate() {
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.DISCONNECTED);
+    operation.setPayload(pooledAcquirePayload());
+
+    service.reconcileOps(
+        AGENT_A,
+        List.of(
+            new AgentMessages.OpReport(
+                operation.getId(), "completed", "SUCCEEDED", acquireResult("kp_next", "kp_role"))));
+
+    assertThat(operation.getStatus()).isEqualTo(OperationStatus.SUCCEEDED);
+    assertNoDeprovisionSaved();
+  }
+
+  private void assertNoDeprovisionSaved() {
+    verify(repository, never())
+        .save(argThat(candidate -> candidate.getOp() == OperationType.DEPROVISION));
+    verify(jsonRpcServer, never())
+        .invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(Duration.class), any());
+  }
+
+  @Test
   void lateAcquireSuccessTriggersCompensation() {
     OperationEntity operation =
         saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
@@ -1674,7 +1808,11 @@ class AgentOperationServiceTest {
     assertThat(compensation.getFinishedAt()).isNotNull();
     verify(jsonRpcServer).sendResultAck(AGENT_A, compensation.getId());
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -1741,7 +1879,12 @@ class AgentOperationServiceTest {
     assertThat(captor.getValue().eventType()).isEqualTo(AuditEventType.AGENT_COMPENSATION_FAILED);
     assertThat(captor.getValue().failureReason()).isEqualTo("AGENT_DISPATCH_MESSAGE_TOO_LARGE");
 
-    verify(jsonRpcServer, never()).sendResultAck(eq(AGENT_A), eq(compensation.getId()));
+    verify(jsonRpcServer, never())
+        .sendResultAck(
+            eq(AGENT_A),
+            eq(
+                compensation
+                    .getId()));
 
   }
 
@@ -1782,7 +1925,11 @@ class AgentOperationServiceTest {
     assertThat(compensation.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
     assertThat(compensation.getFinishedAt()).isNull();
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -1809,7 +1956,11 @@ class AgentOperationServiceTest {
         .as("翻 DISCONNECTED 落败（返回 0）——行保持 SENT，日志记 applied=false")
         .isEqualTo(OperationStatus.SENT);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -1833,7 +1984,11 @@ class AgentOperationServiceTest {
         .as("翻 CANCELLED 落败——行保持 SENT，日志记 applied=false")
         .isEqualTo(OperationStatus.SENT);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2012,7 +2167,10 @@ class AgentOperationServiceTest {
     assertThat(sent.getStatus()).isEqualTo(OperationStatus.SENT);
     assertThat(sent.getFinishedAt()).isNull();
 
-    verify(jsonRpcServer, never()).sendResultAck( anyString(), anyString());
+    verify(jsonRpcServer, never())
+        .sendResultAck(
+            anyString(),
+            anyString());
 
   }
 
@@ -2027,7 +2185,10 @@ class AgentOperationServiceTest {
     assertThat(displaced.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
     assertThat(displaced.getFinishedAt()).isNull();
 
-    verify(jsonRpcServer, never()).sendResultAck( anyString(), anyString());
+    verify(jsonRpcServer, never())
+        .sendResultAck(
+            anyString(),
+            anyString());
 
   }
 
@@ -2253,7 +2414,10 @@ class AgentOperationServiceTest {
 
     assertThat(stranded.getStatus()).isEqualTo(OperationStatus.SENT);
 
-    verify(jsonRpcServer, never()).sendResultAck( anyString(), anyString());
+    verify(jsonRpcServer, never())
+        .sendResultAck(
+            anyString(),
+            anyString());
 
   }
 
@@ -2273,7 +2437,10 @@ class AgentOperationServiceTest {
 
     assertThat(foreign.getStatus()).isEqualTo(OperationStatus.SENT);
 
-    verify(jsonRpcServer, never()).sendResultAck( anyString(), anyString());
+    verify(jsonRpcServer, never())
+        .sendResultAck(
+            anyString(),
+            anyString());
 
   }
 
@@ -2401,7 +2568,11 @@ class AgentOperationServiceTest {
     assertThat(flagged).isEqualTo(0);
     assertThat(deprovision.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2420,7 +2591,11 @@ class AgentOperationServiceTest {
     assertThat(flagged).isEqualTo(0);
     assertThat(compensation.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2441,7 +2616,11 @@ class AgentOperationServiceTest {
     assertThat(flagged).isEqualTo(0);
     assertThat(compensation.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2483,7 +2662,11 @@ class AgentOperationServiceTest {
 
     assertThat(alerted).isZero();
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2496,7 +2679,11 @@ class AgentOperationServiceTest {
 
     assertThat(alerted).isZero();
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2511,7 +2698,11 @@ class AgentOperationServiceTest {
     assertThat(alerted).isZero();
     assertThat(compensation.getStatus()).isEqualTo(OperationStatus.DISCONNECTED);
 
-    verify(auditService, never()).record( any( AuditEventRecord.class));
+    verify(auditService, never())
+        .record(
+            any(
+                AuditEventRecord
+                    .class));
 
   }
 
@@ -2570,7 +2761,12 @@ class AgentOperationServiceTest {
 
     service.reconcileWithAgent(AGENT_A);
 
-    verify(repository, never()).updateStatus( anyString(), any(), any(), any());
+    verify(repository, never())
+        .updateStatus(
+            anyString(),
+            any(),
+            any(),
+            any());
 
   }
 
@@ -2590,7 +2786,12 @@ class AgentOperationServiceTest {
 
     service.reconcileWithAgent(AGENT_A);
 
-    verify(repository, never()).updateStatus( anyString(), any(), any(), any());
+    verify(repository, never())
+        .updateStatus(
+            anyString(),
+            any(),
+            any(),
+            any());
 
   }
 
@@ -2610,7 +2811,12 @@ class AgentOperationServiceTest {
 
     service.reconcileWithAgent(AGENT_A);
 
-    verify(repository, never()).updateStatus( anyString(), any(), any(), any());
+    verify(repository, never())
+        .updateStatus(
+            anyString(),
+            any(),
+            any(),
+            any());
 
   }
 
@@ -2631,7 +2837,12 @@ class AgentOperationServiceTest {
 
     service.reconcileWithAgent(AGENT_A);
 
-    verify(repository, never()).updateStatus( anyString(), any(), any(), any());
+    verify(repository, never())
+        .updateStatus(
+            anyString(),
+            any(),
+            any(),
+            any());
 
   }
 
@@ -2796,6 +3007,80 @@ class AgentOperationServiceTest {
   }
 
   @Test
+  void embeddedSnapshotPushHonorsBusyGateAndRequiredFieldRejectsNullParent(@TempDir Path tempDir)
+      throws Exception {
+    AgentStripeExecutor stripes = org.mockito.Mockito.mock(AgentStripeExecutor.class);
+    org.mockito.Mockito.when(stripes.inflight()).thenReturn(1);
+    newServiceWith(new AgentSnapshotReconciler(tempDir), stripes);
+    when(snapshotRepository.findRefsByAgentId(AgentSlotDriverResolver.EMBEDDED_AGENT_ID))
+        .thenReturn(List.of("ref-busy"));
+
+    assertThat(
+            service
+                .pushSnapshotRefs(AgentSlotDriverResolver.EMBEDDED_AGENT_ID)
+                .get(2, TimeUnit.SECONDS))
+        .isFalse();
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "requiredField", (Object) null, "missing", "test-result"))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class)
+        .hasMessageContaining("missing");
+  }
+
+  @Test
+  void pooledLateResultHandlersCoverMissingIdentityFailureAndUnknownAction() {
+    newService();
+    var handler =
+        org.mockito.Mockito.mock(
+            com.wxcount.kailash.engine.pool.service.PoolLateResultHandler.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service, "poolFacade", providerOf(handler));
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload("{}");
+
+    org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+        service, "notifyPoolLateResult", operation, true, "{}");
+    verify(handler, org.mockito.Mockito.never())
+        .onLatePrepareResult(
+            org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyLong(),
+            org.mockito.ArgumentMatchers.anyBoolean(), org.mockito.ArgumentMatchers.anyString());
+
+    operation.setPayload("{\"poolResourceId\":\"pool-1\",\"poolGeneration\":1,\"poolAttempt\":2}");
+    org.mockito.Mockito.doThrow(new IllegalStateException("write failed"))
+        .when(handler)
+        .onLatePrepareResult("pool-1", 2L, true, "{}");
+    org.assertj.core.api.Assertions.assertThatCode(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    service, "notifyPoolLateResult", operation, true, "{}"))
+        .doesNotThrowAnyException();
+    Object action =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            service, "poolActionOf", "{\"poolAction\":\"UNKNOWN\"}");
+    assertThat(action).isEqualTo("none");
+  }
+
+  @Test
+  void cancelledPooledAcquireLateResultIsForwarded() {
+    newService();
+    var handler =
+        org.mockito.Mockito.mock(
+            com.wxcount.kailash.engine.pool.service.PoolLateResultHandler.class);
+    org.springframework.test.util.ReflectionTestUtils.setField(
+        service, "poolFacade", providerOf(handler));
+    OperationEntity operation =
+        saveOperation(OperationType.ACQUIRE, AGENT_A, OperationStatus.CANCELLED);
+    operation.setPayload("{\"poolResourceId\":\"pool-1\",\"poolGeneration\":1,\"poolAttempt\":2}");
+    repository.save(operation);
+
+    service.recordLateResult(AGENT_A, operation.getId(), true, "{}");
+
+    verify(handler).onLatePrepareResult("pool-1", 2L, true, "{}");
+  }
+
+  @Test
   void pushSnapshotRefsEmbeddedWithoutHostCompletesExceptionally() {
     when(snapshotRepository.findRefsByAgentId(AgentSlotDriverResolver.EMBEDDED_AGENT_ID))
         .thenReturn(List.of("ref-1"));
@@ -2957,7 +3242,12 @@ class AgentOperationServiceTest {
 
     assertThat(stranded.getStatus()).isEqualTo(OperationStatus.SENT);
 
-    verify(repository, never()).updateStatus( anyString(), any(), any(), any());
+    verify(repository, never())
+        .updateStatus(
+            anyString(),
+            any(),
+            any(),
+            any());
 
   }
 
@@ -3173,7 +3463,8 @@ class AgentOperationServiceTest {
         AGENT_A,
         operation.getId(),
         false,
-        "{\"error\":{\"httpStatus\":500,\"acquireRecovery\":{\"resourceName\":\" \",\"credentials\":null}}}");
+        "{\"error\":{\"httpStatus\":500,\"acquireRecovery\":{\"resourceName\":\""
+            + " \",\"credentials\":null}}}");
 
     assertThat(deprovisions()).isEmpty();
     verify(jsonRpcServer, never()).invoke(eq(AGENT_A), eq("slot.deprovision"), any(), any(), any());
@@ -3383,6 +3674,7 @@ class AgentOperationServiceTest {
             slotRepository,
             snapshotRepository,
             properties,
+            poolProperties,
             embeddedProperties,
             mapper,
             auditService,
@@ -3390,7 +3682,8 @@ class AgentOperationServiceTest {
             jsonRpcServer,
             metrics,
             reconciler == null ? emptyProvider() : providerOf(reconciler),
-            stripes == null ? emptyProvider() : providerOf(stripes));
+            stripes == null ? emptyProvider() : providerOf(stripes),
+            emptyProvider());
   }
 
   private void newServiceWithAcquireResultMapper() {
@@ -3544,6 +3837,13 @@ class AgentOperationServiceTest {
         + (snapshotRef == null ? "" : ",\"snapshotRef\":\"" + snapshotRef + "\"")
         + (tenantIdJsonLiteral == null ? "" : ",\"tenantId\":" + tenantIdJsonLiteral)
         + "}";
+  }
+
+  private static String pooledAcquirePayload() {
+    return "{\"category\":\"postgresql\",\"spec\":{\"category\":\"postgresql\"},"
+        + "\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-cancelled\","
+        + "\"poolGeneration\":4,\"poolAttempt\":2,\"poolNextSchema\":\"kp_next\","
+        + "\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"next-secret\"}";
   }
 
   private static String acquireResult(String resourceName, String slotUsername) {

@@ -43,6 +43,21 @@ public record InstanceHandle(
    */
   public static final String PUBLIC_BASE_URL_ATTRIBUTE = "public_base_url";
 
+  /**
+   * Consumer connection address (PG = PgBouncer JDBC URL); management operations keep using
+   * endpoint.
+   */
+  public static final String POOL_ENDPOINT_ATTRIBUTE = "poolEndpoint";
+
+  /** JSON object declaring the instance pool (capacity/warmup). */
+  public static final String POOL_ATTRIBUTE = "pool";
+
+  /** Declared instance capacity; validated against the driver upper bound at agent startup. */
+  public static final String CAPACITY_ATTRIBUTE = "capacity";
+
+  /** Process-level empty-pool switch for the agent, injected by the local directory. */
+  public static final String POOL_ENABLED_ATTRIBUTE = "poolEnabled";
+
   public InstanceHandle {
     attributes = attributes == null ? Map.of() : attributes;
   }

@@ -32,7 +32,7 @@ public class ResourceConnectionJsonConverter
 
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE,
-          "corrupt connection json in ka_slot (subtype unregistered?): " + json,
+          "corrupt connection json in meta DB (subtype unregistered?): " + json,
           e);
     }
   }

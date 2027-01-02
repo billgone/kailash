@@ -18,6 +18,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class AgentOperationPropertiesTest {
 
   @Test
+  void validateRejectsPoolRecycleInAgentOperationMap() {
+    AgentOperationProperties properties = new AgentOperationProperties();
+    properties.getOperationTimeouts().put("pool-recycle", Duration.ofSeconds(900));
+
+    assertThatThrownBy(properties::validate)
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("unknown operation: pool-recycle");
+  }
+
+  @Test
   void resolveUsesBuiltInDefaultsPerOperation() {
     AgentOperationProperties properties = new AgentOperationProperties();
 

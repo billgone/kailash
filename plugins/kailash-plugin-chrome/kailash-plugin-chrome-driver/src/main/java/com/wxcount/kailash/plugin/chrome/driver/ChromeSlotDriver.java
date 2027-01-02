@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.chrome.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.plugin.chrome.ChromeConnection;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
@@ -24,6 +25,7 @@ import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.InstanceCatalog;
 import java.net.URI;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -136,6 +138,8 @@ public class ChromeSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
 
     if (spec.requestedCredentials() != null) {
@@ -161,13 +165,24 @@ public class ChromeSlotDriver implements SlotDriver {
       String contextId = admin.createShell(instance.endpoint(), proxyPort);
 
       ChromeConnection connection = connectionOf(publicBaseUrlOf(instance), req.slotId());
-      log.info(
-          "[chrome-driver] acquire ok: slotId={}, instance={}, contextId={}",
-          req.slotId(),
-          instance.name(),
-          contextId);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[chrome-driver] acquire ok: slotId={}, instance={}, contextId={}",
+            req.slotId(),
+            instance.name(),
+            contextId);
+      }
+      logLifecycle(
+          "acquire",
+          req,
+          contextId,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new AcquireResult(null, contextId, connection);
     } catch (ChromeCdpAdmin.ShellBuildException e) {
+      logLifecycle(
+          "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
       disposeHalfBuiltContext(req, instance, e.contextId(), e.cause());
       throw unwrappedCause(e);
@@ -257,67 +272,153 @@ public class ChromeSlotDriver implements SlotDriver {
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
 
-    if (payload == null) {
-      return;
+      if (payload == null) {
+        return;
+      }
+      throw unsupported(
+          "chrome slots do not support seed (ChromeSlotSpec carries no seed field; a browser context"
+              + " takes no initialization data)");
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "provision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
     }
-    throw unsupported(
-        "chrome slots do not support seed (ChromeSlotSpec carries no seed field; a browser context"
-            + " takes no initialization data)");
   }
 
   @Override
   public void deprovision(ShellRequest req) {
-    InstanceHandle instance = requireShellInstance(req);
-    String contextId = req.resourceName();
-    ChromeCdpAdmin.DisposeOutcome outcome =
-        admin.disposeBrowserContext(instance.endpoint(), contextId);
-    if (outcome.alreadyGone()) {
-      log.warn(
-          "[chrome-driver] deprovision found context already gone (chrome restarted?),"
-              + " idempotent success: slotId={}, contextId={}, chromeError={}",
-          req.slotId(),
-          contextId,
-          outcome.goneReason());
-      return;
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      InstanceHandle instance = requireShellInstance(req);
+      String contextId = req.resourceName();
+      ChromeCdpAdmin.DisposeOutcome outcome =
+          admin.disposeBrowserContext(instance.endpoint(), contextId);
+      if (outcome.alreadyGone()) {
+        log.warn(
+            "[chrome-driver] deprovision found context already gone (chrome restarted?),"
+                + " idempotent success: slotId={}, contextId={}, chromeError={}",
+            req.slotId(),
+            contextId,
+            outcome.goneReason());
+        return;
+      }
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[chrome-driver] deprovision ok: slotId={}, instance={}, contextId={}",
+            req.slotId(),
+            instance.name(),
+            contextId);
+      }
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
     }
-    log.info(
-        "[chrome-driver] deprovision ok: slotId={}, instance={}, contextId={}",
-        req.slotId(),
-        instance.name(),
-        contextId);
   }
 
   @Override
   public String snapshot(ShellRequest req) {
-    throw unsupported(
-        "chrome slots do not support snapshot (browser contexts carry no snapshot semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "chrome slots do not support snapshot (browser contexts carry no snapshot semantics)");
+    logLifecycle(
+        "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, failure);
+    throw failure;
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
-    throw unsupported(
-        "chrome slots do not support restore (browser contexts carry no snapshot semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "chrome slots do not support restore (browser contexts carry no snapshot semantics)");
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-    throw unsupported(
-        "chrome slots do not support restore (browser contexts carry no snapshot semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "chrome slots do not support restore (browser contexts carry no snapshot semantics)");
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    throw unsupported(
-        "chrome slots do not support snapshot template distribution (browser contexts carry no"
-            + " snapshot semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "chrome slots do not support snapshot template distribution (browser contexts carry no"
+                + " snapshot semantics)");
+    logLifecycle(
+        "restoreCrossNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    throw unsupported(
-        "chrome slots do not support snapshot template distribution (browser contexts carry no"
-            + " snapshot semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported(
+            "chrome slots do not support snapshot template distribution (browser contexts carry no"
+                + " snapshot semantics)");
+    logLifecycle(
+        "restoreCrossNamespace",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
@@ -328,17 +429,27 @@ public class ChromeSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
     InstanceHandle instance = requireInstance(slot);
     String contextId = slot.resourceName();
     long targetCount;
     try {
       targetCount = admin.countTargetsInContext(instance.endpoint(), contextId);
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn(
           "[chrome-driver] probeHealth failed: slotId={}, contextId={}",
           slot.slotId(),
           contextId,
           e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(
           slot.slotId(), slot.status(), "DOWN: transient CDP probe failed: " + e, Instant.now());
     }
@@ -347,31 +458,63 @@ public class ChromeSlotDriver implements SlotDriver {
         targetCount >= 1
             ? "UP: " + detail
             : "DOWN: " + detail + " (about:blank shell target missing — chrome restarted?)";
+    logLifecycle(
+        "probeHealth",
+        slot,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
     return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), healthDetail, Instant.now());
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    throw unsupported("chrome slots do not support logs (browser contexts carry no log semantics)");
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    UnsupportedOperationException failure =
+        unsupported("chrome slots do not support logs (browser contexts carry no log semantics)");
+    logLifecycle(
+        "probeLogs",
+        req,
+        "FAILURE",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        failure);
+    throw failure;
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
     InstanceHandle instance = requireInstance(slot);
     String contextId = slot.resourceName();
     try {
       long targetCount = admin.countTargetsInContext(instance.endpoint(), contextId);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(
           slot.slotId(),
           targetCount,
           "n/a",
           Map.of("contextId", contextId, "targetCount", targetCount));
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn(
           "[chrome-driver] probeStats failed: slotId={}, contextId={}",
           slot.slotId(),
           contextId,
           e);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1L, "unknown", Map.of());
     }
   }
@@ -427,5 +570,135 @@ public class ChromeSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[chrome-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[chrome-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

@@ -19,6 +19,7 @@ import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -105,10 +106,21 @@ public class KailashMetrics {
   }
 
   public void recordAgentOperation(String op, String phase, String outcome, long durationMs) {
+    recordAgentOperation(op, phase, outcome, durationMs, "none");
+  }
+
+  public void recordAgentOperation(
+      String op, String phase, String outcome, long durationMs, String poolAction) {
+    if (poolAction == null
+        || !Set.of("none", "REVOKE", "RECYCLE", "DISCARD").contains(poolAction)) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE, "不支持的 agent operation poolAction: " + poolAction);
+    }
     Timer.builder("kailash.agent.operation")
         .tag("op", op)
         .tag("phase", phase)
         .tag("outcome", outcome)
+        .tag("poolAction", poolAction)
         .register(registry)
         .record(durationMs, TimeUnit.MILLISECONDS);
   }

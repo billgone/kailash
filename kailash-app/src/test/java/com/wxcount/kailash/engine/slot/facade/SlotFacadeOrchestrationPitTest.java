@@ -10,6 +10,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.ConflictException;
+import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.engine.observability.KailashMetrics;
@@ -71,6 +72,8 @@ class SlotFacadeOrchestrationPitTest {
   @BeforeEach
   void setUp() {
     slotService = mock(SlotService.class);
+    when(slotService.validateAcquireRequest(any(), any()))
+        .thenAnswer(invocation -> ((AcquireRequest) invocation.getArgument(0)).spec());
     self = mock(SlotFacade.class);
     sleeper = mock(Sleeper.class);
     @SuppressWarnings("unchecked")
@@ -165,7 +168,8 @@ class SlotFacadeOrchestrationPitTest {
         .thenReturn(snapshot(OWNER_ID, "ref-1", "engine-test"));
     SlotEntity claimed = mock(SlotEntity.class);
     when(claimed.getSlotId()).thenReturn(SLOT_ID);
-    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenReturn(claimed);
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenReturn(claimed);
     when(slotService.driverAcquire(eq(claimed), eq("ref-1")))
         .thenReturn(new com.wxcount.kailash.sdk.driver.AcquireResult(null, "final-name"));
     when(self.acquireFinalizeInTransaction(
@@ -178,7 +182,7 @@ class SlotFacadeOrchestrationPitTest {
         ArgumentCaptor.forClass(InstanceService.SnapshotAffinity.class);
     verify(self)
         .acquireClaimInTransaction(
-            any(AcquireRequest.class), eq(OWNER_ID), affinity.capture(), any());
+            any(AcquireRequest.class), eq(OWNER_ID), affinity.capture(), any(), anyLong());
     assertThat(affinity.getValue().sourceInstanceName()).isEqualTo("pg-agent-1");
     assertThat(affinity.getValue().agentId()).isEqualTo("agent-1");
     verify(slotService).driverAcquire(claimed, "ref-1");
@@ -191,7 +195,8 @@ class SlotFacadeOrchestrationPitTest {
         .thenReturn(snapshot(OWNER_ID, "ref-1", "engine-test"));
     SlotEntity claimed = mock(SlotEntity.class);
     when(claimed.getSlotId()).thenReturn(SLOT_ID);
-    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenReturn(claimed);
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenReturn(claimed);
     UnsupportedOperationException uoe =
         new UnsupportedOperationException("template distribution not supported");
     when(slotService.driverAcquire(eq(claimed), eq("ref-1"))).thenThrow(uoe);
@@ -222,7 +227,8 @@ class SlotFacadeOrchestrationPitTest {
         .thenReturn(snapshot(OWNER_ID, "ref-1", "engine-test"));
     UnsupportedOperationException uoe =
         new UnsupportedOperationException("template distribution not supported");
-    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenThrow(uoe);
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenThrow(uoe);
 
     assertThatThrownBy(() -> facade.acquire(acquireWithSnapshot(SNAP_ID)))
         .isInstanceOfSatisfying(
@@ -243,11 +249,47 @@ class SlotFacadeOrchestrationPitTest {
   @DisplayName("bare acquire UOE at claim leg: propagates untranslated")
   void acquire_bareClaimLegUoe_propagatesUntranslated() {
     UnsupportedOperationException uoe = new UnsupportedOperationException("non-empty seed UOE");
-    when(self.acquireClaimInTransaction(any(), anyString(), any(), any())).thenThrow(uoe);
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenThrow(uoe);
 
     assertThatThrownBy(
             () -> facade.acquire(new AcquireRequest(new EngineTestSlotSpec("idx-aff", null))))
         .isInstanceOf(UnsupportedOperationException.class);
+  }
+
+  @Test
+  @DisplayName("bare acquire claim internal error: propagates unchanged")
+  void acquire_bareClaimInternalError_propagatesUnchanged() {
+    InternalErrorException failure =
+        new InternalErrorException(
+            com.wxcount.common.error.SystemErrorCode.ILLEGAL_STATE, "claim failed");
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenThrow(failure);
+
+    assertThatThrownBy(
+            () -> facade.acquire(new AcquireRequest(new EngineTestSlotSpec("idx-aff", null))))
+        .isSameAs(failure);
+  }
+
+  @Test
+  @DisplayName("bare acquire driver UOE: propagates unchanged and still aborts")
+  void acquire_bareDriverUoe_propagatesAndAborts() {
+    SlotEntity claimed = mock(SlotEntity.class);
+    when(claimed.getSlotId()).thenReturn(SLOT_ID);
+    when(claimed.getCategory()).thenReturn("engine-test");
+    when(self.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenReturn(claimed);
+    UnsupportedOperationException failure =
+        new UnsupportedOperationException("bare driver failure");
+    when(slotService.driverAcquire(eq(claimed), isNull())).thenThrow(failure);
+
+    assertThatThrownBy(
+            () -> facade.acquire(new AcquireRequest(new EngineTestSlotSpec("idx-aff", null))))
+        .isSameAs(failure);
+    verify(slotService).driverDeprovision(claimed);
+    verify(self)
+        .acquireAbortInTransaction(
+            eq(claimed), eq(failure), anyLong(), org.mockito.ArgumentMatchers.anyBoolean());
   }
 
   @Test
@@ -361,7 +403,8 @@ class SlotFacadeOrchestrationPitTest {
 
   @Test
   @DisplayName(
-      "release claim retry exhausted: 409 SLOT_TRANSITIONAL, backoff slept exactly attempts-1 times")
+      "release claim retry exhausted: 409 SLOT_TRANSITIONAL, backoff slept exactly attempts-1"
+          + " times")
   void release_claimRetryExhausted_backoffCount() throws Exception {
     ConflictException transitional =
         new ConflictException(SlotErrorCode.SLOT_TRANSITIONAL, "in flight");
@@ -373,6 +416,18 @@ class SlotFacadeOrchestrationPitTest {
             e -> assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL));
 
     verify(sleeper, times(2)).sleep(new SlotTimeoutProperties().getClaimRetryBackoff());
+  }
+
+  @Test
+  @DisplayName("release claim non-transitional conflict: propagates immediately without retry")
+  void release_claimNonTransitionalConflict_propagatesWithoutRetry() throws Exception {
+    ConflictException failure =
+        new ConflictException(SlotErrorCode.SLOT_STATE_CONFLICT, "bad state");
+    when(self.releaseClaimInTransaction(SLOT_ID)).thenThrow(failure);
+
+    assertThatThrownBy(() -> facade.release(SLOT_ID)).isSameAs(failure);
+    verify(self, times(1)).releaseClaimInTransaction(SLOT_ID);
+    verify(sleeper, never()).sleep(new SlotTimeoutProperties().getClaimRetryBackoff());
   }
 
   @Test

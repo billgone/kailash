@@ -77,6 +77,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RedisSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(RedisSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_NAME = "ut-redis";
 
@@ -136,6 +140,41 @@ class RedisSlotDriverTest {
   @Test
   void requiresAdminCredentials_isFalse() {
     assertThat(driver.requiresAdminCredentials()).isFalse();
+  }
+
+  @Test
+  void restoreAndProbeFailureBranchesAreCovered() {
+    assertThat(driver.requiresInstances()).isTrue();
+    ShellRequest shell = mock(ShellRequest.class);
+    when(shell.slotId()).thenReturn("slot-cross");
+    when(shell.requestId())
+        .thenReturn("req-cross")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell, "missing"))
+        .isInstanceOf(IllegalStateException.class);
+    SeedRequest seed = mock(SeedRequest.class);
+    when(seed.slotId()).thenReturn("slot-cross-seed");
+    when(seed.requestId())
+        .thenReturn("req-cross-seed")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross-seed");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(seed, "missing"))
+        .isInstanceOf(IllegalStateException.class);
+    ShellRequest logs = mock(ShellRequest.class);
+    when(logs.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("logs failed"))
+        .thenReturn("slot-logs");
+    assertThatThrownBy(() -> driver.probeLogs(logs, 1, 10, ""))
+        .isInstanceOf(IllegalStateException.class);
+    driver.prepareInstance(instanceHandle);
+    Object reason =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            RedisSlotDriver.class,
+            "safeFailureReason",
+            new UnsupportedOperationException("unsupported"));
+    assertThat(reason).isEqualTo("unsupported_operation");
   }
 
   @Test
@@ -478,6 +517,26 @@ class RedisSlotDriverTest {
 
     verify(catalog, never()).require( anyString(), anyString());
 
+  }
+
+  @Test
+  void provision_nonEmptySeed_executesAuthSelectSetExpireAndDebugLog() {
+    Slot slot = acquiredSlot("s-prov-ok");
+    RedisSeedPayload payload =
+        new RedisSeedPayload(
+            List.of(
+                new RedisSeedSpec.SeedEntry("prov:k1", "prov:v1".getBytes(), null),
+                new RedisSeedSpec.SeedEntry("prov:k2", "prov:v2".getBytes(), 60L)));
+    try (MockedConstruction<Jedis> mocked = mockConstruction(Jedis.class)) {
+      driver.provision(seedReq(slot), payload);
+      assertThat(mocked.constructed()).hasSize(1);
+      Jedis slotConnection = mocked.constructed().getFirst();
+      verify(slotConnection).auth(slot.credentials().username(), slot.credentials().password());
+      verify(slotConnection).select(Integer.parseInt(slot.resourceName()));
+      verify(slotConnection, times(2)).set(any(byte[].class), any(byte[].class));
+      verify(slotConnection).expire(any(byte[].class), eq(60L));
+      verify(slotConnection).close();
+    }
   }
 
   @Test

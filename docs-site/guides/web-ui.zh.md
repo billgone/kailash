@@ -51,7 +51,9 @@ tags: [guide]
 ## 其他页面 { #the-other-pages }
 
 - **实例页（Instances）**——实例池的只读视图：按 category 选单类，看每台已注册实例的
-  已上报的健康状态、活跃 slot 数、容量与数值指标；展开行可查看探测详情。
+  已上报健康状态、`activeSlots`（有租约的数量）、容量与数值指标；展开行可查看探测详情。这个计数是
+  “没有池资源引用的 slot 数 + 非 `READY` 的 PostgreSQL 池资源数”；`READY` 池资源不计数，
+  其他 category 不读取池资源表。
 - **Snapshots**——你的快照列表，带来源 slot 和时长；可以把快照 restore 回它的
   slot。删除不在 UI 里——用 `DELETE /api/snapshots/{id}`。默认基线快照会随源 slot
   释放自动删除；模板快照（`autoDeleteOnRelease: false`）不级联删除，需要显式清理（见

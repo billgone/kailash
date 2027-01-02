@@ -25,8 +25,8 @@ package com.wxcount.kailash.sdk.dto;
  * @param slotUsername the account name of the slot (the username in the {@code ka_slot.credentials}
  *     column — the group role/user/ACL account name the driver derives at acquire, whose random hex
  *     cannot be recovered from shell parameters; deprovision uses it to locate the account to drop.
- *     It is only an identity string — the password never enters this request, so the symmetry rule
- *     stays intact)
+ *     It is only an identity string. The separate {@code poolNextPassword} component carries the
+ *     trusted engine-to-agent next-generation password and is redacted by {@link #toString()}.
  * @param spec shell parameters (translated by the engine from the consumer spec, see {@link
  *     ShellSpec})
  * @param instance the instance handle bound by placement (with admin credentials and attributes;
@@ -48,6 +48,26 @@ package com.wxcount.kailash.sdk.dto;
  *     per-tenant allowlists such as chrome proxyPort (M1).
  * @param credentialGroupId the shared credential group row identifier; {@code null} selects a
  *     derived group, while a non-null value enables membership callbacks.
+ * @param poolAction physical pool action for a pooled deprovision; {@code null} for acquire,
+ *     provision, and ordinary non-pooled requests
+ * @param poolResourceId stable pool resource identity shared by every generation and attempt;
+ *     {@code null} selects the ordinary non-pooled path
+ * @param poolGeneration generation of the pool resource addressed by this instruction
+ * @param poolAttempt monotonically increasing attempt number within the pool resource
+ * @param poolNextSchema next-generation schema name for prepare/recycle instructions
+ * @param poolNextRole next-generation role name for prepare/recycle instructions
+ * @param poolNextPassword next-generation password; serialized only on the trusted engine-to-agent
+ *     channel and always redacted by {@link #toString()}
+ * @param poolPrepareEndpoint management endpoint used by the interrupted attempt; non-null only
+ *     when a worker must clean the old address before rebuilding on the current instance address
+ * @param poolPreparePoolEndpoint consumer/PgBouncer endpoint used by the interrupted attempt; kept
+ *     beside the management endpoint so cleanup never falls back to the newly registered address
+ * @param requestId caller request correlation identifier; nullable
+ * @param operationId operation journal identifier; nullable until the engine dispatches
+ * @param agentId executing agent identifier; nullable
+ * @param poolWorker whether this instruction originates from the engine's background pool worker;
+ *     controls which PostgreSQL management connection pool serves pooled cleanup. Null or false
+ *     selects the foreground/admin path; this is never inferred from request identifiers
  * @author kailash-sdk
  * @since 0.3.0
  */
@@ -59,7 +79,178 @@ public record ShellRequest(
     InstanceHandle instance,
     SlotSpec consumerSpec,
     String tenantId,
-    Long credentialGroupId) {
+    Long credentialGroupId,
+    PoolAction poolAction,
+    String poolResourceId,
+    Long poolGeneration,
+    Long poolAttempt,
+    String poolNextSchema,
+    String poolNextRole,
+    String poolNextPassword,
+    String poolPrepareEndpoint,
+    String poolPreparePoolEndpoint,
+    String requestId,
+    String operationId,
+    String agentId,
+    Boolean poolWorker) {
+
+  /**
+   * Compatibility constructor for foreground instructions; pool worker origin defaults to false.
+   */
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public ShellRequest(
+      String slotId,
+      String resourceName,
+      String slotUsername,
+      ShellSpec spec,
+      InstanceHandle instance,
+      SlotSpec consumerSpec,
+      String tenantId,
+      Long credentialGroupId,
+      PoolAction poolAction,
+      String poolResourceId,
+      Long poolGeneration,
+      Long poolAttempt,
+      String poolNextSchema,
+      String poolNextRole,
+      String poolNextPassword,
+      String poolPrepareEndpoint,
+      String poolPreparePoolEndpoint,
+      String requestId,
+      String operationId,
+      String agentId) {
+    this(
+        slotId,
+        resourceName,
+        slotUsername,
+        spec,
+        instance,
+        consumerSpec,
+        tenantId,
+        credentialGroupId,
+        poolAction,
+        poolResourceId,
+        poolGeneration,
+        poolAttempt,
+        poolNextSchema,
+        poolNextRole,
+        poolNextPassword,
+        poolPrepareEndpoint,
+        poolPreparePoolEndpoint,
+        requestId,
+        operationId,
+        agentId,
+        false);
+  }
+
+  /** Compatibility constructor without log context. */
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public ShellRequest(
+      String slotId,
+      String resourceName,
+      String slotUsername,
+      ShellSpec spec,
+      InstanceHandle instance,
+      SlotSpec consumerSpec,
+      String tenantId,
+      Long credentialGroupId,
+      PoolAction poolAction,
+      String poolResourceId,
+      Long poolGeneration,
+      Long poolAttempt,
+      String poolNextSchema,
+      String poolNextRole,
+      String poolNextPassword,
+      String poolPrepareEndpoint,
+      String poolPreparePoolEndpoint) {
+    this(
+        slotId,
+        resourceName,
+        slotUsername,
+        spec,
+        instance,
+        consumerSpec,
+        tenantId,
+        credentialGroupId,
+        poolAction,
+        poolResourceId,
+        poolGeneration,
+        poolAttempt,
+        poolNextSchema,
+        poolNextRole,
+        poolNextPassword,
+        poolPrepareEndpoint,
+        poolPreparePoolEndpoint,
+        null,
+        null,
+        null);
+  }
+
+  /** Compatibility constructor without cleanup endpoints (ordinary acquire/revoke requests). */
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public ShellRequest(
+      String slotId,
+      String resourceName,
+      String slotUsername,
+      ShellSpec spec,
+      InstanceHandle instance,
+      SlotSpec consumerSpec,
+      String tenantId,
+      Long credentialGroupId,
+      PoolAction poolAction,
+      String poolResourceId,
+      Long poolGeneration,
+      Long poolAttempt,
+      String poolNextSchema,
+      String poolNextRole,
+      String poolNextPassword) {
+    this(
+        slotId,
+        resourceName,
+        slotUsername,
+        spec,
+        instance,
+        consumerSpec,
+        tenantId,
+        credentialGroupId,
+        poolAction,
+        poolResourceId,
+        poolGeneration,
+        poolAttempt,
+        poolNextSchema,
+        poolNextRole,
+        poolNextPassword,
+        null,
+        null);
+  }
+
+  /** Compatibility constructor without pool fields (ordinary non-pooled request). */
+  public ShellRequest(
+      String slotId,
+      String resourceName,
+      String slotUsername,
+      ShellSpec spec,
+      InstanceHandle instance,
+      SlotSpec consumerSpec,
+      String tenantId,
+      Long credentialGroupId) {
+    this(
+        slotId,
+        resourceName,
+        slotUsername,
+        spec,
+        instance,
+        consumerSpec,
+        tenantId,
+        credentialGroupId,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
 
   /**
    * Compatibility constructor without credentialGroupId (defaults to {@code null} — derived group).
@@ -121,5 +312,56 @@ public record ShellRequest(
       ShellSpec spec,
       InstanceHandle instance) {
     this(slotId, resourceName, slotUsername, spec, instance, null, null, null);
+  }
+
+  /**
+   * Redacted log representation. Nested specs and instance attributes may contain consumer data or
+   * credentials, so only their category identities are shown. The pool password is never printed.
+   */
+  @Override
+  public String toString() {
+    return "ShellRequest[slotId="
+        + slotId
+        + ", resourceName="
+        + resourceName
+        + ", slotUsername="
+        + slotUsername
+        + ", spec="
+        + (spec == null ? null : spec.getClass().getSimpleName())
+        + ", instance="
+        + (instance == null ? null : instance.category() + "/" + instance.name())
+        + ", consumerSpec="
+        + (consumerSpec == null ? null : consumerSpec.category())
+        + ", tenantId="
+        + tenantId
+        + ", credentialGroupId="
+        + credentialGroupId
+        + ", poolAction="
+        + poolAction
+        + ", poolResourceId="
+        + poolResourceId
+        + ", poolGeneration="
+        + poolGeneration
+        + ", poolAttempt="
+        + poolAttempt
+        + ", poolNextSchema="
+        + poolNextSchema
+        + ", poolNextRole="
+        + poolNextRole
+        + ", poolNextPassword="
+        + (poolNextPassword == null ? null : "****")
+        + ", poolPrepareEndpoint="
+        + (poolPrepareEndpoint == null ? null : "****")
+        + ", poolPreparePoolEndpoint="
+        + (poolPreparePoolEndpoint == null ? null : "****")
+        + ", requestId="
+        + requestId
+        + ", operationId="
+        + operationId
+        + ", agentId="
+        + agentId
+        + ", poolWorker="
+        + poolWorker
+        + "]";
   }
 }

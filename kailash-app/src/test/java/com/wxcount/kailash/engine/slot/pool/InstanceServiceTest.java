@@ -23,11 +23,14 @@ import com.wxcount.kailash.engine.placement.service.PlacementEngine;
 import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
 import com.wxcount.kailash.engine.placement.service.PlacementInputs;
 import com.wxcount.kailash.engine.placement.service.StubPlacementInputs;
+import com.wxcount.kailash.engine.pool.model.PgPoolResourceState;
 import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
 import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
 import com.wxcount.kailash.engine.slot.repository.LoopbackRepositories;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceEntity;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.service.CategoryEnablement;
@@ -89,6 +92,7 @@ class InstanceServiceTest {
   private InstanceService service;
   private InstanceRepository instanceStore;
   private SlotRepository slotRepository;
+  private PgPoolResourceRepository poolResourceRepository;
   private CredentialGroupRepository groupRepository;
   private CategoryEnablement enablement;
 
@@ -110,6 +114,7 @@ class InstanceServiceTest {
   void setUp() {
     instanceStore = LoopbackRepositories.instanceRepository();
     slotRepository = LoopbackRepositories.slotRepository();
+    poolResourceRepository = LoopbackRepositories.pgPoolResourceRepository();
     groupRepository = org.mockito.Mockito.mock(CredentialGroupRepository.class);
 
     driver = new StubDriver(List.of("8.*", "9.*"), 16);
@@ -119,15 +124,19 @@ class InstanceServiceTest {
             new MockEnvironment().withProperty("kailash.plugin.postgresql.enabled", "true"),
             LoopbackRepositories.categoryEnablementRepository());
 
-    specModules = new SpecModuleRegistry(List.of(new PgStubSpecModule(), new MinioSpecModule()));
+    specModules =
+        new SpecModuleRegistry(
+            List.of(new PgStubSpecModule(), new RedisStubSpecModule(), new MinioSpecModule()));
+    enablement.setEnabled("redis", true);
     service =
         new InstanceService(
             instanceStore,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     serviceLogger = (Logger) LoggerFactory.getLogger(InstanceService.class);
@@ -171,7 +180,8 @@ class InstanceServiceTest {
 
   @Test
   @DisplayName(
-      "selectAndLock no eligible for requested version -> 503 message carries the requested version")
+      "selectAndLock no eligible for requested version -> 503 message carries the requested"
+          + " version")
   void selectAndLockEmptyMessageCarriesVersion() {
     register(service, CATEGORY, "pg-c", "9.1");
 
@@ -222,9 +232,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThat(
@@ -501,9 +512,10 @@ class InstanceServiceTest {
             storeWithConcurrentFill(CATEGORY, "pg-a"),
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThat(
@@ -513,7 +525,8 @@ class InstanceServiceTest {
                 .getName())
         .isEqualTo("pg-b");
 
-    assertThat(slotRepository.countByInstanceName(CATEGORY, "pg-a")).isEqualTo(1);
+    assertThat(slotRepository.countByInstanceNameAndPoolResourceIdIsNull(CATEGORY, "pg-a"))
+        .isEqualTo(1);
   }
 
   @Test
@@ -542,9 +555,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThatThrownBy(
@@ -591,9 +605,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThat(
@@ -630,9 +645,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThat(
@@ -664,9 +680,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThatThrownBy(
@@ -839,12 +856,14 @@ class InstanceServiceTest {
             agentRepository,
             mock(OperationRepository.class),
             slotRepository,
+            poolResourceRepository,
             StubPlacementInputs.affinityService());
     InstanceService providerService =
         new InstanceService(
             instanceStore,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
             placementInputs,
@@ -902,6 +921,7 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
             new PlacementInputs(
@@ -909,6 +929,7 @@ class InstanceServiceTest {
                 agentRepository,
                 mock(OperationRepository.class),
                 slotRepository,
+                poolResourceRepository,
                 StubPlacementInputs.affinityService()),
             new TenantRegistryService(tenantRepository));
 
@@ -1009,9 +1030,10 @@ class InstanceServiceTest {
         instanceStore,
         specModules,
         slotRepository,
+        poolResourceRepository,
         groupRepository,
         enablement,
-        StubPlacementInputs.over(slotRepository),
+        StubPlacementInputs.over(slotRepository, poolResourceRepository),
         new TenantRegistryService(tenantRepository));
   }
 
@@ -1116,9 +1138,10 @@ class InstanceServiceTest {
             store,
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThatThrownBy(
@@ -1263,7 +1286,8 @@ class InstanceServiceTest {
 
   @Test
   @DisplayName(
-      "persistAgentInstance new row: all live columns + AGENT origin/agentId + tenant/site + optimistic health persisted")
+      "persistAgentInstance new row: all live columns + AGENT origin/agentId + tenant/site +"
+          + " optimistic health persisted")
   void persistAgentInstance_newRow_persistsAllColumns() {
     InstanceService.RegisteredInstanceHealth prior =
         service.persistAgentInstance(
@@ -1280,6 +1304,7 @@ class InstanceServiceTest {
 
     assertThat(prior.wasHealthy()).as("新实例无健康翻转，wasHealthy 恒 true").isTrue();
     assertThat(prior.previousAgentId()).as("新实例原归属为 null").isNull();
+    assertThat(prior.connectionAddressChanged()).as("新实例没有旧地址需要回收").isFalse();
     verify(instanceStore).findByCategoryAndNameForUpdate(CATEGORY, "pg-agent-1");
     InstanceEntity row = instanceStore.findByCategoryAndName(CATEGORY, "pg-agent-1").orElseThrow();
     assertThat(row.getCategory()).isEqualTo(CATEGORY);
@@ -1303,6 +1328,638 @@ class InstanceServiceTest {
         .isTrue();
     assertThat(row.getProbeFailures()).isZero();
     assertThat(row.getRegisteredAt()).as("registration stamps the value").isNotNull();
+  }
+
+  @Test
+  void persistAgentInstance_poolColumnsAreOverwrittenAndClearedOnReRegister() {
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-pool-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        3,
+        "[{\"schemaSuffix\":\"app\",\"count\":3}]",
+        "jdbc:postgresql://pgbouncer:6432/db",
+        8,
+        4);
+    InstanceEntity row = instanceStore.findByCategoryAndName(CATEGORY, "pg-pool-1").orElseThrow();
+    assertThat(row.getCapabilities()).containsExactly("EMPTY_POOL");
+    assertThat(row.getPoolCapacity()).isEqualTo(3);
+    assertThat(row.getPoolWarmup()).contains("schemaSuffix", "app");
+    assertThat(row.getPoolEndpoint()).isEqualTo("jdbc:postgresql://pgbouncer:6432/db");
+    assertThat(row.getPgPoolSize()).isEqualTo(8);
+    assertThat(row.getPgWorkerPoolSize()).isEqualTo(4);
+
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-pool-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null);
+    InstanceEntity cleared =
+        instanceStore.findByCategoryAndName(CATEGORY, "pg-pool-1").orElseThrow();
+    assertThat(cleared.getCapabilities()).isNull();
+    assertThat(cleared.getPoolCapacity()).isNull();
+    assertThat(cleared.getPoolWarmup()).isNull();
+    assertThat(cleared.getPoolEndpoint()).isNull();
+    assertThat(cleared.getPgPoolSize()).isNull();
+    assertThat(cleared.getPgWorkerPoolSize()).isNull();
+  }
+
+  @Test
+  void validateAgentInstance_acceptsMissingPgWorkerPoolSizeForOlderAgents() {
+    assertThatCode(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    null,
+                    null,
+                    null,
+                    8,
+                    null,
+                    false))
+        .doesNotThrowAnyException();
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        8,
+        null);
+    assertThat(
+            instanceStore
+                .findByCategoryAndName(CATEGORY, "pg-1")
+                .orElseThrow()
+                .getPgWorkerPoolSize())
+        .isNull();
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    null,
+                    null,
+                    null,
+                    8,
+                    0,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pgWorkerPoolSize must be positive");
+  }
+
+  @Test
+  void validateAgentInstance_emptyPoolRequiresDeclarationEndpointAndPositivePgPoolSize() {
+    var pool =
+        new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+            .PoolDeclaration(3, List.of(group("app", false, 3)));
+    assertThatCode(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    pool,
+                    "jdbc:postgresql://pooler:6432/db",
+                    1,
+                    4,
+                    true))
+        .doesNotThrowAnyException();
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    null,
+                    null,
+                    0,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pgPoolSize must be positive");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    null,
+                    null,
+                    null,
+                    true))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("has no pool declaration");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    pool,
+                    " ",
+                    null,
+                    true))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("has no poolEndpoint");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    pool,
+                    null,
+                    8,
+                    true))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("has no poolEndpoint");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    pool,
+                    "http://169.254.169.254/latest",
+                    8,
+                    true))
+        .isInstanceOf(BadRequestException.class);
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    null,
+                    pool,
+                    null,
+                    -1,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pgPoolSize must be positive");
+    var invalidPool =
+        new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+            .PoolDeclaration(0, List.of(group("app", false, 1)));
+    for (boolean emptyPoolEnabled : new boolean[] {true, false}) {
+      assertThatThrownBy(
+              () ->
+                  service.validateAgentInstance(
+                      CATEGORY,
+                      "pg-1",
+                      "8.4",
+                      "jdbc:postgresql://agent:15432/db",
+                      null,
+                      5,
+                      List.of("8.*"),
+                      List.of("EMPTY_POOL"),
+                      invalidPool,
+                      "jdbc:postgresql://pooler:6432/db",
+                      1,
+                      emptyPoolEnabled))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessageContaining("pool.capacity must be positive");
+    }
+  }
+
+  @Test
+  void validatePoolDeclaration_checksEveryCapacityAndWarmupInvariant() {
+    assertThatCode(
+            () ->
+                InstanceService.validatePoolDeclaration(
+                    new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest
+                        .AgentInstanceSpec.PoolDeclaration(
+                        3, List.of(group("app", true, 1), group("app", false, 2))),
+                    3))
+        .doesNotThrowAnyException();
+    assertThatCode(
+            () ->
+                InstanceService.validatePoolDeclaration(
+                    new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest
+                        .AgentInstanceSpec.PoolDeclaration(
+                        1, List.of(group("a".repeat(51), false, 1))),
+                    1))
+        .doesNotThrowAnyException();
+    assertInvalidPool(null, null, "pool.capacity must be positive");
+    assertInvalidPool(0, List.of(group("app", false, 1)), "pool.capacity must be positive");
+    assertInvalidPool(4, List.of(group("app", false, 1)), "driver.maxCapacity");
+    assertInvalidPool(1, null, "pool.warmup must not be empty");
+    assertInvalidPool(1, List.of(), "pool.warmup must not be empty");
+    assertInvalidPool(
+        1,
+        java.util.Arrays.asList(
+            (com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+                    .WarmupGroup)
+                null),
+        "count must be positive");
+    assertInvalidPool(1, List.of(group("app", false, null)), "count must be positive");
+    assertInvalidPool(1, List.of(group("app", false, 0)), "count must be positive");
+    assertInvalidPool(1, List.of(group("bad-name", false, 1)), "schemaSuffix must match");
+    assertInvalidPool(1, List.of(group("a".repeat(52), false, 1)), "schemaSuffix must match");
+    assertInvalidPool(
+        2, List.of(group("app", false, 1), group("app", null, 1)), "duplicate pool.warmup group");
+    assertInvalidPool(1, List.of(group("app", false, 2)), "count sum must be <=");
+  }
+
+  private static void assertInvalidPool(
+      Integer capacity,
+      List<
+              com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+                  .WarmupGroup>
+          warmup,
+      String message) {
+    assertThatThrownBy(
+            () ->
+                InstanceService.validatePoolDeclaration(
+                    new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest
+                        .AgentInstanceSpec.PoolDeclaration(capacity, warmup),
+                    3))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining(message);
+  }
+
+  private static com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest
+          .AgentInstanceSpec.WarmupGroup
+      group(String suffix, Boolean privilege, Integer count) {
+    return new com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest
+        .AgentInstanceSpec.WarmupGroup(suffix, privilege, count);
+  }
+
+  @Test
+  void persistAgentInstance_reportsEndpointAndPoolEndpointChangesWithPreviousValues() {
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        2,
+        "[]",
+        "jdbc:postgresql://pooler:6432/db",
+        8);
+    var unchanged =
+        service.persistAgentInstance(
+            CATEGORY,
+            "pg-1",
+            "8.4",
+            "jdbc:postgresql://agent:15432/db",
+            null,
+            5,
+            List.of("8.*"),
+            "agent-1",
+            null,
+            null,
+            List.of("EMPTY_POOL"),
+            2,
+            "[]",
+            "jdbc:postgresql://pooler:6432/db",
+            8);
+    assertThat(unchanged.connectionAddressChanged()).isFalse();
+    var endpointChanged =
+        service.persistAgentInstance(
+            CATEGORY,
+            "pg-1",
+            "8.4",
+            "jdbc:postgresql://agent:15433/db",
+            null,
+            5,
+            List.of("8.*"),
+            "agent-1",
+            null,
+            null,
+            List.of("EMPTY_POOL"),
+            2,
+            "[]",
+            "jdbc:postgresql://pooler:6432/db",
+            8);
+    assertThat(endpointChanged.connectionAddressChanged()).isTrue();
+    assertThat(endpointChanged.previousEndpoint()).isEqualTo("jdbc:postgresql://agent:15432/db");
+    assertThat(endpointChanged.previousPoolEndpoint())
+        .isEqualTo("jdbc:postgresql://pooler:6432/db");
+    var poolChanged =
+        service.persistAgentInstance(
+            CATEGORY,
+            "pg-1",
+            "8.4",
+            "jdbc:postgresql://agent:15433/db",
+            null,
+            5,
+            List.of("8.*"),
+            "agent-1",
+            null,
+            null,
+            List.of("EMPTY_POOL"),
+            2,
+            "[]",
+            "jdbc:postgresql://other-pooler:6432/db",
+            8);
+    assertThat(poolChanged.connectionAddressChanged()).isTrue();
+    assertThat(poolChanged.previousPoolEndpoint()).isEqualTo("jdbc:postgresql://pooler:6432/db");
+  }
+
+  @Test
+  void poolPlacement_readyResourcesDoNotConsumeCapacityButPreparingDo() {
+    register(service, CATEGORY, "pg-1", "8.4", 1);
+    poolResourceRepository.save(resource("ready", "pg-1", PgPoolResourceState.READY));
+    assertThat(service.hasCapacityForOneLocked(CATEGORY, "pg-1")).isTrue();
+    poolResourceRepository.save(resource("preparing", "pg-1", PgPoolResourceState.PREPARING));
+    assertThat(service.hasCapacityForOneLocked(CATEGORY, "pg-1")).isFalse();
+    assertThat(service.isCategoryEnabled(CATEGORY)).isTrue();
+    enablement.setEnabled(CATEGORY, false);
+    assertThat(service.isCategoryEnabled(CATEGORY)).isFalse();
+    assertThatThrownBy(() -> service.hasCapacityForOneLocked(CATEGORY, "missing"))
+        .isInstanceOf(ServiceUnavailableException.class)
+        .hasMessageContaining("disappeared during pool placement");
+  }
+
+  @Test
+  void rankPoolCandidates_returnsRankedTargetsAndMapsNoCapacity() {
+    register(service, CATEGORY, "pg-a", "8.4", 1);
+    register(service, CATEGORY, "pg-b", "8.4", 2);
+    slotRepository.save(fakeSlot(CATEGORY, "pg-a"));
+    assertThat(
+            service
+                .rankPoolCandidates(
+                    CATEGORY,
+                    "8.*",
+                    PlacementIdentity.PLATFORM,
+                    instanceStore.findByCategory(CATEGORY))
+                .rankedTargets())
+        .extracting(InstanceEntity::getName)
+        .containsExactly("pg-b");
+    slotRepository.save(fakeSlot(CATEGORY, "pg-b"));
+    slotRepository.save(fakeSlot(CATEGORY, "pg-b"));
+    assertThatThrownBy(
+            () ->
+                service.rankPoolCandidates(
+                    CATEGORY,
+                    "8.*",
+                    PlacementIdentity.PLATFORM,
+                    instanceStore.findByCategory(CATEGORY)))
+        .isInstanceOf(ServiceUnavailableException.class)
+        .extracting("errorCode")
+        .isEqualTo(SlotErrorCode.NO_CAPACITY);
+  }
+
+  @Test
+  void persistAgentInstance_preservesCompletionOnlyWhenPoolDeclarationAndAddressesAreUnchanged() {
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        2,
+        "[{\"schemaSuffix\":\"app\",\"count\":2}]",
+        "jdbc:postgresql://pooler:6432/db",
+        8);
+    InstanceEntity row = instanceStore.findByCategoryAndName(CATEGORY, "pg-1").orElseThrow();
+    row.setPoolPrewarmCompleted(true);
+
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15432/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        2,
+        "[{\"schemaSuffix\":\"app\",\"count\":2}]",
+        "jdbc:postgresql://pooler:6432/db",
+        8);
+    assertThat(row.isPoolPrewarmCompleted()).isTrue();
+
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15433/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        2,
+        "[{\"schemaSuffix\":\"app\",\"count\":2}]",
+        "jdbc:postgresql://pooler:6432/db",
+        8);
+    assertThat(row.isPoolPrewarmCompleted()).isFalse();
+
+    row.setPoolPrewarmCompleted(true);
+    service.persistAgentInstance(
+        CATEGORY,
+        "pg-1",
+        "8.4",
+        "jdbc:postgresql://agent:15433/db",
+        null,
+        5,
+        List.of("8.*"),
+        "agent-1",
+        null,
+        null,
+        List.of("EMPTY_POOL"),
+        3,
+        "[{\"schemaSuffix\":\"app\",\"count\":2}]",
+        "jdbc:postgresql://pooler:6432/db",
+        8);
+    assertThat(row.isPoolPrewarmCompleted()).isFalse();
+  }
+
+  @Test
+  void updateAgentInstanceGauges_returnsRepositoryAffectedRows() {
+    InstanceRepository repository = mock(InstanceRepository.class);
+    when(repository.updateAgentGauges(CATEGORY, "pg-1", "agent-1", Map.of("connections", 2L)))
+        .thenReturn(1);
+    InstanceService target =
+        new InstanceService(
+            repository,
+            specModules,
+            slotRepository,
+            poolResourceRepository,
+            groupRepository,
+            enablement,
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
+            StubPlacementInputs.lenientTenantRegistry());
+    assertThat(
+            target.updateAgentInstanceGauges(
+                CATEGORY, "pg-1", "agent-1", Map.of("connections", 2L)))
+        .isEqualTo(1);
+  }
+
+  @Test
+  void findInstanceAndFindInstanceForUpdate_returnRegisteredRowsAndEmptyForMissing() {
+    register(service, CATEGORY, "pg-1", "8.4");
+    assertThat(service.findInstance(CATEGORY, "pg-1"))
+        .get()
+        .extracting(InstanceEntity::getName)
+        .isEqualTo("pg-1");
+    assertThat(service.findInstanceForUpdate(CATEGORY, "pg-1"))
+        .get()
+        .extracting(InstanceEntity::getName)
+        .isEqualTo("pg-1");
+    assertThat(service.findInstance(CATEGORY, "missing")).isEmpty();
+    assertThat(service.findInstanceForUpdate(CATEGORY, "missing")).isEmpty();
+  }
+
+  @Test
+  void retireUnreportedInstance_missingOrReownedRowsAreNotDeleted() {
+    assertThat(service.retireUnreportedInstance(CATEGORY, "missing", "agent-1")).isFalse();
+    agentRow(CATEGORY, "pg-1", "agent-2");
+    assertThat(service.retireUnreportedInstance(CATEGORY, "pg-1", "agent-1")).isFalse();
+    assertThat(instanceStore.findByCategoryAndName(CATEGORY, "pg-1")).isPresent();
+  }
+
+  private static PgPoolResourceEntity resource(
+      String id, String instance, PgPoolResourceState state) {
+    PgPoolResourceEntity resource = new PgPoolResourceEntity();
+    resource.setId(id);
+    resource.setInstanceName(instance);
+    resource.setState(state);
+    return resource;
+  }
+
+  @Test
+  void validateAgentInstance_rejectsUnknownOrDuplicateCapabilitiesAndInvalidPoolSize() {
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("UNKNOWN"),
+                    null,
+                    null,
+                    null,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("unknown driver capability");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL", "EMPTY_POOL"),
+                    null,
+                    null,
+                    null,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("duplicate driver capability");
+    assertThatThrownBy(
+            () ->
+                service.validateAgentInstance(
+                    CATEGORY,
+                    "pg-1",
+                    "8.4",
+                    "jdbc:postgresql://agent:15432/db",
+                    null,
+                    5,
+                    List.of("8.*"),
+                    List.of("EMPTY_POOL"),
+                    null,
+                    null,
+                    0,
+                    false))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pgPoolSize must be positive");
   }
 
   @Test
@@ -1370,7 +2027,8 @@ class InstanceServiceTest {
 
   @Test
   @DisplayName(
-      "persistAgentInstance over DOWN AGENT row: healthy optimistically reset true, probeFailures zeroed")
+      "persistAgentInstance over DOWN AGENT row: healthy optimistically reset true, probeFailures"
+          + " zeroed")
   void persistAgentInstance_overDownAgentRow_resetsHealthAndFailures() {
     service.persistAgentInstance(
         CATEGORY,
@@ -1385,6 +2043,10 @@ class InstanceServiceTest {
         null);
     instanceStore.updateAgentHealthGuarded(
         CATEGORY, "pg-agent-1", "agent-1", Instant.now(), "heartbeat stale", 3, true, 0);
+    instanceStore
+        .findByCategoryAndName(CATEGORY, "pg-agent-1")
+        .orElseThrow()
+        .setDownSince(Instant.parse("2026-12-01T00:00:00Z"));
 
     InstanceService.RegisteredInstanceHealth prior =
         service.persistAgentInstance(
@@ -1405,7 +2067,9 @@ class InstanceServiceTest {
     assertThat(prior.previousAgentId())
         .as("跨 agent 接管时返回旧归属 agent-1，供 detail_json 留痕")
         .isEqualTo("agent-1");
+    assertThat(prior.wasDownMarked()).isTrue();
     InstanceEntity row = instanceStore.findByCategoryAndName(CATEGORY, "pg-agent-1").orElseThrow();
+    assertThat(row.getDownSince()).as("register 结束 DOWN 幕次").isNull();
     assertThat(row.getAgentId()).as("归属切换为新注册方").isEqualTo("agent-2");
     assertThat(row.isHealthy())
         .as("re-registration means a placement candidate (optimistic reset)")
@@ -1513,8 +2177,74 @@ class InstanceServiceTest {
   }
 
   @Test
+  void leasedCount_excludesReadyResourcesAndDoesNotDoubleCountPooledSlots() {
+    register(service, CATEGORY, "pg-pooled", "8.4", 2);
+    SlotEntity pooled = fakeSlot(CATEGORY, "pg-pooled");
+    pooled.setPoolResourceId("pool-in-use");
+    pooled.setPoolResourceGeneration(3L);
+    slotRepository.save(pooled);
+    savePoolResource("pool-in-use", PgPoolResourceState.IN_USE);
+    savePoolResource("pool-ready", PgPoolResourceState.READY);
+
+    assertThat(service.list(CATEGORY).get(0).activeSlots()).isEqualTo(1);
+    assertThat(
+            service
+                .selectAndLock(CATEGORY, null, null, null, PlacementIdentity.PLATFORM)
+                .entity()
+                .getName())
+        .isEqualTo("pg-pooled");
+
+    savePoolResource("pool-recycling", PgPoolResourceState.RECYCLING);
+    assertThat(service.list(CATEGORY).get(0).activeSlots()).isEqualTo(2);
+    assertThatThrownBy(
+            () -> service.selectAndLock(CATEGORY, null, null, null, PlacementIdentity.PLATFORM))
+        .isInstanceOf(ServiceUnavailableException.class);
+  }
+
+  @Test
+  void sameInstanceName_postgresPoolDoesNotAffectRedisCapacityOrRetire() {
+    register(service, CATEGORY, "shared", "8.4", 1);
+    register(service, "redis", "shared", "8.4", 1);
+    savePoolResource("pg-shared-in-use", PgPoolResourceState.IN_USE, "shared");
+
+    assertThat(service.list(CATEGORY).get(0).activeSlots()).isEqualTo(1);
+    assertThat(service.list("redis").get(0).activeSlots()).isZero();
+    assertThatThrownBy(
+            () -> service.selectAndLock(CATEGORY, null, null, null, PlacementIdentity.PLATFORM))
+        .isInstanceOf(ServiceUnavailableException.class);
+    assertThat(
+            service
+                .selectAndLock("redis", null, null, null, PlacementIdentity.PLATFORM)
+                .entity()
+                .getName())
+        .isEqualTo("shared");
+
+    assertThatThrownBy(() -> service.retireUnreportedInstance(CATEGORY, "shared", "agent-embedded"))
+        .isInstanceOf(ConflictException.class);
+    assertThat(service.retireUnreportedInstance("redis", "shared", "agent-embedded")).isTrue();
+    assertThat(instanceStore.findByCategoryAndName("redis", "shared")).isEmpty();
+  }
+
+  private void savePoolResource(String id, PgPoolResourceState state) {
+    savePoolResource(id, state, "pg-pooled");
+  }
+
+  private void savePoolResource(String id, PgPoolResourceState state, String instanceName) {
+    PgPoolResourceEntity resource = new PgPoolResourceEntity();
+    resource.setId(id);
+    resource.setInstanceName(instanceName);
+    resource.setSchemaSuffix("app");
+    resource.setState(state);
+    resource.setGeneration(3);
+    resource.setCreatedAt(Instant.now());
+    resource.setUpdatedAt(Instant.now());
+    poolResourceRepository.save(resource);
+  }
+
+  @Test
   @DisplayName(
-      "retireUnreportedInstance: missing row noop; zero slots delete; active slots 409 (row kept, no health write)")
+      "retireUnreportedInstance: missing row noop; zero slots delete; active slots 409 (row kept,"
+          + " no health write)")
   void retireUnreportedInstance_threeBranches() {
 
     assertThatCode(() -> service.retireUnreportedInstance(CATEGORY, "ghost", "agent-1"))
@@ -1551,6 +2281,32 @@ class InstanceServiceTest {
         .isPresent();
     verify(instanceStore, never())
         .markAgentDown(eq(CATEGORY), eq("pg-busy"), anyString(), any(Instant.class), anyString());
+  }
+
+  @Test
+  void retireUnreportedInstance_rejectsReadyOnlyPoolResources() {
+    InstanceEntity instance = new InstanceEntity();
+    instance.setCategory(CATEGORY);
+    instance.setName("pg-ready-only");
+    instance.setAgentId("agent-1");
+    instance.setEndpoint("jdbc:postgresql://localhost:15432/kailash");
+    instance.setRegisteredAt(Instant.now());
+    instance.setCapacity(10);
+    instanceStore.save(instance);
+    PgPoolResourceEntity ready = new PgPoolResourceEntity();
+    ready.setId("ready-only");
+    ready.setInstanceName("pg-ready-only");
+    ready.setSchemaSuffix("app");
+    ready.setState(PgPoolResourceState.READY);
+    ready.setGeneration(1);
+    ready.setCreatedAt(Instant.now());
+    ready.setUpdatedAt(Instant.now());
+    poolResourceRepository.save(ready);
+
+    assertThatThrownBy(() -> service.retireUnreportedInstance(CATEGORY, "pg-ready-only", "agent-1"))
+        .isInstanceOf(ConflictException.class)
+        .hasMessageContaining("pool resources");
+    assertThat(instanceStore.findByCategoryAndName(CATEGORY, "pg-ready-only")).isPresent();
   }
 
   @Test
@@ -1681,9 +2437,16 @@ class InstanceServiceTest {
     service.reconcileHeartbeatContexts(CATEGORY, "pg-1", null);
     service.reconcileHeartbeatContexts(CATEGORY, "pg-1", Set.of());
 
-    verify(instanceStore, never()).findByCategoryAndNameForUpdate( anyString(), anyString());
+    verify(instanceStore, never())
+        .findByCategoryAndNameForUpdate(
+            anyString(),
+            anyString());
 
-    verify( slotRepository, never()).existsByCategoryAndInstanceNameAndStatusIn(anyString(), anyString(), any());
+    verify(slotRepository, never())
+        .existsByCategoryAndInstanceNameAndStatusIn(
+            anyString(),
+            anyString(),
+            any());
 
     directRow(CATEGORY, "pg-1");
     service.reconcileHeartbeatContexts(CATEGORY, "pg-1", Set.of("CTX-ORPHAN"));
@@ -1713,7 +2476,8 @@ class InstanceServiceTest {
 
   @Test
   @DisplayName(
-      "selectAndLock snapshot-pinned: unregistered pinned -> 404; unhealthy pinned -> 400 INSTANCE_UNREACHABLE")
+      "selectAndLock snapshot-pinned: unregistered pinned -> 404; unhealthy pinned -> 400"
+          + " INSTANCE_UNREACHABLE")
   void selectAndLock_snapshotPinned_missingAndUnhealthy() {
     register(service, CATEGORY, "pg-a", "8.4");
 
@@ -1747,7 +2511,8 @@ class InstanceServiceTest {
 
   @Test
   @DisplayName(
-      "validateAgentInstance: valid passes; version/capacity/endpoint/managementUrl violations each 400")
+      "validateAgentInstance: valid passes; version/capacity/endpoint/managementUrl violations each"
+          + " 400")
   void validateAgentInstance_validationChain() {
 
     service.validateAgentInstance(
@@ -2078,6 +2843,37 @@ class InstanceServiceTest {
     }
   }
 
+  static final class RedisStubSpecModule implements SpecModule {
+
+    @Override
+    public Class<? extends SlotSpec> slotSpecType() {
+      return RedisStubSlotSpec.class;
+    }
+
+    @Override
+    public Class<? extends ResourceConnection> connectionType() {
+      return ResourceConnection.class;
+    }
+
+    @Override
+    public Map<String, String> urlsOf(ResourceConnection connection, SlotCredentials credentials) {
+      return Map.of();
+    }
+
+    @Override
+    public String description() {
+      return "engine UT stub registration for redis";
+    }
+
+    @Override
+    public String usage() {
+      return "UT fixture only";
+    }
+  }
+
+  @JsonTypeName("redis")
+  abstract static class RedisStubSlotSpec extends SlotSpec {}
+
   @JsonTypeName("postgresql")
   abstract static class PgStubSlotSpec extends SlotSpec {}
 
@@ -2140,9 +2936,10 @@ class InstanceServiceTest {
             storeWithConcurrentFill(CATEGORY, "pg-only"),
             specModules,
             slotRepository,
+            poolResourceRepository,
             groupRepository,
             enablement,
-            StubPlacementInputs.over(slotRepository),
+            StubPlacementInputs.over(slotRepository, poolResourceRepository),
             StubPlacementInputs.lenientTenantRegistry());
 
     assertThatThrownBy(

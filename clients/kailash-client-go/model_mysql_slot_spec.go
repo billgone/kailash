@@ -16,7 +16,8 @@ type MysqlSlotSpec struct {
 
 	CreateSchemaPrivilege *bool `json:"createSchemaPrivilege,omitempty"`
 
-	DatabaseName *string `json:"databaseName,omitempty"`
+	DatabaseName *string   `json:"databaseName,omitempty"`
+	Pool         *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool            `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials `json:"requestedCredentials,omitempty"`
@@ -167,6 +168,33 @@ func (o *MysqlSlotSpec) SetDatabaseName(v string) {
 	o.DatabaseName = &v
 }
 
+func (o *MysqlSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *MysqlSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *MysqlSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *MysqlSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
+}
+
 func (o *MysqlSlotSpec) GetPrecreateResource() bool {
 	if o == nil || IsNil(o.PrecreateResource) {
 		var ret bool
@@ -315,6 +343,9 @@ func (o MysqlSlotSpec) ToMap() (map[string]interface{}, error) {
 	}
 	if !IsNil(o.DatabaseName) {
 		toSerialize["databaseName"] = o.DatabaseName
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

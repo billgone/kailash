@@ -47,8 +47,10 @@ from kailash_client.generated.models.page_metadata import PageMetadata
 from kailash_client.generated.models.paged_model_slot_view import PagedModelSlotView
 from kailash_client.generated.models.paged_model_snapshot import PagedModelSnapshot
 from kailash_client.generated.models.pg_connection import PgConnection
+from kailash_client.generated.models.pg_pool_instance_view import PgPoolInstanceView
 from kailash_client.generated.models.pg_seed_spec import PgSeedSpec
 from kailash_client.generated.models.pg_slot_spec import PgSlotSpec
+from kailash_client.generated.models.pool_spec import PoolSpec
 from kailash_client.generated.models.provision_request import ProvisionRequest
 from kailash_client.generated.models.queue_decl import QueueDecl
 from kailash_client.generated.models.rabbitmq_connection import RabbitmqConnection
@@ -133,8 +135,10 @@ __all__ = [
     "PagedModelSlotView",
     "PagedModelSnapshot",
     "PgConnection",
+    "PgPoolInstanceView",
     "PgSeedSpec",
     "PgSlotSpec",
+    "PoolSpec",
     "ProvisionRequest",
     "QueueDecl",
     "RabbitmqConnection",

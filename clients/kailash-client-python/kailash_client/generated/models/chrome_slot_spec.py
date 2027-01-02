@@ -8,6 +8,7 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from typing_extensions import Annotated
+from kailash_client.generated.models.pool_spec import PoolSpec
 from kailash_client.generated.models.slot_credentials import SlotCredentials
 from typing import Optional, Set
 from typing_extensions import Self
@@ -18,12 +19,13 @@ class ChromeSlotSpec(BaseModel):
     caller_app: Annotated[str, Field(min_length=0, strict=True, max_length=64)] = Field(description="Required caller application id (max 64 chars) - which suite is using the slot, e.g. qc-e2e / code-it; audit attribution dimension.", alias="callerApp")
     caller_run: Annotated[str, Field(min_length=0, strict=True, max_length=64)] = Field(description="Required caller run id (max 64 chars) - which run of the suite is using the slot (pytest run / mvn IT / CI run); audit attribution dimension.", alias="callerRun")
     category: Optional[StrictStr] = 'chrome'
+    pool: Optional[PoolSpec] = None
     precreate_resource: Optional[StrictBool] = Field(default=None, description="Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400.", alias="precreateResource")
     proxy_port: Optional[Annotated[int, Field(le=65535, strict=True, ge=1)]] = Field(default=None, description="Optional SOCKS5 proxy port for this browser context (per-context egress via the kailash tunnel); null means no proxy is configured, and direct connectivity depends on the Chrome host network.", alias="proxyPort")
     requested_credentials: Optional[SlotCredentials] = Field(default=None, alias="requestedCredentials")
     timeout_seconds: StrictInt = Field(description="Required slot TTL in seconds (min 1; capped by kailash.slot.max-timeout, default 1h). The slot is reclaimed automatically when its deadline expires.", alias="timeoutSeconds")
     version: Optional[StrictStr] = Field(default=None, description="Optional resource version (null = plugin default), e.g. \"8.4\" for mysql. Validated against the driver's supportedVersions() and used as a placement filter on matching healthy instances.")
-    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "precreateResource", "proxyPort", "requestedCredentials", "timeoutSeconds", "version"]
+    __properties: ClassVar[List[str]] = ["callerApp", "callerRun", "category", "pool", "precreateResource", "proxyPort", "requestedCredentials", "timeoutSeconds", "version"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -56,6 +58,9 @@ class ChromeSlotSpec(BaseModel):
             exclude_none=True,
         )
 
+        if self.pool:
+            _dict['pool'] = self.pool.to_dict()
+
         if self.requested_credentials:
             _dict['requestedCredentials'] = self.requested_credentials.to_dict()
         return _dict
@@ -73,6 +78,7 @@ class ChromeSlotSpec(BaseModel):
             "callerApp": obj.get("callerApp"),
             "callerRun": obj.get("callerRun"),
             "category": obj.get("category") if obj.get("category") is not None else 'chrome',
+            "pool": PoolSpec.from_dict(obj["pool"]) if obj.get("pool") is not None else None,
             "precreateResource": obj.get("precreateResource"),
             "proxyPort": obj.get("proxyPort"),
             "requestedCredentials": SlotCredentials.from_dict(obj["requestedCredentials"]) if obj.get("requestedCredentials") is not None else None,

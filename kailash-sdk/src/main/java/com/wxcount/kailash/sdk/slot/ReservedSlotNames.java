@@ -27,7 +27,7 @@ public final class ReservedSlotNames {
 
   /** Reserved internal derived prefixes (all lowercase; matched case-insensitively). */
   private static final List<String> RESERVED_PREFIXES =
-      List.of("ku_", "kr_", "kg-", "ku-", "kp-", "kg_");
+      List.of("ku_", "kr_", "kg-", "ku-", "kp-", "kg_", "kp_");
 
   private ReservedSlotNames() {}
 

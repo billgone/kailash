@@ -75,7 +75,7 @@ Acquire takes an `AcquireRequest`. Fill the required polymorphic `spec`, whose
 | --- | --- | --- | --- |
 | `POST` | `/api/slots` | any user | Acquire a slot; body carries the spec (and optional `snapshotId`/`whenFull`/`clientId`/`idempotencyKey`). The caller becomes the slot's owner. |
 | `GET` | `/api/slots` | any user | Paged slot list, scoped to your own slots (ROOT sees all). Filters: `category`, `status`, `ownerUsername`, `callerApp`, `callerRun` (comma-separated, OR within a group), `q` (case-insensitive contains), `page` (0-based), `size` (default 20, max 100 — out of range is a 400), `sort` (default `createdAt,desc`, whitelisted fields). |
-| `DELETE` | `/api/slots/{slotId}` | owner or ROOT | Release the slot — deprovisions the underlying resource and deletes the row. There is no row-only path: every release is a full one. |
+| `DELETE` | `/api/slots/{slotId}` | owner or ROOT | Release the slot and delete its row. For a pooled PostgreSQL slot, the response waits until the old role is `NOLOGIN`, schema privileges are revoked, and all backends for that role are terminated; dropping the schema/role and rebuilding the empty resource happens asynchronously. Non-pooled resources are deprovisioned synchronously. There is no row-only path. |
 | `POST` | `/api/slots/{slotId}/provision` | owner or ROOT | Apply the seed from the request body, driving the slot to `PROVISIONED`. |
 | `POST` | `/api/slots/{slotId}/snapshot` | owner or ROOT | Snapshot the slot's data; returns the new snapshot object. Optional body: `autoDeleteOnRelease` (default `true` — the snapshot is deleted automatically when the slot is released, by either an explicit release or the slot-TTL sweeper; pass `false` to keep it as a long-lived template). |
 
@@ -109,7 +109,12 @@ The acquire-side spec fields that every category shares — `timeoutSeconds`
 (required), `callerApp`, `callerRun` (both required), plus the optional
 `requestedCredentials` / `precreateResource` / `version` — are described in
 [Specs & Credentials](concepts/specs-credentials.md); per-category fields are
-under [Categories](categories/postgresql.md).
+under [Categories](categories/postgresql.md). PostgreSQL also accepts the
+optional `pool` object: `pool.empty=null` (or an empty `pool` object) follows the
+server and agent switches, `true` requires the empty pool, and `false` forces
+the synchronous non-pooled path. Omitting `pool` uses the non-pooled path. See
+[PostgreSQL](categories/postgresql.md#empty-resource-pool) for eligibility,
+prewarming and capacity rules.
 
 ## Slot observability
 
@@ -180,6 +185,24 @@ Disabled categories remain visible and their instances keep registering —
 | `POST` | `/api/categories/{category}/enable` | ROOT | Flip `enabled` to true. Idempotent; unknown category → 404 (`SLOT-1009`). |
 | `POST` | `/api/categories/{category}/disable` | ROOT | Flip `enabled` to false. Idempotent; unknown → 404; active slots → 409 (`SLOT-1002`). |
 
+## PostgreSQL empty-pool administration
+
+These endpoints expose the PostgreSQL empty resource pool described in
+[PostgreSQL](categories/postgresql.md#empty-resource-pool). Both are ROOT-only;
+USER and AGENT accounts receive 403. The list contains no schema name, role
+name, password or connection address.
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| `GET` | `/api/admin/pg-pool/resources` | ROOT | List one entry per PostgreSQL instance: `instanceName`, leased-slot `capacity`, independent `poolCapacity`, `stateCounts`, `oldestWaitSeconds` and the sanitized `lastError`. |
+| `POST` | `/api/admin/pg-pool/resources/{id}/discard` | ROOT | Mark a pool resource for permanent discard after an administrator determines that it cannot recover. The call marks it `DISCARDING`; physical cleanup is asynchronous. Unknown resource id → 404. |
+
+`stateCounts` is keyed by resource state (`PREPARING`, `READY`, `IN_USE`,
+`REVOKING`, `RECYCLING`, `DISABLED`, `DISCARDING`). `oldestWaitSeconds` covers
+`PREPARING`, `REVOKING`, `RECYCLING` and `DISCARDING`; it is `null` when no
+resource is waiting. `lastError` is a sanitized failure summary, not SQL text
+or credentials.
+
 ## Agent Metrics
 
 Manual control over the agent metrics forwarding described in
@@ -197,7 +220,7 @@ report ([Instances & Enablement](administration/instances-and-enablement.md))
 
 | Method | Path | Who | What |
 | --- | --- | --- | --- |
-| `GET` | `/api/categories/{category}/instances` | any user | List the category's registered instances with live `healthy` and active-slot counts. **Multi-tenant scope**: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries `agentId` (owning agent account), plus the read-only `tenantId`/`site` ownership fields. Each entry also carries three read-only probe fields: `lastProbedAt` (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with `healthy` and `lastProbeDetail`), `lastProbeDetail` (probe detail text, three shapes: probe success = the driver's probe context, e.g. `SELECT 1 ok`; instance probe failure = the driver's real failure reason, e.g. `SELECT 1 failed: Connection refused ...`; agent disconnect = the `agent down` marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the `agent.register` error response and the agent's WARN log for the reason, while its close reason is only `register rejected`), and `gauges` (the most recently collected numeric metrics, e.g. PG's `connections`/`connections_limit`; `null` when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's `agent.yml` and reach the control plane through the agent's register channel (full-replacement semantics). |
+| `GET` | `/api/categories/{category}/instances` | any user | List the category's registered instances with live `healthy` and `activeSlots` counts. `activeSlots` is the leased-slot count: slots without a pool resource plus non-`READY` PostgreSQL pool resources; `READY` pool resources do not consume instance capacity, and other categories never read the PostgreSQL pool table. **Multi-tenant scope**: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries `agentId` (owning agent account), plus the read-only `tenantId`/`site` ownership fields. Each entry also carries three read-only probe fields: `lastProbedAt` (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with `healthy` and `lastProbeDetail`), `lastProbeDetail` (probe detail text, three shapes: probe success = the driver's probe context, e.g. `SELECT 1 ok`; instance probe failure = the driver's real failure reason, e.g. `SELECT 1 failed: Connection refused ...`; agent disconnect = the `agent down` marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the `agent.register` error response and the agent's WARN log for the reason, while its close reason is only `register rejected`), and `gauges` (the most recently collected numeric metrics, e.g. PG's `connections`/`connections_limit`; `null` when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's `agent.yml` and reach the control plane through the agent's register channel (full-replacement semantics). |
 
 ## Auth
 
@@ -388,7 +411,7 @@ preconditions before resending it unchanged.
 | `SLOT-1010` | 503 | No healthy registered instance for this category (and version, when requested) — including the case of no declared instance at all (every category places on registered instances). |
 | `SLOT-1011` | 400 | An instance declaration's version is not supported by the category during agent registration. Acquire-side version validation uses `SLOT-1025`. |
 | `SLOT-1012` | 400 | The pinned snapshot-source instance is currently unhealthy (acquire-with-snapshot reports it instead of re-homing). |
-| `SLOT-1013` | 409 | Instance still has active slots — the agent's full-replacement register refuses to retire it. |
+| `SLOT-1013` | 409 | Instance still has leased slots or PostgreSQL pool resources — the agent's full-replacement register refuses to retire it. Any PostgreSQL pool resource blocks retirement, including `READY`. |
 | `SLOT-1014` | 404 | Instance not found (an acquire-with-snapshot whose pinned source instance is no longer registered). |
 | `SLOT-1015` | 503 | Healthy instances exist but every candidate is at capacity. |
 | `SLOT-1016` | 410 | Slot TTL has expired. Two surfaces: the Chrome CDP relay handshake path, and an acquire carrying an `idempotencyKey` whose key is bound to an expired slot (reclamation pending — retry after the sweeper frees the key and the retry acquires a fresh slot). The sweeper reclaims it shortly. On the idempotent surface the response `message` is the verbatim diagnostic sentence (slot id and key), not an i18n summary — consume it as `messageKey` + `message` together. |

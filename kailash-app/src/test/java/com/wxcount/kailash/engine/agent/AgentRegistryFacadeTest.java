@@ -21,6 +21,7 @@ import com.wxcount.kailash.engine.audit.service.AuditService;
 import com.wxcount.kailash.engine.auth.repository.UserEntity;
 import com.wxcount.kailash.engine.auth.service.UserManagementService;
 import com.wxcount.kailash.engine.config.KailashMetaJson;
+import com.wxcount.kailash.engine.slot.facade.PoolFacade;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.sdk.audit.AuditEventType;
@@ -138,6 +139,12 @@ class AgentRegistryFacadeTest {
             any(),
             anyString(),
             any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
             any()))
         .thenReturn(new InstanceService.RegisteredInstanceHealth(true, null, false));
     java.util.concurrent.atomic.AtomicReference<AgentRegistryFacade> holder =
@@ -152,6 +159,7 @@ class AgentRegistryFacadeTest {
             properties,
             new com.wxcount.kailash.engine.agent.dispatch.EmbeddedAgentProperties(),
             auditService,
+            mock(PoolFacade.class),
             self,
             ProductVersion.parse("1.2.3"));
     holder.set(facade);
@@ -231,7 +239,9 @@ class AgentRegistryFacadeTest {
                   .contains("instance=postgresql/pg-1");
             });
 
-    verify(auditService, never()).record( any());
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -364,7 +374,9 @@ class AgentRegistryFacadeTest {
                     || (event.getLevel() == Level.INFO
                         && event.getFormattedMessage().contains("[agent-registry]")));
 
-    verify(auditService, never()).record( any());
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -440,8 +452,14 @@ class AgentRegistryFacadeTest {
                     || event.getFormattedMessage().contains("marked unhealthy by heartbeat")
                     || event.getFormattedMessage().contains("marked healthy by heartbeat"));
 
-    verify(instanceService, never()).reconcileHeartbeatContexts( anyString(), anyString(), any());
-    verify(auditService, never()).record( any());
+    verify(instanceService, never())
+        .reconcileHeartbeatContexts(
+            anyString(),
+            anyString(),
+            any());
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -512,7 +530,11 @@ class AgentRegistryFacadeTest {
         .updateAgentInstanceGauges(
             eq("postgresql"), eq("pg-1"), eq("agent-a"), eq(Map.of("connections", 42L)));
 
-    verify(instanceService, never()).reconcileHeartbeatContexts( anyString(), anyString(), any());
+    verify(instanceService, never())
+        .reconcileHeartbeatContexts(
+            anyString(),
+            anyString(),
+            any());
 
     assertThat(facadeLogEvents.list)
         .anySatisfy(
@@ -702,9 +724,18 @@ class AgentRegistryFacadeTest {
 
     assertThat(callOrder).containsExactly("lock", "decide");
 
-    verify(instanceService, never()).listAgentInstances( anyString());
-    verify(instanceService, never()).findInstanceForUpdate( anyString(), anyString());
-    verify(auditService, never()).record( any());
+    verify(instanceService, never())
+        .listAgentInstances(
+            anyString());
+
+    verify(instanceService, never())
+        .findInstanceForUpdate(
+            anyString(),
+            anyString());
+
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -754,8 +785,13 @@ class AgentRegistryFacadeTest {
 
     facade.applyAgentDown("agent-a", "ws closed: 1000");
 
-    verify(instanceService, never()).listAgentInstances( anyString());
-    verify(auditService, never()).record( any());
+    verify(instanceService, never())
+        .listAgentInstances(
+            anyString());
+
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -780,9 +816,25 @@ class AgentRegistryFacadeTest {
 
     verify(instanceService).findInstanceForUpdate("postgresql", "pg-1");
 
-    verify(instanceService, never()).markAgentInstanceDown( anyString(), anyString(), anyString(), any(Instant.class), anyString());
-    verify(instanceService, never()).markAgentInstanceDownStaleDetail( anyString(), anyString(), anyString(), any(Instant.class), anyString());
-    verify(auditService, never()).record( any());
+    verify(instanceService, never())
+        .markAgentInstanceDown(
+            anyString(),
+            anyString(),
+            anyString(),
+            any(Instant.class),
+            anyString());
+
+    verify(instanceService, never())
+        .markAgentInstanceDownStaleDetail(
+            anyString(),
+            anyString(),
+            anyString(),
+            any(Instant.class),
+            anyString());
+
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -805,9 +857,25 @@ class AgentRegistryFacadeTest {
 
     verify(instanceService).findInstanceForUpdate("postgresql", "pg-ghost");
 
-    verify(instanceService, never()).markAgentInstanceDown( anyString(), anyString(), anyString(), any(Instant.class), anyString());
-    verify(instanceService, never()).markAgentInstanceDownStaleDetail( anyString(), anyString(), anyString(), any(Instant.class), anyString());
-    verify(auditService, never()).record( any());
+    verify(instanceService, never())
+        .markAgentInstanceDown(
+            anyString(),
+            anyString(),
+            anyString(),
+            any(Instant.class),
+            anyString());
+
+    verify(instanceService, never())
+        .markAgentInstanceDownStaleDetail(
+            anyString(),
+            anyString(),
+            anyString(),
+            any(Instant.class),
+            anyString());
+
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -871,7 +939,13 @@ class AgentRegistryFacadeTest {
             any(Instant.class),
             argThat(detail -> detail.contains("agent down") && detail.contains("1006")));
 
-    verify(instanceService, never()).markAgentInstanceDownStaleDetail( anyString(), anyString(), anyString(), any(Instant.class), anyString());
+    verify(instanceService, never())
+        .markAgentInstanceDownStaleDetail(
+            anyString(),
+            anyString(),
+            anyString(),
+            any(Instant.class),
+            anyString());
 
     ArgumentCaptor<AuditEventRecord> captor = ArgumentCaptor.forClass(AuditEventRecord.class);
     verify(auditService, org.mockito.Mockito.times(2)).record(captor.capture());
@@ -960,7 +1034,9 @@ class AgentRegistryFacadeTest {
 
     facade.applyAgentDown("agent-a", "ws closed: 1007");
 
-    verify(auditService, never()).record( any());
+    verify(auditService, never())
+        .record(
+            any());
 
   }
 
@@ -986,7 +1062,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull()))
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()))
         .thenReturn(new InstanceService.RegisteredInstanceHealth(true, null, true));
 
     AgentMessages.RegisterRequest request =
@@ -1037,7 +1119,13 @@ class AgentRegistryFacadeTest {
             "u", "agent-a", com.wxcount.kailash.sdk.auth.UserRole.AGENT, null),
         request);
 
-    verify(auditService, never()).record( argThat(record -> record != null && AuditEventType.AGENT_UP.equals(record.eventType())));
+    verify(auditService, never())
+        .record(
+            argThat(
+                record ->
+                    record != null
+                        && AuditEventType.AGENT_UP.equals(
+                            record.eventType())));
 
     verify(auditService, org.mockito.Mockito.times(1)).record(any(AuditEventRecord.class));
   }
@@ -1064,7 +1152,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull()))
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()))
         .thenReturn(new InstanceService.RegisteredInstanceHealth(false, "agent-a", true));
 
     AgentMessages.RegisterRequest request =
@@ -1119,7 +1213,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull()))
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()))
         .thenReturn(new InstanceService.RegisteredInstanceHealth(false, "agent-old", false));
 
     facade.register(agentPrincipal(), requestOf(spec("pg-1")));
@@ -1160,7 +1260,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
     order.verify(instanceService).retireUnreportedInstance("postgresql", "pg-b", "agent-a");
     order
         .verify(instanceService)
@@ -1174,7 +1280,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
   }
 
   @Test
@@ -1203,6 +1315,7 @@ class AgentRegistryFacadeTest {
             new AgentOperationProperties(),
             new EmbeddedAgentProperties(),
             auditService,
+            mock(PoolFacade.class),
             () -> transactionLeg,
             ProductVersion.parse("1.2.3"));
     UserEntity account = agentAccount("agent-a", "PROVIDER", null);
@@ -1310,7 +1423,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
     verify(instanceService)
         .persistAgentInstance(
             eq("postgresql"),
@@ -1322,7 +1441,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
     verify(instanceService).retireUnreportedInstance("postgresql", "pg-b", "agent-a");
     verify(instanceService, never()).retireUnreportedInstance("postgresql", "pg-a", "agent-a");
     verify(instanceService, never()).retireUnreportedInstance("postgresql", "pg-c", "agent-a");
@@ -1366,7 +1491,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-a"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
 
     InstanceEntity owned = new InstanceEntity();
     owned.setCategory("postgresql");
@@ -1411,7 +1542,13 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-embedded"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
     InstanceEntity owned = new InstanceEntity();
     owned.setCategory("postgresql");
     owned.setName("pg-own");
@@ -1453,6 +1590,12 @@ class AgentRegistryFacadeTest {
             argThat((java.util.List<String> versions) -> List.of("17", "16").equals(versions)),
             eq("agent-a"),
             isNull(),
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            isNull(),
             isNull());
   }
 
@@ -1467,6 +1610,7 @@ class AgentRegistryFacadeTest {
             new AgentOperationProperties(),
             new EmbeddedAgentProperties(),
             auditService,
+            mock(PoolFacade.class),
             () -> transactionLeg,
             ProductVersion.parse("1.2.3"));
 
@@ -1498,7 +1642,20 @@ class AgentRegistryFacadeTest {
     }
 
     verify(instanceService, org.mockito.Mockito.times(3))
-        .validateAgentInstance("postgresql", "pg-1", null, "pg-pg-1:5432", null, 10, null);
+        .validateAgentInstance(
+            eq("postgresql"),
+            eq("pg-1"),
+            isNull(),
+            eq("pg-pg-1:5432"),
+            isNull(),
+            eq(10),
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            anyBoolean());
   }
 
   @Test
@@ -1544,6 +1701,7 @@ class AgentRegistryFacadeTest {
             properties,
             new EmbeddedAgentProperties(),
             auditService,
+            mock(PoolFacade.class),
             () -> transactionLeg,
             ProductVersion.parse("1.2.3"));
     when(userManagementService.requireByUsername("agent-a"))
@@ -1556,7 +1714,7 @@ class AgentRegistryFacadeTest {
     order
         .verify(transactionLeg)
         .registerInTransaction(
-            eq("agent-a"), eq("PROVIDER"), isNull(), isNull(), eq(1.0), anyList());
+            eq("agent-a"), eq("PROVIDER"), isNull(), isNull(), eq(1.0), anyList(), isNull());
     order.verify(properties).getHeartbeatInterval();
     assertThat(response.engineVersion()).isEqualTo("1.2.3");
     assertThat(response.heartbeatIntervalSeconds()).isEqualTo(10);
@@ -1594,7 +1752,192 @@ class AgentRegistryFacadeTest {
             isNull(),
             eq("agent-embedded"),
             isNull(),
-            isNull());
+            isNull(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any());
+  }
+
+  @Test
+  void register_writesPoolMetadataAndOverwritesAgentSwitches() {
+    AgentRegistryFacade facade = facadeForReplacement();
+    AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration pool =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+            3,
+            List.of(
+                new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup("app", false, 2),
+                new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                    "shared_it", true, 1)));
+    AgentMessages.RegisterRequest.AgentInstanceSpec spec =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec(
+            "pg-1",
+            "postgresql",
+            "18",
+            "jdbc:postgresql://pg-1:5432/kailash",
+            null,
+            10,
+            null,
+            null,
+            List.of("18"),
+            List.of("EMPTY_POOL"),
+            pool,
+            "jdbc:postgresql://pgbouncer:6432/kailash",
+            8,
+            4);
+    when(instanceService.persistAgentInstance(
+            anyString(),
+            anyString(),
+            any(),
+            anyString(),
+            any(),
+            any(),
+            any(),
+            anyString(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any()))
+        .thenReturn(new InstanceService.RegisteredInstanceHealth(true, null, false));
+    AgentMessages.RegisterRequest request =
+        new AgentMessages.RegisterRequest(
+            "1.2.3",
+            List.of(spec),
+            new AgentMessages.RegisterRequest.PoolSwitches(
+                new AgentMessages.RegisterRequest.LayerSwitch(true),
+                new AgentMessages.RegisterRequest.LayerSwitch(false)));
+
+    facade.register(agentPrincipal(), request);
+
+    verify(agentRegistryService)
+        .upsertAgent(
+            eq("agent-a"),
+            eq("PROVIDER"),
+            isNull(),
+            isNull(),
+            eq(1.0),
+            any(Instant.class),
+            eq(true),
+            eq(false));
+    verify(instanceService)
+        .persistAgentInstance(
+            eq("postgresql"),
+            eq("pg-1"),
+            eq("18"),
+            eq("jdbc:postgresql://pg-1:5432/kailash"),
+            isNull(),
+            eq(10),
+            eq(List.of("18")),
+            eq("agent-a"),
+            isNull(),
+            isNull(),
+            eq(List.of("EMPTY_POOL")),
+            eq(3),
+            argThat(json -> json.contains("shared_it") && !json.contains("poolEndpoint")),
+            eq("jdbc:postgresql://pgbouncer:6432/kailash"),
+            eq(8),
+            any());
+  }
+
+  @Test
+  void register_secondaryDefenseRejectsIllegalPoolListBeforeTransaction() {
+    AgentRegistryFacade facade = facadeForReplacement();
+    AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration pool =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+            1,
+            List.of(
+                new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                    "bad-name", false, 1)));
+    AgentMessages.RegisterRequest.AgentInstanceSpec spec =
+        new AgentMessages.RegisterRequest.AgentInstanceSpec(
+            "pg-1",
+            "postgresql",
+            "18",
+            "jdbc:postgresql://pg-1:5432/kailash",
+            null,
+            10,
+            null,
+            null,
+            List.of("18"),
+            List.of("EMPTY_POOL"),
+            pool,
+            "jdbc:postgresql://pgbouncer:6432/kailash",
+            8,
+            4);
+    doThrow(new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, "invalid schemaSuffix"))
+        .when(instanceService)
+        .validateAgentInstance(
+            anyString(),
+            anyString(),
+            any(),
+            anyString(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            any(),
+            org.mockito.ArgumentMatchers.anyBoolean());
+    AgentMessages.RegisterRequest request =
+        new AgentMessages.RegisterRequest(
+            "1.2.3",
+            List.of(spec),
+            new AgentMessages.RegisterRequest.PoolSwitches(
+                new AgentMessages.RegisterRequest.LayerSwitch(true), null));
+
+    assertThatThrownBy(() -> facade.register(agentPrincipal(), request))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("schemaSuffix");
+    verifyNoInteractions(agentRegistryService);
+  }
+
+  @Test
+  void enginePoolValidationRejectsAllIllegalShapes() {
+    List<AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration> invalid =
+        List.of(
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(3, null),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(3, List.of()),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+                3,
+                List.of(
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "app", false, 0))),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+                3,
+                List.of(
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "app", false, 1),
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "app", false, 1))),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+                3,
+                List.of(
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "app", false, 2),
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "other", false, 2))),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+                3,
+                List.of(
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "bad-name", false, 1))),
+            new AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration(
+                3,
+                List.of(
+                    new AgentMessages.RegisterRequest.AgentInstanceSpec.WarmupGroup(
+                        "a".repeat(52), false, 1))));
+    for (AgentMessages.RegisterRequest.AgentInstanceSpec.PoolDeclaration pool : invalid) {
+      assertThatThrownBy(() -> InstanceService.validatePoolDeclaration(pool, null))
+          .isInstanceOf(BadRequestException.class);
+    }
   }
 
   private AgentRegistryFacade facadeForReplacement() {
@@ -1611,7 +1954,20 @@ class AgentRegistryFacadeTest {
 
   private static AgentMessages.RegisterRequest.AgentInstanceSpec spec(String name) {
     return new AgentMessages.RegisterRequest.AgentInstanceSpec(
-        name, "postgresql", null, "pg-" + name + ":5432", null, 10, null, null, null);
+        name,
+        "postgresql",
+        null,
+        "pg-" + name + ":5432",
+        null,
+        10,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        8,
+        4);
   }
 
   private static AgentMessages.RegisterRequest requestOf(

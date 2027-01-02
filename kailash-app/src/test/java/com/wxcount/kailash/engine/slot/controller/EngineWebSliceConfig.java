@@ -17,7 +17,7 @@ import tools.jackson.databind.DeserializationFeature;
 
 @SpringBootConfiguration
 @Import({GlobalExceptionHandler.class, UnknownFieldRestAdvice.class})
-class EngineWebSliceConfig {
+public class EngineWebSliceConfig {
 
   @Bean
   Jackson engineWebSliceJackson() {

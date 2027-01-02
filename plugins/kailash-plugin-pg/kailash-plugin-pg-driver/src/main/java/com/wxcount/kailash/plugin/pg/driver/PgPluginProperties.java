@@ -4,6 +4,9 @@
  */
 package com.wxcount.kailash.plugin.pg.driver;
 
+import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.InternalErrorException;
+import jakarta.annotation.PostConstruct;
 import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -14,9 +17,25 @@ public class PgPluginProperties {
 
   private int maxCapacity = 50;
 
-  private int poolSize = 4;
+  private int poolSize = 8;
+
+  private int workerPoolSize = 8;
 
   private String dumpBinary = "pg_dump";
+
+  @PostConstruct
+  public void validate() {
+    if (poolSize < 3) {
+      throw new InternalErrorException(
+          SystemErrorCode.CONFIGURATION_ERROR,
+          "kailash.plugin.pg.pool-size must be >= 3, got: " + poolSize);
+    }
+    if (workerPoolSize <= 0) {
+      throw new InternalErrorException(
+          SystemErrorCode.CONFIGURATION_ERROR,
+          "kailash.plugin.pg.worker-pool-size must be > 0, got: " + workerPoolSize);
+    }
+  }
 
   public List<String> getExtensions() {
     return extensions;
@@ -48,5 +67,13 @@ public class PgPluginProperties {
 
   public void setPoolSize(int poolSize) {
     this.poolSize = poolSize;
+  }
+
+  public int getWorkerPoolSize() {
+    return workerPoolSize;
+  }
+
+  public void setWorkerPoolSize(int workerPoolSize) {
+    this.workerPoolSize = workerPoolSize;
   }
 }

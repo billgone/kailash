@@ -55,6 +55,8 @@ class SlotFacadeIdempotencyTest {
   @BeforeEach
   void setUp() {
     slotService = mock(SlotService.class);
+    when(slotService.validateAcquireRequest(any(), any()))
+        .thenAnswer(invocation -> ((AcquireRequest) invocation.getArgument(0)).spec());
     selfFacade = mock(SlotFacade.class);
     metrics = mock(KailashMetrics.class);
     SlotWaitProperties waitProperties = new SlotWaitProperties();
@@ -129,7 +131,7 @@ class SlotFacadeIdempotencyTest {
     Slot expected = hitSlot();
 
     SlotEntity claimed = claimedRow();
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenReturn(claimed);
     when(selfFacade.acquireFinalizeInTransaction(
             eq("slot-new-1"), any(), eq(false), isNull(), anyLong(), any()))
@@ -157,14 +159,15 @@ class SlotFacadeIdempotencyTest {
     assertThat(out).isSameAs(expected);
 
     verify(slotService, never()).findSnapshotOrThrow(any());
-    verify(selfFacade, never()).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, never())
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
     verify(metrics).incrementIdempotentHit();
   }
 
   @Test
   @DisplayName("撞约束 a：claim 腿抛幂等 DIVE → 重查命中 → 分流返回；碰撞计数留痕")
   void collisionProtocolRecheckHitsStableRow() {
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(idemDive());
     when(slotService.findIdempotentSlot("u1", "engine-test", "k"))
         .thenReturn(Optional.empty())
@@ -177,27 +180,30 @@ class SlotFacadeIdempotencyTest {
     assertThat(out).isSameAs(expected);
     verify(metrics).incrementIdempotencyCollision();
     verify(metrics).incrementIdempotentHit();
-    verify(selfFacade, times(1)).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, times(1))
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
   }
 
   @Test
   @DisplayName("撞约束 b：claim 腿抛 Data too long DIVE → 原样上抛（不走碰撞协议、不计数）")
   void collisionProtocolNonIdempotentDivePropagates() {
     DataIntegrityViolationException dive = dataTooLongDive();
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any())).thenThrow(dive);
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
+        .thenThrow(dive);
     when(slotService.findIdempotentSlot("u1", "engine-test", "k")).thenReturn(Optional.empty());
 
     assertThatThrownBy(() -> facade.acquire(keyedRequest())).isSameAs(dive);
     verify(metrics, never()).incrementIdempotencyCollision();
 
     verify(slotService, times(1)).findIdempotentSlot("u1", "engine-test", "k");
-    verify(selfFacade, times(1)).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, times(1))
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
   }
 
   @Test
   @DisplayName("撞约束 c：重试一次后再撞 → 重查仍空 → 409 SLOT_TRANSITIONAL（永不 500）")
   void collisionProtocolRetryThenStillCollidingYields409() {
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(idemDive())
         .thenThrow(idemDive());
     when(slotService.findIdempotentSlot("u1", "engine-test", "k"))
@@ -211,7 +217,8 @@ class SlotFacadeIdempotencyTest {
         .isEqualTo(SlotErrorCode.SLOT_TRANSITIONAL);
 
     verify(metrics, times(2)).incrementIdempotencyCollision();
-    verify(selfFacade, times(2)).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, times(2))
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
   }
 
   @Test
@@ -234,7 +241,7 @@ class SlotFacadeIdempotencyTest {
 
     Slot expected = stubSuccessfulPath();
     SlotEntity claimed = claimedRow();
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(noCapacity())
         .thenThrow(noCapacity())
         .thenReturn(claimed);
@@ -244,10 +251,11 @@ class SlotFacadeIdempotencyTest {
                 new EngineTestSlotSpec("idx-1", null), null, WhenFull.WAIT, null, null));
     assertThat(noKey).isSameAs(expected);
     verify(slotService, never()).findIdempotentSlot(anyString(), anyString(), anyString());
-    verify(selfFacade, times(3)).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, times(3))
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
 
     SlotEntity claimed2 = claimedRow();
-    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any()))
+    when(selfFacade.acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong()))
         .thenThrow(noCapacity())
         .thenThrow(noCapacity())
         .thenReturn(claimed2);
@@ -258,7 +266,8 @@ class SlotFacadeIdempotencyTest {
                 new EngineTestSlotSpec("idx-1", null), null, WhenFull.WAIT, null, "k"));
     assertThat(withKey).isSameAs(expected);
     verify(slotService, times(3)).findIdempotentSlot("u1", "engine-test", "k");
-    verify(selfFacade, times(6)).acquireClaimInTransaction(any(), anyString(), any(), any());
+    verify(selfFacade, times(6))
+        .acquireClaimInTransaction(any(), anyString(), any(), any(), anyLong());
   }
 
   private static AcquireRequest keyedRequest() {

@@ -49,9 +49,11 @@ import org.slf4j.LoggerFactory;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -61,6 +63,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class HatchetSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(HatchetSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_NAME = "ut-hatchet";
   private static final String TENANT_ID = "uuid-1";
@@ -98,6 +104,36 @@ class HatchetSlotDriverTest {
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("hatchet", INSTANCE_NAME)).thenReturn(HANDLE);
     metaPg = mock(DataSource.class);
+  }
+
+  @Test
+  void restoreAndProbeLifecycleBranchesAreCovered() {
+    HatchetSlotDriver driver = newDriver();
+    ShellRequest shell = shell(slotWithTenant("slot-restore"));
+    assertThatThrownBy(() -> driver.restoreSameNamespace(shell, "missing"))
+        .isInstanceOf(com.wxcount.common.exception.InternalErrorException.class);
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell, "ref"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    SeedRequest seed = seedReq(slotWithTenant("slot-restore-seed"));
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(seed, "ref"))
+        .isInstanceOf(UnsupportedOperationException.class);
+    assertThatCode(() -> driver.restoreSameNamespace(seed, "ref")).doesNotThrowAnyException();
+    ShellRequest logs = mock(ShellRequest.class);
+    when(logs.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("logs failed"))
+        .thenReturn("slot-logs");
+    assertThatThrownBy(() -> driver.probeLogs(logs, 1, 10, ""))
+        .isInstanceOf(IllegalStateException.class);
+    driver.prepareInstance(HANDLE);
+  }
+
+  @Test
+  void acquireWithSnapshotUsesCompositionAndStopsAtUnsupportedRestore() {
+    HatchetSlotDriver driver = org.mockito.Mockito.spy(newDriver());
+    doReturn(new AcquireResult(null, TENANT_ID)).when(driver).acquire(any());
+    assertThatThrownBy(() -> driver.acquireWithSnapshot(shell(slotOf("slot-compose")), null, "ref"))
+        .isInstanceOf(UnsupportedOperationException.class);
   }
 
   private HatchetSlotDriver newDriver() {
@@ -193,7 +229,9 @@ class HatchetSlotDriverTest {
 
   @Test
   void categoryId_isHatchet() {
-    assertThat(newDriver().categoryId()).isEqualTo("hatchet");
+    HatchetSlotDriver driver = newDriver();
+    assertThat(driver.categoryId()).isEqualTo("hatchet");
+    assertThat(driver.pickResourceSlot(List.of())).isEmpty();
   }
 
   @Test

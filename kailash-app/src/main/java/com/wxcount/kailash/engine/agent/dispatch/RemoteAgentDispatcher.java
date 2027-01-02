@@ -5,6 +5,7 @@
 package com.wxcount.kailash.engine.agent.dispatch;
 
 import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.kailash.engine.agent.repository.OperationEntity.OperationType;
 import com.wxcount.kailash.engine.agent.service.AgentOperationService;
@@ -12,6 +13,7 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.ReconcileResult;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
@@ -20,6 +22,7 @@ import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
+import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import java.util.Collection;
 import java.util.List;
 import java.util.OptionalInt;
@@ -87,6 +90,8 @@ public class RemoteAgentDispatcher implements SlotDriver {
     putTenantId(node, req.tenantId());
     putSlotCredentials(node, req.slotCredentials());
     putConnection(node, req.connection());
+    putLogContext(node, req.requestId(), req.operationId(), req.agentId());
+    putSeedPoolIdentity(node, req);
     if (payload != null) {
       node.set("seed", mapper.valueToTree(payload));
     }
@@ -95,7 +100,29 @@ public class RemoteAgentDispatcher implements SlotDriver {
   }
 
   @Override
+  public AcquireResult deprovisionPool(ShellRequest req) {
+    String resultJson =
+        operations.executeAndAwait(
+            op(OperationType.DEPROVISION),
+            req.slotId(),
+            agentId,
+            instanceName(req),
+            shellPayload(req).toString());
+    return resultJson == null || resultJson.isBlank()
+        ? null
+        : readResult(resultJson, AcquireResult.class);
+  }
+
+  @Override
   public void deprovision(ShellRequest req) {
+    if (req.poolAction() == PoolAction.RECYCLE || req.poolAction() == PoolAction.DISCARD) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "remote pooled "
+              + req.poolAction()
+              + " must use deprovisionPool, resourceId="
+              + req.poolResourceId());
+    }
     operations.executeAndAwait(
         op(OperationType.DEPROVISION),
         req.slotId(),
@@ -133,12 +160,14 @@ public class RemoteAgentDispatcher implements SlotDriver {
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
+    requireNoPoolIdentity(req);
     ObjectNode node = mapper.createObjectNode();
     node.put("category", req.instance().category());
     node.put("resourceName", req.resourceName());
     putTenantId(node, req.tenantId());
     putSlotCredentials(node, req.slotCredentials());
     putConnection(node, req.connection());
+    putLogContext(node, req.requestId(), req.operationId(), req.agentId());
     node.put("snapshotRef", snapshotRef);
     node.put("step", RESTORE_STEP_SEED);
     operations.executeAndAwait(
@@ -250,6 +279,7 @@ public class RemoteAgentDispatcher implements SlotDriver {
   private ObjectNode shellPayload(ShellRequest req) {
     ObjectNode node = shellPayloadBase(req);
     putTenantId(node, req.tenantId());
+    putLogContext(node, req.requestId(), req.operationId(), req.agentId());
     return node;
   }
 
@@ -260,15 +290,70 @@ public class RemoteAgentDispatcher implements SlotDriver {
       node.set("spec", mapper.valueToTree(req.consumerSpec()));
     }
     node.put("resourceName", req.resourceName());
-    if (req.credentialGroupId() == null) {
-      node.putNull("credentialGroupId");
-    } else {
-      node.put("credentialGroupId", req.credentialGroupId());
-    }
-    if (req.slotUsername() != null) {
-      node.put("slotUsername", req.slotUsername());
-    }
+    putLongIfPresent(node, "credentialGroupId", req.credentialGroupId());
+    putTextIfPresent(node, "slotUsername", req.slotUsername());
+    putPoolPayload(node, req);
     return node;
+  }
+
+  private static void putPoolPayload(ObjectNode node, ShellRequest req) {
+    putTextIfPresent(node, "poolAction", req.poolAction() == null ? null : req.poolAction().name());
+    putTextIfPresent(node, "poolResourceId", req.poolResourceId());
+    putLongIfPresent(node, "poolGeneration", req.poolGeneration());
+    putLongIfPresent(node, "poolAttempt", req.poolAttempt());
+    putTextIfPresent(node, "poolNextSchema", req.poolNextSchema());
+    putTextIfPresent(node, "poolNextRole", req.poolNextRole());
+    putTextIfPresent(node, "poolNextPassword", req.poolNextPassword());
+    putTextIfPresent(node, "poolPrepareEndpoint", req.poolPrepareEndpoint());
+    putTextIfPresent(node, "poolPreparePoolEndpoint", req.poolPreparePoolEndpoint());
+    node.put("poolWorker", Boolean.TRUE.equals(req.poolWorker()));
+  }
+
+  private static void putTextIfPresent(ObjectNode node, String key, String value) {
+    if (value != null) {
+      node.put(key, value);
+    }
+  }
+
+  private static void putLongIfPresent(ObjectNode node, String key, Long value) {
+    if (value == null) {
+      node.putNull(key);
+    } else {
+      node.put(key, value);
+    }
+  }
+
+  private static void putLogContext(
+      ObjectNode node, String requestId, String operationId, String agentId) {
+    if (requestId != null) {
+      node.put("requestId", requestId);
+    }
+    if (operationId != null) {
+      node.put("operationId", operationId);
+    }
+    if (agentId != null) {
+      node.put("agentId", agentId);
+    }
+  }
+
+  private static void requireNoPoolIdentity(SeedRequest req) {
+    if (req.poolResourceId() != null || req.poolGeneration() != null || req.poolAttempt() != null) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT, "RESTORE(seed) does not support pool identity fields");
+    }
+  }
+
+  private static void putSeedPoolIdentity(ObjectNode node, SeedRequest req) {
+    if (req.poolResourceId() == null) {
+      return;
+    }
+    node.put("poolResourceId", req.poolResourceId());
+    if (req.poolGeneration() != null) {
+      node.put("poolGeneration", req.poolGeneration());
+    }
+    if (req.poolAttempt() != null) {
+      node.put("poolAttempt", req.poolAttempt());
+    }
   }
 
   private static void putTenantId(ObjectNode node, String tenantId) {

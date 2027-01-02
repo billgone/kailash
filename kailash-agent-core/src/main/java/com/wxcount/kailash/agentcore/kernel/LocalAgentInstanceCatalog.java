@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.util.StringUtils;
+import tools.jackson.databind.json.JsonMapper;
 
 public class LocalAgentInstanceCatalog implements InstanceCatalog {
 
@@ -58,9 +59,25 @@ public class LocalAgentInstanceCatalog implements InstanceCatalog {
         instance.getAttributes() == null
             ? new ConcurrentHashMap<>()
             : new ConcurrentHashMap<>(instance.getAttributes());
+    if (instance.getCapacity() != null) {
+      attributes.put(InstanceHandle.CAPACITY_ATTRIBUTE, Integer.toString(instance.getCapacity()));
+    }
     if (StringUtils.hasText(properties.getPublicBaseUrl())) {
       attributes.putIfAbsent(
           InstanceHandle.PUBLIC_BASE_URL_ATTRIBUTE, properties.getPublicBaseUrl());
+    }
+    if ("postgresql".equals(instance.getCategory())) {
+      attributes.put(
+          InstanceHandle.POOL_ENABLED_ATTRIBUTE,
+          Boolean.toString(properties.getPool().getEmpty().isEnabled()));
+    }
+    if (StringUtils.hasText(instance.getPoolEndpoint())) {
+      attributes.put(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE, instance.getPoolEndpoint());
+    }
+    if (instance.getPool() != null) {
+      attributes.put(
+          InstanceHandle.POOL_ATTRIBUTE,
+          JsonMapper.builder().build().writeValueAsString(instance.getPool()));
     }
     return new InstanceHandle(
         instance.getName(),

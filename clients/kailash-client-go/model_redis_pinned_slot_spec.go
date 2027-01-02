@@ -11,8 +11,9 @@ var _ MappedNullable = &RedisPinnedSlotSpec{}
 type RedisPinnedSlotSpec struct {
 	CallerApp string `json:"callerApp"`
 
-	CallerRun string  `json:"callerRun"`
-	Category  *string `json:"category,omitempty"`
+	CallerRun string    `json:"callerRun"`
+	Category  *string   `json:"category,omitempty"`
+	Pool      *PoolSpec `json:"pool,omitempty"`
 
 	PrecreateResource    *bool                `json:"precreateResource,omitempty"`
 	RequestedCredentials *SlotCredentials     `json:"requestedCredentials,omitempty"`
@@ -107,6 +108,33 @@ func (o *RedisPinnedSlotSpec) HasCategory() bool {
 
 func (o *RedisPinnedSlotSpec) SetCategory(v string) {
 	o.Category = &v
+}
+
+func (o *RedisPinnedSlotSpec) GetPool() PoolSpec {
+	if o == nil || IsNil(o.Pool) {
+		var ret PoolSpec
+		return ret
+	}
+	return *o.Pool
+}
+
+func (o *RedisPinnedSlotSpec) GetPoolOk() (*PoolSpec, bool) {
+	if o == nil || IsNil(o.Pool) {
+		return nil, false
+	}
+	return o.Pool, true
+}
+
+func (o *RedisPinnedSlotSpec) HasPool() bool {
+	if o != nil && !IsNil(o.Pool) {
+		return true
+	}
+
+	return false
+}
+
+func (o *RedisPinnedSlotSpec) SetPool(v PoolSpec) {
+	o.Pool = &v
 }
 
 func (o *RedisPinnedSlotSpec) GetPrecreateResource() bool {
@@ -251,6 +279,9 @@ func (o RedisPinnedSlotSpec) ToMap() (map[string]interface{}, error) {
 	toSerialize["callerRun"] = o.CallerRun
 	if !IsNil(o.Category) {
 		toSerialize["category"] = o.Category
+	}
+	if !IsNil(o.Pool) {
+		toSerialize["pool"] = o.Pool
 	}
 	if !IsNil(o.PrecreateResource) {
 		toSerialize["precreateResource"] = o.PrecreateResource

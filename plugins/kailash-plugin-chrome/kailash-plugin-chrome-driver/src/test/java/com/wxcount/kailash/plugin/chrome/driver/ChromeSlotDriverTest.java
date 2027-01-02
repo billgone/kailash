@@ -49,6 +49,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class ChromeSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ChromeSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_ENDPOINT = "http://chrome-test:9222";
 
@@ -204,6 +208,8 @@ class ChromeSlotDriverTest {
     assertThat(driver.maxCapacity()).isEqualTo(50);
     assertThat(driver.requiresAdminCredentials()).isFalse();
     assertThat(driver.supportedVersions()).isEmpty();
+    assertThat(driver.requiresInstances()).isTrue();
+    driver.prepareInstance(chromeInstance());
   }
 
   @Test

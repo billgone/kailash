@@ -2,6 +2,13 @@
 /* eslint-disable */
 
 import { mapValues } from '../runtime';
+import type { PoolSpec } from './PoolSpec';
+import {
+    PoolSpecFromJSON,
+    PoolSpecFromJSONTyped,
+    PoolSpecToJSON,
+    PoolSpecToJSONTyped,
+} from './PoolSpec';
 import type { SlotCredentials } from './SlotCredentials';
 import {
     SlotCredentialsFromJSON,
@@ -17,6 +24,8 @@ export interface ChromeSlotSpec {
     callerRun: string;
 
     category?: string;
+
+    pool?: PoolSpec;
 
     precreateResource?: boolean;
 
@@ -49,6 +58,7 @@ export function ChromeSlotSpecFromJSONTyped(json: any, ignoreDiscriminator: bool
         'callerApp': json['callerApp'],
         'callerRun': json['callerRun'],
         'category': json['category'] == null ? undefined : json['category'],
+        'pool': json['pool'] == null ? undefined : PoolSpecFromJSON(json['pool']),
         'precreateResource': json['precreateResource'] == null ? undefined : json['precreateResource'],
         'proxyPort': json['proxyPort'] == null ? undefined : json['proxyPort'],
         'requestedCredentials': json['requestedCredentials'] == null ? undefined : SlotCredentialsFromJSON(json['requestedCredentials']),
@@ -71,6 +81,7 @@ export function ChromeSlotSpecToJSONTyped(value?: ChromeSlotSpec | null, ignoreD
         'callerApp': value['callerApp'],
         'callerRun': value['callerRun'],
         'category': value['category'],
+        'pool': PoolSpecToJSON(value['pool']),
         'precreateResource': value['precreateResource'],
         'proxyPort': value['proxyPort'],
         'requestedCredentials': SlotCredentialsToJSON(value['requestedCredentials']),

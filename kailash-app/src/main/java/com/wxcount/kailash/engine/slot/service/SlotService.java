@@ -28,13 +28,16 @@ import com.wxcount.kailash.engine.config.SpecModuleRegistry;
 import com.wxcount.kailash.engine.placement.service.AffinityService;
 import com.wxcount.kailash.engine.placement.service.AgentPlacementMeta;
 import com.wxcount.kailash.engine.placement.service.PlacementIdentity;
+import com.wxcount.kailash.engine.pool.service.PoolPrewarmService;
 import com.wxcount.kailash.engine.slot.SlotTimeoutProperties;
 import com.wxcount.kailash.engine.slot.pool.InstanceService;
 import com.wxcount.kailash.engine.slot.pool.InstanceService.InstanceOrigin;
 import com.wxcount.kailash.engine.slot.pool.PlacedInstance;
 import com.wxcount.kailash.engine.slot.repository.CredentialGroupEntity;
 import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
+import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.repository.SnapshotEntity;
@@ -47,11 +50,13 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.driver.SlotDrivers;
 import com.wxcount.kailash.sdk.dto.AcquireRequest;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.ProvisionRequest;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedSpec;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
+import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
@@ -71,6 +76,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
@@ -123,6 +129,8 @@ public class SlotService {
   private final AuditQueryService auditQueryService;
   private final SlotDriverResolver driverResolver;
   private final SeedLimitValidator seedLimitValidator;
+
+  @Autowired private ObjectProvider<PoolPrewarmService> poolPrewarmServices;
 
   @SuppressWarnings("PMD.ExcessiveParameterList")
   public SlotService(
@@ -239,24 +247,93 @@ public class SlotService {
       String owner,
       InstanceService.SnapshotAffinity snapshotAffinity,
       PlacementIdentity identity) {
+    SlotSpec spec = validateAcquireRequest(request, snapshotAffinity);
+    return assembleSlowAllocating(
+        request, owner, snapshotAffinity, identity, spec, spec.category());
+  }
 
+  public SlotSpec validateAcquireRequest(
+      AcquireRequest request, InstanceService.SnapshotAffinity snapshotAffinity) {
     SlotSpec spec = request.spec();
     if (spec == null) {
       throw new BadRequestException(
           SlotErrorCode.SPEC_FIELD_INVALID, "acquire request must contain spec");
     }
-
     validateIdempotencyKey(request.idempotencyKey());
-
     String category = spec.category();
     validateTimeout(spec);
-    requireKnownCategory(
-        category);
+    requireKnownCategory(category);
     validateVersion(spec, category);
     seedLimitValidator.validate(spec);
+    if ("postgresql".equals(category)
+        && spec.pool() != null
+        && Boolean.TRUE.equals(spec.pool().empty())
+        && snapshotAffinity != null) {
+      throw new BadRequestException(SlotErrorCode.SPEC_FIELD_INVALID, "当前版本不支持池化快照申请");
+    }
+    validatePoolSelection(category, spec);
     checkTotalCapacity(category);
-
     checkEnabled(category);
+    return spec;
+  }
+
+  private static void validatePoolSelection(String category, SlotSpec spec) {
+    if (spec.pool() == null) {
+      return;
+    }
+    if (Boolean.TRUE.equals(spec.pool().initialized())) {
+      throw new BadRequestException(SlotErrorCode.SPEC_FIELD_INVALID, "当前版本不支持已初始化资源池");
+    }
+    if (Boolean.TRUE.equals(spec.pool().empty())) {
+      if (!"postgresql".equals(category)) {
+        throw new BadRequestException(
+            SlotErrorCode.SPEC_FIELD_INVALID, "category " + category + " 不支持空资源池");
+      }
+      if (spec.requestedCredentials() != null) {
+        throw new BadRequestException(
+            SlotErrorCode.SPEC_FIELD_INVALID, "pool.empty=true 不支持 requestedCredentials");
+      }
+    }
+  }
+
+  public static boolean isPooledPgRequest(
+      SlotSpec spec, InstanceService.SnapshotAffinity snapshotAffinity) {
+    return "postgresql".equals(spec.category())
+        && spec.requestedCredentials() == null
+        && snapshotAffinity == null
+        && spec.pool() != null
+        && !Boolean.FALSE.equals(spec.pool().empty());
+  }
+
+  public static BadRequestException poolSpecInvalid(String detail) {
+    return new BadRequestException(
+        SlotErrorCode.SPEC_FIELD_INVALID,
+        "pool.empty=true 无法交付：" + detail + "；请启用相应开关或显式设置 pool.empty=false 走慢路");
+  }
+
+  public SeedPayload seedPayloadOf(SlotSpec spec) {
+    return requireSpecModule(spec.category()).toSeedPayload(spec);
+  }
+
+  public ShellSpec shellSpecOf(SlotSpec spec) {
+    return requireSpecModule(spec.category()).toShellSpec(spec);
+  }
+
+  public void validatePooledAgentWire(AcquireRequest request, String instanceName) {
+    if (driverResolver.resolve(request.spec().category(), instanceName)
+        instanceof RemoteAgentDispatcher) {
+      seedLimitValidator.validateAgentWire(
+          request.spec(), requireSpecModule(request.spec().category()), false);
+    }
+  }
+
+  public SlotEntity assembleSlowAllocating(
+      AcquireRequest request,
+      String owner,
+      InstanceService.SnapshotAffinity snapshotAffinity,
+      PlacementIdentity identity,
+      SlotSpec spec,
+      String category) {
 
     SlotCredentials requested = spec.requestedCredentials();
     if (requested != null && ReservedSlotNames.isReserved(requested.username())) {
@@ -315,27 +392,238 @@ public class SlotService {
       throw ex;
     }
     if (placed.providerFallback() && !identity.platform()) {
-
-      String fallbackAgentId = agentIdOf(slot);
-      auditService.record(
-          AuditEventRecord.builder()
-              .eventType(AuditEventType.TENANT_FALLBACK_PROVIDER)
-              .outcome(AuditEventRecord.OUTCOME_SUCCESS)
-              .slotId(slot.getSlotId())
-              .category(slot.getCategory())
-              .callerApp(slot.getCallerApp())
-              .callerRun(slot.getCallerRun())
-              .operator(operatorOf(TriggerSource.API))
-              .ownerUserId(slot.getOwner())
-              .tenantId(slot.getTenantId())
-              .agentId(fallbackAgentId)
-              .executionPool(executionPoolOf(fallbackAgentId))
-              .triggerSource(TriggerSource.API)
-              .resourceName(slot.getResourceName())
-              .detailJson(fallbackDetailJson(identity.tenantId(), slot))
-              .build());
+      recordProviderFallback(slot, identity, true);
     }
     return slot;
+  }
+
+  public void recordProviderFallback(
+      SlotEntity slot, PlacementIdentity identity, boolean providerFallback) {
+    if (!providerFallback || identity.platform()) {
+      return;
+    }
+    String fallbackAgentId = agentIdOf(slot);
+    auditService.record(
+        AuditEventRecord.builder()
+            .eventType(AuditEventType.TENANT_FALLBACK_PROVIDER)
+            .outcome(AuditEventRecord.OUTCOME_SUCCESS)
+            .slotId(slot.getSlotId())
+            .category(slot.getCategory())
+            .callerApp(slot.getCallerApp())
+            .callerRun(slot.getCallerRun())
+            .operator(operatorOf(TriggerSource.API))
+            .ownerUserId(slot.getOwner())
+            .tenantId(slot.getTenantId())
+            .agentId(fallbackAgentId)
+            .executionPool(executionPoolOf(fallbackAgentId))
+            .triggerSource(TriggerSource.API)
+            .resourceName(slot.getResourceName())
+            .detailJson(fallbackDetailJson(identity.tenantId(), slot))
+            .build());
+  }
+
+  public SlotEntity createPooledSlot(
+      AcquireRequest request,
+      String owner,
+      PlacementIdentity identity,
+      InstanceEntity instance,
+      PgPoolResourceEntity resource,
+      AcquireResult result,
+      SlotStatus status) {
+    SlotSpec spec = request.spec();
+    PlacedInstance placed = new PlacedInstance(instance, List.of(), false, false);
+    SlotEntity slot = assembleSlot(spec, placed, owner, identity, null);
+    slot.setIdempotencyKey(request.idempotencyKey());
+    slot.setPoolResourceId(resource.getId());
+    slot.setPoolResourceGeneration(resource.getGeneration());
+    slot.setPoolPrepareEndpoint(resource.getPrepareEndpoint());
+    slot.setPoolPreparePoolEndpoint(resource.getPreparePoolEndpoint());
+    slot.setResourceName(result.resourceName());
+    slot.setCredentials(result.credentials());
+    assembler.applyConnection(slot, result);
+    slot.setResourceGeneration(status == SlotStatus.ALLOCATING ? 0 : 1);
+    slot.setStatus(status);
+    slot.setPrevStatus(null);
+    slot.setStateChangedAt(Instant.now());
+    saveSlotNormalized(slot);
+    log.info(
+        "[pool-acquire] slot bound, slotId={}, resourceId={}, generation={}, attempt={}, status={}",
+        slot.getSlotId(),
+        resource.getId(),
+        resource.getGeneration(),
+        resource.getCurrentAttempt(),
+        status);
+    return slot;
+  }
+
+  public void recordPooledAcquireSuccess(
+      SlotEntity slot, long startMillis, PlacementIdentity identity) {
+    if (slot.getStatus() != SlotStatus.ALLOCATED && slot.getStatus() != SlotStatus.PROVISIONED) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "pooled acquire success requires a stable slot status, slotId=" + slot.getSlotId());
+    }
+    recordAcquireSuccessAndAffinity(slot, startMillis, identity);
+  }
+
+  public SlotEntity createPooledPlaceholder(
+      AcquireRequest request,
+      String owner,
+      PlacementIdentity identity,
+      InstanceEntity instance,
+      PgPoolResourceEntity resource,
+      boolean providerFallback) {
+    PlacedInstance placed = new PlacedInstance(instance, List.of(), providerFallback, false);
+    SlotEntity slot = assembleSlot(request.spec(), placed, owner, identity, null);
+    slot.setIdempotencyKey(request.idempotencyKey());
+    slot.setPoolResourceId(resource.getId());
+    slot.setPoolResourceGeneration(resource.getGeneration());
+    slot.setPoolPrepareEndpoint(resource.getPrepareEndpoint());
+    slot.setPoolPreparePoolEndpoint(resource.getPreparePoolEndpoint());
+    slot.setResourceName(resource.getNextSchemaName());
+    slot.setCredentials(
+        new SlotCredentials(resource.getNextRoleName(), resource.getNextPassword(), null));
+    slot.setStatus(SlotStatus.ALLOCATING);
+    slot.setPrevStatus(null);
+    slot.setStateChangedAt(Instant.now());
+    saveSlotNormalized(slot);
+    recordProviderFallback(slot, identity, providerFallback);
+    log.info(
+        "[pool-acquire] cold-start placeholder created, slotId={}, resourceId={}, generation={},"
+            + " attempt={}",
+        slot.getSlotId(),
+        resource.getId(),
+        resource.getGeneration(),
+        resource.getCurrentAttempt());
+    return slot;
+  }
+
+  public SlotEntity completeColdStartPlaceholder(
+      String slotId,
+      AcquireResult result,
+      boolean seeded,
+      long startMillis,
+      PlacementIdentity identity) {
+    SlotEntity slot = lockSlotOrThrow(slotId);
+    if (slot.getStatus() != SlotStatus.ALLOCATING
+        || !Objects.equals(slot.getPoolResourceId(), result.poolResourceId())
+        || result.poolGeneration() == null
+        || result.poolGeneration() != slot.getPoolResourceGeneration() + 1) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "cold-start placeholder changed before completion, slotId=" + slotId);
+    }
+    slot.setPoolResourceGeneration(result.poolGeneration());
+    slot.setCredentials(result.credentials());
+    slot.setResourceName(result.resourceName());
+    assembler.applyConnection(slot, result);
+    slot.setStatus(seeded ? SlotStatus.PROVISIONED : SlotStatus.ALLOCATED);
+    slot.setPrevStatus(null);
+    slot.setStateChangedAt(Instant.now());
+    slot.setResourceGeneration(slot.getResourceGeneration() + 1);
+    slotRepository.save(slot);
+    recordAcquireSuccessAndAffinity(slot, startMillis, identity);
+    return slot;
+  }
+
+  private void recordAcquireSuccessAndAffinity(
+      SlotEntity slot, long startMillis, PlacementIdentity identity) {
+    auditService.record(
+        auditRecord(
+                AuditEventType.ACQUIRE,
+                AuditEventRecord.OUTCOME_SUCCESS,
+                slot,
+                TriggerSource.API,
+                startMillis)
+            .detailJson(acquireDetailJson(slot.getSpec(), slot, null))
+            .build());
+    if (!identity.platform() && identity.clientId() != null && slot.getInstanceName() != null) {
+      affinityService.remember(
+          identity.tenantId(),
+          identity.clientId(),
+          slot.getCategory(),
+          slot.getInstanceName(),
+          operatorOf(TriggerSource.API));
+    }
+  }
+
+  @SuppressWarnings("PMD.UseConcurrentHashMap")
+  public void recordPoolRelease(
+      SlotEntity slot,
+      String outcome,
+      String reason,
+      TriggerSource triggerSource,
+      long startMillis,
+      long attempt) {
+    Map<String, Object> detail = new LinkedHashMap<>();
+    detail.put("resourceId", slot.getPoolResourceId());
+    detail.put("generation", slot.getPoolResourceGeneration());
+    detail.put("attempt", attempt);
+    detail.put("action", "REVOKE");
+    AuditEventRecord.Builder builder =
+        auditRecord(AuditEventType.RELEASE, outcome, slot, triggerSource, startMillis)
+            .failureReason(reason)
+            .detailJson(withDetailFields(releaseDetailJson(slot), detail));
+    if (AuditEventRecord.OUTCOME_SUCCESS.equals(outcome)) {
+      builder.slotLifetimeMs(Duration.between(slot.getCreatedAt(), Instant.now()).toMillis());
+    }
+    auditService.record(builder.build());
+  }
+
+  public Optional<SlotEntity> lockSlot(String slotId) {
+    return slotRepository.findBySlotIdForUpdate(slotId);
+  }
+
+  public Optional<SlotEntity> findColdStartPlaceholder(String resourceId) {
+    return slotRepository.findFirstByPoolResourceIdAndStatus(resourceId, SlotStatus.ALLOCATING);
+  }
+
+  public void saveClaimedSlot(SlotEntity slot) {
+    slotRepository.save(slot);
+  }
+
+  public void deleteSlot(String slotId) {
+    slotRepository.deleteById(slotId);
+  }
+
+  public void driverPoolDeprovision(SlotEntity slot, long poolAttempt) {
+    String requestId = NanoIdGenerator.next("req-");
+    driverResolver
+        .resolve(slot)
+        .deprovision(
+            assembler.shellRequestOf(
+                slot,
+                PoolAction.REVOKE,
+                poolAttempt,
+                null,
+                null,
+                null,
+                requestId,
+                requestId,
+                poolAgentId(slot)));
+  }
+
+  private String poolAgentId(SlotEntity slot) {
+    if (slot.getInstanceName() == null) {
+      return null;
+    }
+    return instanceService
+        .findInstance(slot.getCategory(), slot.getInstanceName())
+        .map(InstanceEntity::getAgentId)
+        .orElse(null);
+  }
+
+  private void saveSlotNormalized(SlotEntity slot) {
+    try {
+      slotRepository.save(slot);
+    } catch (RuntimeException ex) {
+      DataIntegrityViolationException normalized =
+          SqliteConstraintViolations.asConstraintViolation(ex);
+      if (normalized != null) {
+        throw normalized;
+      }
+      throw ex;
+    }
   }
 
   @SuppressWarnings("PMD.UseConcurrentHashMap")
@@ -381,7 +669,8 @@ public class SlotService {
               + hit.getSlotId()
               + " bound to idempotencyKey '"
               + key
-              + "' has expired, reclamation pending; retry after reclamation to acquire a fresh slot");
+              + "' has expired, reclamation pending; retry after reclamation to acquire a fresh"
+              + " slot");
     }
     if (hit.getStatus().isTransitional()) {
       log.info(
@@ -416,7 +705,7 @@ public class SlotService {
               + " first");
     }
 
-    if (!java.util.Objects.equals(requestSnapshotId, hit.getBoundSnapshotId())) {
+    if (!Objects.equals(requestSnapshotId, hit.getBoundSnapshotId())) {
       log.info(
           "[slot-service] idempotent acquire snapshot binding mismatch: key={}, slotId={},"
               + " boundSnapshot={}, requestSnapshot={}",
@@ -449,9 +738,16 @@ public class SlotService {
     if (incoming == null || persisted == null) {
       return incoming == null && persisted == null;
     }
-    return KailashMetaJson.mapper()
-        .valueToTree(incoming)
-        .equals(KailashMetaJson.mapper().valueToTree(persisted));
+    JsonNode incomingTree = KailashMetaJson.mapper().valueToTree(incoming);
+    JsonNode persistedTree = KailashMetaJson.mapper().valueToTree(persisted);
+
+    if (incomingTree.isObject()) {
+      ((ObjectNode) incomingTree).remove("pool");
+    }
+    if (persistedTree.isObject()) {
+      ((ObjectNode) persistedTree).remove("pool");
+    }
+    return incomingTree.equals(persistedTree);
   }
 
   public static boolean isIdempotencyKeyViolation(DataIntegrityViolationException e) {
@@ -460,6 +756,16 @@ public class SlotService {
   }
 
   public AcquireResult driverAcquire(SlotEntity slot, String snapshotRef) {
+    if (slot.getPoolResourceId() != null) {
+      if (snapshotRef != null) {
+        throw new BadRequestException(SlotErrorCode.SPEC_FIELD_INVALID, "当前版本不支持池化快照申请");
+      }
+      AcquireResult pooled = pooledResultOf(slot);
+      slot.setCredentials(pooled.credentials());
+      slot.setResourceName(pooled.resourceName());
+      assembler.applyConnection(slot, pooled);
+      return pooled;
+    }
     SlotDriver driver = driverResolver.resolve(slot);
 
     ShellRequest shellReq = assembler.shellRequestOf(slot);
@@ -479,6 +785,16 @@ public class SlotService {
     return out;
   }
 
+  private AcquireResult pooledResultOf(SlotEntity slot) {
+    return new AcquireResult(
+        slot.getCredentials(),
+        slot.getResourceName(),
+        slot.getConnection(),
+        slot.getPoolResourceId(),
+        slot.getPoolResourceGeneration(),
+        poolPrewarmServices.getObject().requireAttempt(slot.getPoolResourceId()));
+  }
+
   public void driverProvisionAfterAcquire(SlotEntity slot, AcquireResult out) {
     SlotDriver driver = driverResolver.resolve(slot);
     SeedPayload payload = assembler.payloadOf(slot.getSpec());
@@ -490,8 +806,15 @@ public class SlotService {
         slot.getSlotId(),
         slot.getCategory(),
         out.resourceName());
-    driver.provision(
-        assembler.seedRequestOf(slot, out, assembler.shellRequestOf(slot).instance()), payload);
+    if (slot.getPoolResourceId() != null) {
+      String requestId = NanoIdGenerator.next("req-");
+      driver.provision(
+          assembler.seedRequestOf(slot, out.poolAttempt(), requestId, requestId, poolAgentId(slot)),
+          payload);
+    } else {
+      driver.provision(
+          assembler.seedRequestOf(slot, out, assembler.shellRequestOf(slot).instance()), payload);
+    }
   }
 
   public void persistAcquireWriteBack(String slotId, AcquireResult out) {
@@ -559,7 +882,7 @@ public class SlotService {
   public void abortAcquire(
       SlotEntity slot, RuntimeException cause, long startMillis, boolean deprovisionSucceeded) {
     DeletedGroup deletedGroup =
-        deprovisionSucceeded
+        deprovisionSucceeded && slot.getPoolResourceId() == null
             ? deleteSlotRowAndPruneGroup(slot.getSlotId(), TriggerSource.API)
             : null;
 
@@ -624,7 +947,7 @@ public class SlotService {
     }
   }
 
-  private void checkTotalCapacity(String category) {
+  public void checkTotalCapacity(String category) {
     Integer maxTotal =
         environment.getProperty("kailash.slot." + category + ".max-total", Integer.class);
     if (maxTotal == null) {
@@ -729,7 +1052,14 @@ public class SlotService {
         slot.getSlotId(),
         slot.getCategory(),
         slot.getResourceName());
-    driver.provision(assembler.seedRequestOf(slot), payload);
+    if (slot.getPoolResourceId() != null) {
+      driver.provision(
+          assembler.seedRequestOf(
+              slot, poolPrewarmServices.getObject().requireAttempt(slot.getPoolResourceId())),
+          payload);
+    } else {
+      driver.provision(assembler.seedRequestOf(slot), payload);
+    }
   }
 
   public void finalizeProvision(String slotId, SeedSpec seed, long startMillis) {
@@ -779,6 +1109,33 @@ public class SlotService {
             .build());
   }
 
+  public boolean markRevokedProvisioningFailed(String slotId) {
+    Optional<SlotEntity> found = slotRepository.findBySlotIdForUpdate(slotId);
+    if (found.isEmpty()) {
+      return false;
+    }
+    SlotEntity slot = found.get();
+    if (slot.getStatus() == SlotStatus.FAILED) {
+      return true;
+    }
+    if (slot.getStatus() != SlotStatus.RELEASING
+        || slot.getPrevStatus() != SlotStatus.PROVISIONING) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "pooled provisioning revoke must finish from RELEASING(prev=PROVISIONING), slotId="
+              + slotId
+              + ", status="
+              + slot.getStatus()
+              + ", prevStatus="
+              + slot.getPrevStatus());
+    }
+    slot.setStatus(SlotStatus.FAILED);
+    slot.setPrevStatus(null);
+    slot.setStateChangedAt(Instant.now());
+    slotRepository.save(slot);
+    return true;
+  }
+
   public boolean markMissingResourceFailed(String slotId) {
     long startMillis = System.currentTimeMillis();
     boolean updated =
@@ -821,6 +1178,14 @@ public class SlotService {
   }
 
   public void driverDeprovision(SlotEntity slot) {
+    if (slot.getPoolResourceId() != null) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "pooled slot must be deprovisioned through PoolFacade REVOKE, slotId="
+              + slot.getSlotId()
+              + ", poolResourceId="
+              + slot.getPoolResourceId());
+    }
     if (slot.getStatus() == SlotStatus.ALLOCATING) {
       Optional<AcquireResult> succeeded =
           agentOperationService.latestSucceededAcquireResult(slot.getSlotId());
@@ -864,8 +1229,12 @@ public class SlotService {
   public void revertRelease(
       String slotId, RuntimeException cause, TriggerSource triggerSource, long startMillis) {
     SlotEntity slot = lockSlotOrThrow(slotId);
+    boolean credentialGroupLeft = slot.getCredentialGroupLeftAt() != null;
+    boolean deprovisionFailed =
+        cause instanceof InternalErrorException internalError
+            && internalError.getErrorCode() == SlotErrorCode.DEPROVISION_FAILED;
     String detailJson;
-    if (slot.getCredentialGroupLeftAt() != null) {
+    if (credentialGroupLeft || deprovisionFailed) {
 
       slot.setStatus(SlotStatus.FAILED);
       slot.setPrevStatus(null);
@@ -873,9 +1242,7 @@ public class SlotService {
       detailJson =
           withDetailFields(
               releaseDetailJson(slot),
-              Map.of(
-                  "credentialGroupLeft", true,
-                  "releaseResultUnknown", true));
+              Map.of("credentialGroupLeft", credentialGroupLeft, "releaseResultUnknown", true));
     } else {
       reinstatePrevStatus(slot);
       slot.setExpiresAt(Instant.now().plus(timeoutProperties.getScanInterval()));

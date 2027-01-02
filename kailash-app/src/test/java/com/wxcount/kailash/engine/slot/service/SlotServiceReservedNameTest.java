@@ -74,6 +74,7 @@ class SlotServiceReservedNameTest {
                 instanceStore,
                 new SpecModuleRegistry(List.of(new EngineTestSpecModule())),
                 slotStore,
+                StubPlacementInputs.lenientPoolRepository(),
                 ServiceTestStubs.credentialGroupRepository(),
                 enablement,
                 StubPlacementInputs.over(slotStore),
@@ -139,7 +140,10 @@ class SlotServiceReservedNameTest {
         .isInstanceOf(BadRequestException.class)
         .hasMessage("requestedCredentials.username is reserved (infrastructure account namespace)");
 
-    org.mockito.Mockito.verify( driver, org.mockito.Mockito.never()).acquire(org.mockito.ArgumentMatchers.any());
+    org.mockito.Mockito.verify(driver, org.mockito.Mockito.never())
+        .acquire(
+            org.mockito.ArgumentMatchers
+                .any());
 
     org.assertj.core.api.Assertions.assertThat(slotStore.count()).isZero();
   }

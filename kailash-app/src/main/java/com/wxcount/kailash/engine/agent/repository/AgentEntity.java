@@ -41,6 +41,26 @@ public class AgentEntity {
   @Column(nullable = false)
   private double weight = DEFAULT_WEIGHT;
 
+  @Column private Boolean poolEmptyEnabled;
+
+  @Column private Boolean poolInitializedEnabled;
+
+  public Boolean isPoolEmptyEnabled() {
+    return poolEmptyEnabled;
+  }
+
+  public void setPoolEmptyEnabled(Boolean poolEmptyEnabled) {
+    this.poolEmptyEnabled = poolEmptyEnabled;
+  }
+
+  public Boolean isPoolInitializedEnabled() {
+    return poolInitializedEnabled;
+  }
+
+  public void setPoolInitializedEnabled(Boolean poolInitializedEnabled) {
+    this.poolInitializedEnabled = poolInitializedEnabled;
+  }
+
   public AgentEntity() {
 
   }

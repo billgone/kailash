@@ -49,11 +49,13 @@ mark itself registered, start heartbeat/results reporting and become healthy:
   error rather than 409, and its re-sent register converges to the clean
   409 above.)
 - instances the agent no longer declares are **retired** — the engine refuses
-  the whole report (`409 SLOT-1013`) while such an instance still holds active
-  slots, so you cannot strand live slots by editing the file. That refusal is a
-  terminal rejection for a standalone agent: it stops registering and stays
-  `DOWN` until you put the instance back in `agent.yml` (or release those
-  slots) and restart it;
+  the whole report (`409 SLOT-1013`) while such an instance still has leased
+  slots or any PostgreSQL pool resources (including `READY`), so you cannot
+  strand live slots or reusable credentials by editing the file. Other
+  categories do not read the PostgreSQL pool table. That refusal is a terminal
+  rejection for a standalone agent: it stops registering and stays `DOWN` until
+  you put the instance back in `agent.yml` (or release the slots and discard the
+  pool resources) and restart it;
 - a `registered_at` timestamp is refreshed per report, so "long unseen"
   instances are identifiable in operations.
 
@@ -192,9 +194,12 @@ fallback below and its slots carry `provider: true`.
    current leg's candidates.
 4. **Weighted score** — otherwise the engine picks the smallest
    `(activeSlots + queued operations + 1) / weight`, ties go to the
-   alphabetically first name. `weight` is declared per agent (one value for
-   all its instances) for relative comparison *within its own pool only* —
-   set it from your own load testing.
+   alphabetically first name. `activeSlots` is the leased-slot count: slots
+   without a pool resource plus non-`READY` PostgreSQL pool resources;
+   `READY` pool resources do not count, and other categories never read the
+   PostgreSQL pool table. `weight` is declared per agent (one value for all its
+   instances) for relative comparison *within its own pool only* — set it from
+   your own load testing.
 5. **Next leg, then the provider pool** — when a leg's candidates are
    exhausted (all full / unhealthy / filtered) the engine moves to the next
    site; when every leg is exhausted, a tenant with

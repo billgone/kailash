@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.Set;
 
 /**
  * Slot driver SPI (the plugin extension point). Each infra (ES/PG/...) implements one.
@@ -76,12 +77,13 @@ import java.util.OptionalInt;
  * agent (agent-only topology: the engine image has no drivers), so it must travel the
  * dispatcher→kernel→driver chain with a compile-pinned signature instead of staying on this
  * interface. A fourth default, {@link #validateInstanceDeclaration(InstanceHandle)}, adds only the
- * universal non-null instance check by default. All these defaults keep absence explicit rather
- * than silently hiding an unsupported operation, consistent with this principle. The 2026-12-23 PG
- * extension-preinstall migration (kailash repo docs/55 (PG acquire serial-region shrink design)
- * §10.1) added {@link #prepareInstance(InstanceHandle)} as an abstract method for the same reason —
- * startup instance preparation either exists explicitly per driver or not at all, never as an
- * inherited no-op.
+ * universal non-null instance check by default. A fifth default, {@link #capabilities()}, declares
+ * optional resource-pool support; absence means the driver declares no pool capability. All these
+ * defaults keep absence explicit rather than silently hiding an unsupported operation, consistent
+ * with this principle. The 2026-12-23 PG extension-preinstall migration (kailash repo docs/55 (PG
+ * acquire serial-region shrink design) §10.1) added {@link #prepareInstance(InstanceHandle)} as an
+ * abstract method for the same reason — startup instance preparation either exists explicitly per
+ * driver or not at all, never as an inherited no-op.
  *
  * <p>An implementation-level concept that exists only inside the Kailash server process; clients
  * never touch it directly, analogous to a JDBC Driver. The SPI is defined in the contract layer
@@ -143,6 +145,19 @@ public interface SlotDriver extends SlotOperations {
    */
   default void validateInstanceDeclaration(InstanceHandle instance) {
     Objects.requireNonNull(instance, "instance must not be null");
+  }
+
+  /**
+   * Declares the optional resource-pool capabilities supported by this driver. The default empty
+   * set means no resource-pool support.
+   *
+   * <p>This capability list differs from {@link #performsInlineSeedProvision()}: the latter only
+   * defines whether seed runs inside acquire, not whether resource pooling is supported.
+   *
+   * @return immutable capability set; empty by default
+   */
+  default Set<DriverCapability> capabilities() {
+    return Set.of();
   }
 
   /**

@@ -9,6 +9,7 @@ __all__ = [
     "CategoryControllerApi",
     "CdpDiscoveryControllerApi",
     "InstanceControllerApi",
+    "PoolAdminControllerApi",
     "ProbeControllerApi",
     "SlotControllerApi",
     "SlotListControllerApi",
@@ -73,8 +74,10 @@ __all__ = [
     "PagedModelSlotView",
     "PagedModelSnapshot",
     "PgConnection",
+    "PgPoolInstanceView",
     "PgSeedSpec",
     "PgSlotSpec",
+    "PoolSpec",
     "ProvisionRequest",
     "QueueDecl",
     "RabbitmqConnection",
@@ -118,6 +121,7 @@ from kailash_client.generated.api.auth_controller_api import AuthControllerApi a
 from kailash_client.generated.api.category_controller_api import CategoryControllerApi as CategoryControllerApi
 from kailash_client.generated.api.cdp_discovery_controller_api import CdpDiscoveryControllerApi as CdpDiscoveryControllerApi
 from kailash_client.generated.api.instance_controller_api import InstanceControllerApi as InstanceControllerApi
+from kailash_client.generated.api.pool_admin_controller_api import PoolAdminControllerApi as PoolAdminControllerApi
 from kailash_client.generated.api.probe_controller_api import ProbeControllerApi as ProbeControllerApi
 from kailash_client.generated.api.slot_controller_api import SlotControllerApi as SlotControllerApi
 from kailash_client.generated.api.slot_list_controller_api import SlotListControllerApi as SlotListControllerApi
@@ -184,8 +188,10 @@ from kailash_client.generated.models.page_metadata import PageMetadata as PageMe
 from kailash_client.generated.models.paged_model_slot_view import PagedModelSlotView as PagedModelSlotView
 from kailash_client.generated.models.paged_model_snapshot import PagedModelSnapshot as PagedModelSnapshot
 from kailash_client.generated.models.pg_connection import PgConnection as PgConnection
+from kailash_client.generated.models.pg_pool_instance_view import PgPoolInstanceView as PgPoolInstanceView
 from kailash_client.generated.models.pg_seed_spec import PgSeedSpec as PgSeedSpec
 from kailash_client.generated.models.pg_slot_spec import PgSlotSpec as PgSlotSpec
+from kailash_client.generated.models.pool_spec import PoolSpec as PoolSpec
 from kailash_client.generated.models.provision_request import ProvisionRequest as ProvisionRequest
 from kailash_client.generated.models.queue_decl import QueueDecl as QueueDecl
 from kailash_client.generated.models.rabbitmq_connection import RabbitmqConnection as RabbitmqConnection

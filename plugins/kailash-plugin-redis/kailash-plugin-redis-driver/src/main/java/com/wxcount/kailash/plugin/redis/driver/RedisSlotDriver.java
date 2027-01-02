@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.redis.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.SystemException;
 import com.wxcount.kailash.plugin.redis.RedisConnection;
@@ -36,6 +37,7 @@ import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
@@ -141,6 +143,8 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
     ShellSpec spec = req.spec();
 
     if (spec.requestedCredentials() != null) {
@@ -173,21 +177,32 @@ public class RedisSlotDriver implements SlotDriver {
         slotPassword = jedis.aclGenPass();
         jedis.aclSetUser(aclUser, AclRuleComposer.slotAclRules(slotPassword, channelPrefix));
 
-        log.info(
-            "[redis-driver] acquire ok: slotId={}, instance={}, dbIndex={}, aclUser={},"
-                + " channelPrefix={}",
-            req.slotId(),
-            instance.name(),
-            dbIndex,
-            aclUser,
-            channelPrefix);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-driver] acquire ok: slotId={}, instance={}, dbIndex={}, aclUser={},"
+                  + " channelPrefix={}",
+              req.slotId(),
+              instance.name(),
+              dbIndex,
+              aclUser,
+              channelPrefix);
+        }
 
+        logLifecycle(
+            "acquire",
+            req,
+            String.valueOf(dbIndex),
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
         return new AcquireResult(
             new SlotCredentials(aclUser, slotPassword, null),
             String.valueOf(dbIndex),
             new RedisConnection(
                 "redis", address.getHost(), address.getPort(), dbIndex, channelPrefix));
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         log.error(
             "[redis-driver] acquire failed: slotId={}, instance={}, dbIndex={}",
             req.slotId(),
@@ -206,7 +221,11 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof RedisSeedPayload redisSeed)) {
@@ -215,6 +234,8 @@ public class RedisSlotDriver implements SlotDriver {
           "SeedPayload must be RedisSeedPayload for redis, got: " + payload.getClass().getName());
     }
     if (redisSeed.entries().isEmpty()) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     int dbIndex = lookupDbIndex(req.resourceName());
@@ -231,12 +252,16 @@ public class RedisSlotDriver implements SlotDriver {
           jedis.expire(entry.key().getBytes(StandardCharsets.UTF_8), entry.ttlSeconds());
         }
       }
-      log.info(
-          "[redis-driver] provision ok: slotId={}, dbIndex={}, entries={}, identity=slot",
-          req.slotId(),
-          dbIndex,
-          redisSeed.entries().size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-driver] provision ok: slotId={}, dbIndex={}, entries={}, identity=slot",
+            req.slotId(),
+            dbIndex,
+            redisSeed.entries().size());
+      }
     } catch (RuntimeException e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error("[redis-driver] provision failed: slotId={}, dbIndex={}", req.slotId(), dbIndex, e);
       throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
     }
@@ -244,22 +269,38 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
     InstanceHandle instance = requireShellInstance(req);
     String aclUser = aclUserName(req.slotId());
     int dbIndex;
     try {
       dbIndex = lookupDbIndex(req.resourceName());
     } catch (SystemException corrupt) {
+      logLifecycle(
+          "deprovision",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          corrupt);
 
       try (Jedis jedis = jedisFactory.apply(instance)) {
         boolean aclRemoved = aclDelUserQuietly(jedis, aclUser, req.slotId());
-        log.info(
-            "[redis-driver] deprovision aborted by corrupt slot row, acl user cleanup attempted:"
-                + " slotId={}, aclUser={}, aclRemoved={}",
-            req.slotId(),
-            aclUser,
-            aclRemoved);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-driver] deprovision aborted by corrupt slot row, acl user cleanup attempted:"
+                  + " slotId={}, aclUser={}, aclRemoved={}",
+              req.slotId(),
+              aclUser,
+              aclRemoved);
+        }
       } catch (RuntimeException cleanupChannel) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            cleanupChannel);
         log.warn(
             "[redis-driver] acl user cleanup channel also failed: slotId={}, aclUser={}",
             req.slotId(),
@@ -273,15 +314,23 @@ public class RedisSlotDriver implements SlotDriver {
         jedis.select(dbIndex);
         jedis.flushDB();
         boolean aclRemoved = aclDelUserQuietly(jedis, aclUser, req.slotId());
-        log.info(
-            "[redis-driver] deprovision ok: slotId={}, instance={}, dbIndex={}, aclUser={},"
-                + " aclRemoved={}",
-            req.slotId(),
-            instance.name(),
-            dbIndex,
-            aclUser,
-            aclRemoved);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[redis-driver] deprovision ok: slotId={}, instance={}, dbIndex={}, aclUser={},"
+                  + " aclRemoved={}",
+              req.slotId(),
+              instance.name(),
+              dbIndex,
+              aclUser,
+              aclRemoved);
+        }
       } catch (RuntimeException e) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
 
         boolean aclRemoved = aclDelUserQuietly(jedis, aclUser, req.slotId());
         log.error(
@@ -294,11 +343,15 @@ public class RedisSlotDriver implements SlotDriver {
         throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
       }
     }
+    logLifecycle(
+        "deprovision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
   }
 
   @SuppressWarnings("PMD.UseConcurrentHashMap")
   @Override
   public String snapshot(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
 
     InstanceHandle instance = requireShellInstance(req);
     int dbIndex = lookupDbIndex(req.resourceName());
@@ -340,16 +393,22 @@ public class RedisSlotDriver implements SlotDriver {
       } while (!"0".equals(cursor));
 
       snapshotStore.save(ref, RedisSnapshotCodec.encode(data));
-      log.info(
-          "[redis-driver] snapshot ok: slotId={}, instance={}, dbIndex={}, ref={}, keys={}, bytes={}",
-          req.slotId(),
-          req.instance().name(),
-          dbIndex,
-          ref,
-          data.size(),
-          totalBytes);
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-driver] snapshot ok: slotId={}, instance={}, dbIndex={}, ref={}, keys={}, bytes={}",
+            req.slotId(),
+            req.instance().name(),
+            dbIndex,
+            ref,
+            data.size(),
+            totalBytes);
+      }
+      logLifecycle(
+          "snapshot", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return ref;
     } catch (InternalErrorException iee) {
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, iee);
 
       log.error(
           "[redis-driver] snapshot over limit: slotId={}, instance={}, dbIndex={}",
@@ -358,6 +417,8 @@ public class RedisSlotDriver implements SlotDriver {
           dbIndex);
       throw iee;
     } catch (RuntimeException e) {
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error(
           "[redis-driver] snapshot failed: slotId={}, instance={}, dbIndex={}",
           req.slotId(),
@@ -370,13 +431,27 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
     final Map<String, KeySnapshot> data;
     try {
       data = RedisSnapshotCodec.decode(snapshotStore.load(snapshotRef));
     } catch (SnapshotNotFoundException e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
       throw new BadRequestException(
           SystemErrorCode.INVALID_ARGUMENT, "snapshot does not exist: " + snapshotRef);
     } catch (JacksonException | IllegalStateException | SnapshotStoreException e) {
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
 
       throw new InternalErrorException(
           SlotErrorCode.RESTORE_FAILED,
@@ -398,6 +473,12 @@ public class RedisSlotDriver implements SlotDriver {
               entry.getKey(), ttlForRestore, snap.dump(), RestoreParams.restoreParams().replace());
         }
       } catch (RuntimeException e) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
         log.error(
             "[redis-driver] restore failed: slotId={}, instance={}, dbIndex={}, ref={}",
             req.slotId(),
@@ -409,29 +490,91 @@ public class RedisSlotDriver implements SlotDriver {
         flushQuietly(jedis, dbIndex, "restore", req.slotId());
         throw new InternalErrorException(SlotErrorCode.RESTORE_FAILED, e);
       }
-      log.info(
-          "[redis-driver] restore ok: slotId={}, instance={}, dbIndex={}, ref={}, keys={}",
-          req.slotId(),
-          req.instance().name(),
-          dbIndex,
-          snapshotRef,
-          data.size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[redis-driver] restore ok: slotId={}, instance={}, dbIndex={}, ref={}, keys={}",
+            req.slotId(),
+            req.instance().name(),
+            dbIndex,
+            snapshotRef,
+            data.size());
+      }
     }
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -442,12 +585,28 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
     InstanceHandle instance = requireInstance(slot);
     try (Jedis jedis = jedisFactory.apply(instance)) {
       jedis.ping();
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(slot.slotId(), slot.status(), "UP", Instant.now());
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[redis-driver] probeHealth failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeHealth",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.HealthProbe(
           slot.slotId(), slot.status(), "PING failed: " + e.getMessage(), Instant.now());
     }
@@ -455,21 +614,56 @@ public class RedisSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
     InstanceHandle instance = requireInstance(slot);
     int dbIndex = lookupDbIndex(slot.resourceName());
     try (Jedis jedis = jedisFactory.apply(instance)) {
       jedis.select(dbIndex);
       long dbSize = jedis.dbSize();
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), dbSize, "0b", Map.of("dbIndex", dbIndex));
     } catch (RuntimeException e) {
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.warn("[redis-driver] probeStats failed: slotId={}", slot.slotId(), e);
+      logLifecycle(
+          "probeStats",
+          slot,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return new ProbeResult.StatsProbe(slot.slotId(), -1, "unknown", Map.of());
     }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return new ProbeResult.LogsProbe(req.slotId(), page, size, 0L, List.of());
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   private static InstanceHandle requireShellInstance(ShellRequest req) {
@@ -583,5 +777,135 @@ public class RedisSlotDriver implements SlotDriver {
   @Override
   public void prepareInstance(InstanceHandle instance) {
 
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[redis-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[redis-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

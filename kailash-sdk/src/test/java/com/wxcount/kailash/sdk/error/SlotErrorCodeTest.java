@@ -106,7 +106,25 @@ class SlotErrorCodeTest {
   }
 
   @Test
-  void preserveRawMessage_exactEightCodes() {
+  void poolResourceNotFound_contract() {
+    assertEquals("SLOT-1027", SlotErrorCode.POOL_RESOURCE_NOT_FOUND.code());
+    assertEquals(404, SlotErrorCode.POOL_RESOURCE_NOT_FOUND.httpStatus());
+    assertEquals(
+        "kailash.slot.pool_resource_not_found", SlotErrorCode.POOL_RESOURCE_NOT_FOUND.messageKey());
+    assertThat(SlotErrorCode.POOL_RESOURCE_NOT_FOUND.preserveRawMessage()).isTrue();
+  }
+
+  @Test
+  void poolActionUnsupported_contract() {
+    assertEquals("SLOT-1028", SlotErrorCode.POOL_ACTION_UNSUPPORTED.code());
+    assertEquals(501, SlotErrorCode.POOL_ACTION_UNSUPPORTED.httpStatus());
+    assertEquals(
+        "kailash.slot.pool_action_unsupported", SlotErrorCode.POOL_ACTION_UNSUPPORTED.messageKey());
+    assertThat(SlotErrorCode.POOL_ACTION_UNSUPPORTED.preserveRawMessage()).isFalse();
+  }
+
+  @Test
+  void preserveRawMessage_exactNineCodes() {
 
     Set<String> preserving =
         Arrays.stream(SlotErrorCode.values())
@@ -122,7 +140,8 @@ class SlotErrorCodeTest {
             "SLOT-1019",
             "SLOT-1022",
             "SLOT-1025",
-            "SLOT-1026");
+            "SLOT-1026",
+            "SLOT-1027");
   }
 
   @Test

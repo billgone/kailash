@@ -44,6 +44,25 @@ class AcquireResultTest {
   }
 
   @Test
+  void withPoolIdentity_returnsCopyAndKeepsOriginalUnchanged() {
+    SlotCredentials creds = new SlotCredentials("user", "pass", null);
+    ResourceConnection connection = new SdkTestConnection("postgresql", "h", 15432, "kailash");
+    AcquireResult original = new AcquireResult(creds, "kg_ab12", connection);
+
+    AcquireResult pooled = original.withPoolIdentity("pool-1", 7L, 3L);
+
+    assertEquals(creds, pooled.credentials());
+    assertEquals("kg_ab12", pooled.resourceName());
+    assertEquals(connection, pooled.connection());
+    assertEquals("pool-1", pooled.poolResourceId());
+    assertEquals(7L, pooled.poolGeneration());
+    assertEquals(3L, pooled.poolAttempt());
+    assertNull(original.poolResourceId());
+    assertNull(original.poolGeneration());
+    assertNull(original.poolAttempt());
+  }
+
+  @Test
   void equality_sameValues() {
     AcquireResult a = new AcquireResult(null, "db0");
     AcquireResult b = new AcquireResult(null, "db0");

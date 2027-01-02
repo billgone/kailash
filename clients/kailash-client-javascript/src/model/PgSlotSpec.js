@@ -1,5 +1,6 @@
 import ApiClient from '../ApiClient';
 import PgSeedSpec from './PgSeedSpec';
+import PoolSpec from './PoolSpec';
 import SlotCredentials from './SlotCredentials';
 
 class PgSlotSpec {
@@ -32,6 +33,9 @@ class PgSlotSpec {
             }
             if (data.hasOwnProperty('createSchemaPrivilege')) {
                 obj['createSchemaPrivilege'] = ApiClient.convertToType(data['createSchemaPrivilege'], 'Boolean');
+            }
+            if (data.hasOwnProperty('pool')) {
+                obj['pool'] = PoolSpec.constructFromObject(data['pool']);
             }
             if (data.hasOwnProperty('precreateResource')) {
                 obj['precreateResource'] = ApiClient.convertToType(data['precreateResource'], 'Boolean');
@@ -75,6 +79,10 @@ class PgSlotSpec {
             throw new Error("Expected the field `category` to be a primitive type in the JSON string but got " + data['category']);
         }
 
+        if (data['pool']) {
+          PoolSpec.validateJSON(data['pool']);
+        }
+
         if (data['requestedCredentials']) {
           SlotCredentials.validateJSON(data['requestedCredentials']);
         }
@@ -105,6 +113,8 @@ PgSlotSpec.prototype['callerRun'] = undefined;
 PgSlotSpec.prototype['category'] = 'postgresql';
 
 PgSlotSpec.prototype['createSchemaPrivilege'] = undefined;
+
+PgSlotSpec.prototype['pool'] = undefined;
 
 PgSlotSpec.prototype['precreateResource'] = undefined;
 

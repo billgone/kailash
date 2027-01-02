@@ -4,6 +4,9 @@
  */
 package com.wxcount.kailash.agentcore.kernel;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.BusinessException;
 import com.wxcount.common.exception.InternalErrorException;
@@ -11,7 +14,9 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
+import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
@@ -33,6 +38,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -67,6 +73,81 @@ class DefaultAgentKernelTest {
 
     assertThat(driver.acquireCalls).containsExactly(req);
     assertThat(out).isSameAs(driver.acquireResult);
+  }
+
+  @Test
+  void pooledAcquireRebuildsResultWithRequestIdentityAndDriverWriteBack() {
+    AcquireResult driverResult =
+        new AcquireResult(
+            new SlotCredentials("kp_role", "secret", null), "kp_driver_name", new TestConnection());
+    driver.acquireResult = driverResult;
+    ShellRequest request = pooledRequest("slot-pool-result", "pool-result", 3L, null);
+
+    AcquireResult result = kernel.acquire(request);
+
+    assertThat(result).isNotSameAs(driverResult);
+    assertThat(result.credentials()).isSameAs(driverResult.credentials());
+    assertThat(result.resourceName()).isEqualTo("kp_driver_name");
+    assertThat(result.connection()).isSameAs(driverResult.connection());
+    assertThat(result.poolResourceId()).isEqualTo("pool-result");
+    assertThat(result.poolGeneration()).isEqualTo(4L);
+    assertThat(result.poolAttempt()).isEqualTo(3L);
+  }
+
+  @Test
+  void acquireBadRequestLogsSlotOrPoolResourceIdentityAndRethrows() {
+    driver.acquireFailure =
+        new BadRequestException(
+            com.wxcount.kailash.sdk.error.KailashErrorCode.INVALID_ARGUMENT, "boom");
+
+    assertThatThrownBy(() -> kernel.acquire(shellRequest("slot-bad")))
+        .isSameAs(driver.acquireFailure);
+    assertThatThrownBy(() -> kernel.acquire(pooledRequest("slot-pool-bad", "pool-bad", 1L, null)))
+        .isSameAs(driver.acquireFailure);
+    assertThat(driver.acquireCalls).hasSize(2);
+  }
+
+  @Test
+  void driverRuntimeFailureIsLoggedAndRethrownUnchanged() {
+    driver.acquireFailure = new IllegalStateException("driver boom");
+    assertThatThrownBy(() -> kernel.acquire(shellRequest("slot-driver-failure")))
+        .isSameAs(driver.acquireFailure);
+
+    driver.provisionFailure = new IllegalStateException("seed driver boom");
+    assertThatThrownBy(
+            () -> kernel.provision(seedRequest("slot-seed-failure"), new TestSeedPayload()))
+        .isSameAs(driver.provisionFailure);
+  }
+
+  @Test
+  void nonPoolSequenceRejectionLogsSlotIdentityForShellAndSeed() {
+    AgentStripeExecutor rejectingStripes = org.mockito.Mockito.mock(AgentStripeExecutor.class);
+    PoolSequenceTracker tracker = org.mockito.Mockito.mock(PoolSequenceTracker.class);
+    org.mockito.Mockito.when(rejectingStripes.poolSequences()).thenReturn(tracker);
+    BadRequestException rejection =
+        new BadRequestException(
+            com.wxcount.kailash.sdk.error.KailashErrorCode.INVALID_ARGUMENT, "rejected");
+    org.mockito.Mockito.doThrow(rejection)
+        .when(tracker)
+        .accept(
+            org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+    org.mockito.Mockito.when(
+            rejectingStripes.execute(
+                org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.<AgentStripeExecutor.SlotTask<Object>>any()))
+        .thenAnswer(inv -> ((AgentStripeExecutor.SlotTask<?>) inv.getArgument(4)).run());
+    DefaultAgentKernel rejectingKernel =
+        new DefaultAgentKernel(rejectingStripes, new AgentDriverRegistry(List.of(driver)));
+
+    assertThatThrownBy(() -> rejectingKernel.acquire(shellRequest("slot-reject")))
+        .isSameAs(rejection);
+    SeedRequest seed = new SeedRequest("slot-reject-seed", "res", null, null, null, null);
+    assertThatThrownBy(() -> rejectingKernel.provision(seed, new TestSeedPayload()))
+        .isSameAs(rejection);
   }
 
   @Test
@@ -141,9 +222,28 @@ class DefaultAgentKernelTest {
 
     Future<AcquireResult> firstDone = testThreads.submit(() -> kernel.acquire(first));
     assertThat(driver.acquireStarted.await(5, TimeUnit.SECONDS)).isTrue();
-    Future<?> secondDone = testThreads.submit(() -> kernel.deprovision(second));
-    Thread.sleep(150);
-    assertThat(driver.deprovisionCalls).as("第一个 op 挂住期间同 slot 的第二个 op 不得执行").isEmpty();
+    CountDownLatch secondWaiting = new CountDownLatch(1);
+    Logger stripeLogger = (Logger) LoggerFactory.getLogger(AgentStripeExecutor.class);
+    AppenderBase<ILoggingEvent> appender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            if (event.getFormattedMessage().contains("waiting for lock, key=slot-6")) {
+              secondWaiting.countDown();
+            }
+          }
+        };
+    appender.start();
+    stripeLogger.addAppender(appender);
+    Future<?> secondDone;
+    try {
+      secondDone = testThreads.submit(() -> kernel.deprovision(second));
+      assertThat(secondWaiting.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(driver.deprovisionCalls).as("第一个 op 挂住期间同 slot 的第二个 op 不得执行").isEmpty();
+    } finally {
+      stripeLogger.detachAppender(appender);
+      appender.stop();
+    }
 
     release.countDown();
     firstDone.get(5, TimeUnit.SECONDS);
@@ -177,6 +277,58 @@ class DefaultAgentKernelTest {
     assertThat(stats).isSameAs(driver.statsProbe);
     holdRelease.countDown();
     hold.get(5, TimeUnit.SECONDS);
+  }
+
+  @Test
+  void kernelLogsAndDriverRequestCarryCorrelationIds() {
+    ShellRequest req =
+        new ShellRequest(
+            "slot-log",
+            "res",
+            "user",
+            null,
+            handleOf(CATEGORY, "inst-1"),
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "req-log",
+            "op-log",
+            "agent-log");
+    Logger kernelLogger = (Logger) LoggerFactory.getLogger(DefaultAgentKernel.class);
+    List<String> kernelMessages = new ArrayList<>();
+    AppenderBase<ILoggingEvent> appender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            kernelMessages.add(event.getFormattedMessage());
+          }
+        };
+    appender.start();
+    kernelLogger.addAppender(appender);
+    try {
+      kernel.acquire(req);
+    } finally {
+      kernelLogger.detachAppender(appender);
+      appender.stop();
+    }
+
+    assertThat(driver.acquireCalls).containsExactly(req);
+    assertThat(kernelMessages)
+        .filteredOn(message -> message.contains("operation=acquire"))
+        .isNotEmpty()
+        .allSatisfy(
+            message ->
+                assertThat(message)
+                    .contains("requestId=req-log", "operationId=op-log", "agentId=agent-log"));
   }
 
   @Test
@@ -236,6 +388,154 @@ class DefaultAgentKernelTest {
     assertThat(driver.acquireCalls).containsExactly(req);
   }
 
+  @Test
+  void pooledAcquireUsesResourceLockAndRejectsOldAttempt() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+    driver.acquireBlocker = release;
+    ShellRequest first = pooledRequest("slot-first", "pool-kernel", 2L, null);
+    ShellRequest stale = pooledRequest("slot-stale", "pool-kernel", 1L, PoolAction.REVOKE);
+    ShellRequest revoke = pooledRequest("slot-revoke", "pool-kernel", 3L, PoolAction.REVOKE);
+
+    Future<AcquireResult> firstDone = testThreads.submit(() -> kernel.acquire(first));
+    assertThat(driver.acquireStarted.await(5, TimeUnit.SECONDS)).isTrue();
+    CountDownLatch staleWaiting = new CountDownLatch(1);
+    Logger stripeLogger = (Logger) LoggerFactory.getLogger(AgentStripeExecutor.class);
+    AppenderBase<ILoggingEvent> appender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            if (event.getFormattedMessage().contains("waiting for lock, key=pool-kernel")) {
+              staleWaiting.countDown();
+            }
+          }
+        };
+    appender.start();
+    stripeLogger.addAppender(appender);
+    Future<?> staleDone;
+    try {
+      staleDone = testThreads.submit(() -> kernel.deprovision(stale));
+      assertThat(staleWaiting.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(driver.deprovisionCalls).isEmpty();
+    } finally {
+      stripeLogger.detachAppender(appender);
+      appender.stop();
+    }
+    release.countDown();
+    firstDone.get(5, TimeUnit.SECONDS);
+    assertThatThrownBy(staleDone::get)
+        .isInstanceOf(java.util.concurrent.ExecutionException.class)
+        .hasMessageContaining("stale pool attempt");
+    assertThat(driver.deprovisionCalls).isEmpty();
+
+    kernel.deprovision(revoke);
+    assertThat(driver.deprovisionCalls).containsExactly(revoke);
+  }
+
+  @Test
+  void pooledSeedAndRecycleUseSameResourceLock() throws Exception {
+    CountDownLatch release = new CountDownLatch(1);
+    driver.provisionBlocker = release;
+    SeedRequest seed = pooledSeedRequest("journal-seed", "pool-kernel-seed", 2L);
+    Future<?> seedDone = testThreads.submit(() -> kernel.provision(seed, new TestSeedPayload()));
+    assertThat(driver.provisionStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+    CountDownLatch recycleWaiting = new CountDownLatch(1);
+    Logger stripeLogger = (Logger) LoggerFactory.getLogger(AgentStripeExecutor.class);
+    AppenderBase<ILoggingEvent> appender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            if (event.getFormattedMessage().contains("waiting for lock, key=pool-kernel-seed")) {
+              recycleWaiting.countDown();
+            }
+          }
+        };
+    appender.start();
+    stripeLogger.addAppender(appender);
+    ShellRequest recycle =
+        pooledRequest("journal-recycle", "pool-kernel-seed", 3L, PoolAction.RECYCLE);
+    Future<?> recycleDone;
+    try {
+      recycleDone = testThreads.submit(() -> kernel.deprovision(recycle));
+      assertThat(recycleWaiting.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(driver.deprovisionCalls).isEmpty();
+    } finally {
+      stripeLogger.detachAppender(appender);
+      appender.stop();
+    }
+
+    release.countDown();
+    seedDone.get(5, TimeUnit.SECONDS);
+    recycleDone.get(5, TimeUnit.SECONDS);
+    assertThat(driver.provisionCalls).hasSize(1);
+    assertThat(driver.deprovisionCalls).containsExactly(recycle);
+  }
+
+  @Test
+  void olderPooledSeedAttemptIsRejected() {
+    kernel.acquire(pooledRequest("slot-acquire", "pool-seed-attempt", 2L, null));
+    SeedRequest stale = pooledSeedRequest("slot-seed", "pool-seed-attempt", 1L);
+
+    assertThatThrownBy(() -> kernel.provision(stale, new TestSeedPayload()))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("stale pool attempt");
+    assertThat(driver.provisionCalls).isEmpty();
+  }
+
+  @Test
+  void discardMovesSequenceToTombstoneAndRejectsLateAcquire() {
+    kernel.acquire(pooledRequest("slot-discard-acq", "pool-discard", 1L, null));
+    kernel.deprovision(pooledRequest("slot-discard", "pool-discard", 2L, PoolAction.DISCARD));
+
+    assertThat(stripes.poolSequences().activeSize()).isZero();
+    assertThat(stripes.poolSequences().tombstoneSize()).isEqualTo(1);
+    assertThatThrownBy(() -> kernel.acquire(pooledRequest("slot-late", "pool-discard", 3L, null)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("has been discarded");
+  }
+
+  @Test
+  void embeddedProbeLogsRejectsPoolFields() {
+    ShellRequest request = pooledRequest("slot-probe", "pool-probe", 1L, null);
+
+    assertThatThrownBy(() -> kernel.probeLogs(request, 0, 20, null))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("pool fields are not allowed");
+  }
+
+  private static SeedRequest pooledSeedRequest(String slotId, String resourceId, long attempt) {
+    return new SeedRequest(
+        slotId,
+        "kp_next",
+        new SlotCredentials("kp_role", "secret", null),
+        null,
+        handleOf(CATEGORY, "inst-1"),
+        null,
+        resourceId,
+        4L,
+        attempt);
+  }
+
+  private static ShellRequest pooledRequest(
+      String slotId, String resourceId, long attempt, PoolAction action) {
+    return new ShellRequest(
+        slotId,
+        "kp_old",
+        "kp_role",
+        null,
+        handleOf(CATEGORY, "inst-1"),
+        null,
+        null,
+        null,
+        action,
+        resourceId,
+        4L,
+        attempt,
+        action == null || action == PoolAction.RECYCLE ? "kp_next" : null,
+        action == null || action == PoolAction.RECYCLE ? "kp_next_role" : null,
+        action == null || action == PoolAction.RECYCLE ? "next-secret" : null);
+  }
+
   private static void await(CountDownLatch latch) {
     try {
       assertThat(latch.await(5, TimeUnit.SECONDS)).as("latch released within 5s").isTrue();
@@ -292,6 +592,17 @@ class DefaultAgentKernelTest {
 
   record TestSeedPayload() implements SeedPayload {}
 
+  static final class TestConnection extends ResourceConnection {
+    TestConnection() {
+      super("test", "localhost", 1234);
+    }
+
+    @Override
+    public String category() {
+      return CATEGORY;
+    }
+  }
+
   static class RecordingDriver implements SlotDriver {
 
     record RefCall<T>(T request, String snapshotRef) {}
@@ -320,10 +631,13 @@ class DefaultAgentKernelTest {
 
     final CountDownLatch acquireStarted = new CountDownLatch(1);
     CountDownLatch acquireBlocker;
+    final CountDownLatch provisionStarted = new CountDownLatch(1);
+    CountDownLatch provisionBlocker;
     RuntimeException acquireFailure;
+    RuntimeException provisionFailure;
 
     String snapshotRefToReturn = "test-snap-ref";
-    final AcquireResult acquireResult =
+    AcquireResult acquireResult =
         new AcquireResult(new SlotCredentials("slot-user", "slot-pass", null), "kg-final");
     final ProbeResult.HealthProbe healthProbe =
         new ProbeResult.HealthProbe("slot-p", SlotStatus.PROVISIONED, "green", null);
@@ -392,6 +706,13 @@ class DefaultAgentKernelTest {
     public void provision(SeedRequest req, SeedPayload payload) {
       provisionCalls.add(new ProvisionCall(req, payload));
       orderedCalls.add("provision");
+      provisionStarted.countDown();
+      if (provisionBlocker != null) {
+        await(provisionBlocker);
+      }
+      if (provisionFailure != null) {
+        throw provisionFailure;
+      }
     }
 
     @Override

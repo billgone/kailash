@@ -44,6 +44,12 @@ package com.wxcount.kailash.sdk.dto;
  * @param tenantId the slot's tenant identifier ({@code ka_slot.tenant_id}; {@code null} for ROOT /
  *     platform-scoped slots). Carried across seed-side wire operations (PROVISION / RESTORE seed
  *     step) so agent-side execution preserves tenant context consistently.
+ * @param poolResourceId stable pool resource identity; {@code null} for ordinary non-pooled seed
+ * @param poolGeneration pool resource generation addressed by the seed
+ * @param poolAttempt pool resource attempt addressed by the seed
+ * @param requestId caller request correlation identifier; nullable
+ * @param operationId operation journal identifier; nullable
+ * @param agentId executing agent identifier; nullable
  * @author kailash-sdk
  * @since 0.3.0
  */
@@ -53,7 +59,50 @@ public record SeedRequest(
     SlotCredentials slotCredentials,
     ResourceConnection connection,
     InstanceHandle instance,
-    String tenantId) {
+    String tenantId,
+    String poolResourceId,
+    Long poolGeneration,
+    Long poolAttempt,
+    String requestId,
+    String operationId,
+    String agentId) {
+
+  /** Compatibility constructor without log context. */
+  public SeedRequest(
+      String slotId,
+      String resourceName,
+      SlotCredentials slotCredentials,
+      ResourceConnection connection,
+      InstanceHandle instance,
+      String tenantId,
+      String poolResourceId,
+      Long poolGeneration,
+      Long poolAttempt) {
+    this(
+        slotId,
+        resourceName,
+        slotCredentials,
+        connection,
+        instance,
+        tenantId,
+        poolResourceId,
+        poolGeneration,
+        poolAttempt,
+        null,
+        null,
+        null);
+  }
+
+  /** Compatibility constructor without pool identity (ordinary non-pooled seed). */
+  public SeedRequest(
+      String slotId,
+      String resourceName,
+      SlotCredentials slotCredentials,
+      ResourceConnection connection,
+      InstanceHandle instance,
+      String tenantId) {
+    this(slotId, resourceName, slotCredentials, connection, instance, tenantId, null, null, null);
+  }
 
   /**
    * Compatibility constructor without tenantId (defaults to {@code null} — platform scope), for
@@ -71,6 +120,6 @@ public record SeedRequest(
       SlotCredentials slotCredentials,
       ResourceConnection connection,
       InstanceHandle instance) {
-    this(slotId, resourceName, slotCredentials, connection, instance, null);
+    this(slotId, resourceName, slotCredentials, connection, instance, null, null, null, null);
   }
 }

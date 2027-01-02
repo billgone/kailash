@@ -39,6 +39,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DemoSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(DemoSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String INSTANCE_NAME = "ut-demo-instance";
 
@@ -180,6 +184,71 @@ class DemoSlotDriverTest {
         .contains("instance probe failed")
         .contains(INSTANCE_NAME)
         .contains("unreachable");
+  }
+
+  @Test
+  void lifecycleFailuresAndInstancePreparationAreCovered() {
+    DemoSlotDriver driver = new DemoSlotDriver(new DemoPluginProperties());
+    ShellRequest request = shell(slot("slot-fail"), new DemoSlotSpec(null, null));
+    @SuppressWarnings("unchecked")
+    Map<String, List<String>> slotData = org.mockito.Mockito.mock(Map.class);
+    org.mockito.Mockito.when(
+            slotData.computeIfPresent(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any()))
+        .thenThrow(new IllegalStateException("slot data failed"));
+    org.mockito.Mockito.when(
+            slotData.getOrDefault(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyList()))
+        .thenThrow(new IllegalStateException("slot data failed"));
+    org.springframework.test.util.ReflectionTestUtils.setField(driver, "slotData", slotData);
+
+    assertThatThrownBy(() -> driver.deprovision(request)).isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(() -> driver.snapshot(request)).isInstanceOf(RuntimeException.class);
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(request, "missing"))
+        .isInstanceOf(RuntimeException.class);
+
+    Slot probe = org.mockito.Mockito.mock(Slot.class);
+    org.mockito.Mockito.when(probe.slotId())
+        .thenReturn("slot-probe")
+        .thenThrow(new IllegalStateException("probe failed"))
+        .thenReturn("slot-probe");
+    org.mockito.Mockito.when(probe.status()).thenReturn(SlotStatus.ALLOCATED);
+    assertThatThrownBy(() -> driver.probeHealth(probe)).isInstanceOf(RuntimeException.class);
+    Slot stats = org.mockito.Mockito.mock(Slot.class);
+    org.mockito.Mockito.when(stats.slotId())
+        .thenReturn("slot-stats")
+        .thenThrow(new IllegalStateException("stats failed"))
+        .thenReturn("slot-stats");
+    org.mockito.Mockito.when(stats.status()).thenReturn(SlotStatus.ALLOCATED);
+    assertThatThrownBy(() -> driver.probeStats(stats)).isInstanceOf(RuntimeException.class);
+    SeedRequest crossSeed = org.mockito.Mockito.mock(SeedRequest.class);
+    org.mockito.Mockito.when(crossSeed.slotId())
+        .thenReturn("slot-cross-seed")
+        .thenThrow(new IllegalStateException("cross seed failed"));
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(crossSeed, "missing"))
+        .isInstanceOf(RuntimeException.class);
+    ShellRequest logs = org.mockito.Mockito.mock(ShellRequest.class);
+    org.mockito.Mockito.when(logs.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("logs failed"))
+        .thenReturn("slot-logs");
+    assertThatThrownBy(() -> driver.probeLogs(logs, 1, 10, ""))
+        .isInstanceOf(RuntimeException.class);
+    org.assertj.core.api.Assertions.assertThatCode(
+            () -> driver.prepareInstance(handle("demo://127.0.0.1:1")))
+        .doesNotThrowAnyException();
+    Object reason =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            DemoSlotDriver.class,
+            "safeFailureReason",
+            new java.sql.SQLException("secret", "42601"));
+    assertThat(reason).isEqualTo("42601");
+    Object unsupported =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            DemoSlotDriver.class,
+            "safeFailureReason",
+            new UnsupportedOperationException("unsupported"));
+    assertThat(unsupported).isEqualTo("unsupported_operation");
   }
 
   @Test

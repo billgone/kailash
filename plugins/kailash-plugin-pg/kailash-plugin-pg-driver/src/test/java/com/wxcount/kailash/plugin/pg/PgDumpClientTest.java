@@ -152,6 +152,15 @@ class PgDumpClientTest {
     };
   }
 
+  @Test
+  void threeArgumentDumpCommandDefaultsSlotRoleToNull() {
+    PgDumpClient client = new PgDumpClient(DUMP_BINARY, new CapturingFactory());
+    List<String> command =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            client, "dumpCommand", "app", new JdbcEndpoint("pg-host", 5432, "db"), "admin-user");
+    assertThat(command).contains("--schema=app", "-h", "pg-host", "-p", "5432", "-U", "admin-user");
+  }
+
   private static PgDumpClient client(CapturingFactory factory) {
     return new PgDumpClient(DUMP_BINARY, factory);
   }

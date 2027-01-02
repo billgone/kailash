@@ -6,6 +6,7 @@ package com.wxcount.kailash.plugin.pg.driver;
 
 import com.wxcount.common.error.SystemErrorCode;
 import com.wxcount.common.exception.BadRequestException;
+import com.wxcount.common.exception.BaseException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.common.exception.SystemException;
@@ -14,11 +15,13 @@ import com.wxcount.kailash.plugin.pg.PgIdentifierValidator;
 import com.wxcount.kailash.plugin.pg.PgSeedPayload;
 import com.wxcount.kailash.plugin.pg.PgSlotSpec;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
+import com.wxcount.kailash.sdk.driver.DriverCapability;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.driver.SlotDrivers;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
@@ -76,6 +79,10 @@ public class PostgresSlotDriver implements SlotDriver {
 
   private static final int GROUP_STRIPE_COUNT = 256;
   private static final int DATABASE_STRIPE_COUNT = 64;
+
+  private static final long BACKEND_TERMINATION_TIMEOUT_SECONDS = 10;
+
+  private static final long BACKEND_TERMINATION_POLL_MILLIS = 20;
 
   private static final int KAILASH_ADVISORY_NAMESPACE = 0x4B4C;
 
@@ -152,6 +159,8 @@ public class PostgresSlotDriver implements SlotDriver {
         snapshotStore,
         instance -> PgInstanceConnections.adminJdbcTemplate(instance, properties.getPoolSize()),
         PgInstanceConnections::probeJdbcTemplate,
+        instance ->
+            PgInstanceConnections.workerJdbcTemplate(instance, properties.getWorkerPoolSize()),
         PostgresSlotDriver::driverManagerSeedConnection,
         PgSnapshotManager.defaultSchemaDdlSource(properties),
         meterRegistry);
@@ -225,11 +234,35 @@ public class PostgresSlotDriver implements SlotDriver {
       SeedConnectionFactory seedConnections,
       SchemaDdlSource schemaDdlSource,
       MeterRegistry meterRegistry) {
+    this(
+        catalog,
+        groupMembership,
+        properties,
+        snapshotStore,
+        jdbcFactory,
+        probeJdbcFactory,
+        jdbcFactory,
+        seedConnections,
+        schemaDdlSource,
+        meterRegistry);
+  }
+
+  public PostgresSlotDriver(
+      InstanceCatalog catalog,
+      CredentialGroupMembership groupMembership,
+      PgPluginProperties properties,
+      SnapshotStore snapshotStore,
+      Function<InstanceHandle, JdbcTemplate> jdbcFactory,
+      Function<InstanceHandle, JdbcTemplate> probeJdbcFactory,
+      Function<InstanceHandle, JdbcTemplate> workerJdbcFactory,
+      SeedConnectionFactory seedConnections,
+      SchemaDdlSource schemaDdlSource,
+      MeterRegistry meterRegistry) {
     this.catalog = catalog;
     this.groupMembership = Objects.requireNonNull(groupMembership, "groupMembership");
     this.properties = properties;
     this.meterRegistry = Objects.requireNonNull(meterRegistry, "meterRegistry");
-    this.connections = new PgInstanceConnections(jdbcFactory, probeJdbcFactory);
+    this.connections = new PgInstanceConnections(jdbcFactory, probeJdbcFactory, workerJdbcFactory);
     this.snapshotManager =
         new PgSnapshotManager(connections, snapshotStore, schemaDdlSource, seedConnections);
     this.seedConnections = seedConnections;
@@ -281,7 +314,8 @@ public class PostgresSlotDriver implements SlotDriver {
       } else {
 
         log.error(
-            "[pg-driver] phase timer failed after successful action, continuing: operation={}, phase={}",
+            "[pg-driver] phase timer failed after successful action, continuing: operation={},"
+                + " phase={}",
             operation,
             phase,
             timerFailure);
@@ -297,6 +331,18 @@ public class PostgresSlotDriver implements SlotDriver {
           action.run();
           return null;
         });
+  }
+
+  private void timeDriverPhase(
+      String operation, String phase, Runnable action, boolean timerFailureFatal) {
+    timeDriverPhase(
+        operation,
+        phase,
+        () -> {
+          action.run();
+          return null;
+        },
+        timerFailureFatal);
   }
 
   @Override
@@ -329,107 +375,182 @@ public class PostgresSlotDriver implements SlotDriver {
     return OptionalInt.empty();
   }
 
+  @Override
+  public Set<DriverCapability> capabilities() {
+    return Set.of(DriverCapability.EMPTY_POOL);
+  }
+
+  @Override
+  public void validateInstanceDeclaration(InstanceHandle instance) {
+    SlotDriver.super.validateInstanceDeclaration(instance);
+    PoolDeclarationValidator.validate(instance, properties.getMaxCapacity());
+  }
+
+  static boolean supportsPoolIdleTimeout(String version) {
+    if (version == null) {
+      return false;
+    }
+    String[] parts = version.trim().split("\\.");
+    if (parts.length != 3) {
+      return false;
+    }
+    try {
+      int major = Integer.parseInt(parts[0]);
+      int minor = Integer.parseInt(parts[1]);
+      int patch = Integer.parseInt(parts[2]);
+      return major > 1 || (major == 1 && minor > 26) || (major == 1 && minor == 26 && patch >= 2);
+    } catch (NumberFormatException e) {
+      return false;
+    }
+  }
+
+  static String readPgbouncerVersion(Connection connection) throws SQLException {
+    return connection
+        .unwrap(org.postgresql.PGConnection.class)
+        .getParameterStatus("pgbouncer.version");
+  }
+
+  private void validatePgbouncerVersion(InstanceHandle instance) {
+    String endpoint = instance.attributes().get(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE);
+    SlotCredentials credentials = instance.adminCredentials();
+    try (Connection connection =
+        DriverManager.getConnection(
+            endpoint,
+            credentials == null ? null : credentials.username(),
+            credentials == null ? null : credentials.password())) {
+      String version = readPgbouncerVersion(connection);
+      if (!supportsPoolIdleTimeout(version)) {
+        throw new BadRequestException(
+            SlotErrorCode.SPEC_FIELD_INVALID,
+            "instance "
+                + instance.name()
+                + " poolEndpoint must expose PgBouncer >= 1.26.2, got: "
+                + version);
+      }
+      log.info(
+          "[pg-driver] poolEndpoint version accepted: instance={}, pgbouncerVersion={}",
+          instance.name(),
+          version);
+    } catch (SQLException e) {
+      throw new InternalErrorException(
+          SystemErrorCode.CONFIGURATION_ERROR,
+          "instance " + instance.name() + " failed to read pgbouncer.version from poolEndpoint",
+          e);
+    }
+  }
+
   @SuppressWarnings("PMD.UseConcurrentHashMap")
   @Override
   public void prepareInstance(InstanceHandle instance) {
     List<String> extensions = properties.getExtensions();
+    for (String ext : extensions) {
+      extensionLiteral(ext);
+    }
+    if (Boolean.parseBoolean(instance.attributes().get(InstanceHandle.POOL_ENABLED_ATTRIBUTE))) {
+      validatePgbouncerVersion(instance);
+    }
     if (extensions.isEmpty()) {
+      connections.retainOnly(instance);
       log.info(
           "[pg-driver] instance preparation skipped (empty extension list): instance={}",
           instance.name());
       return;
     }
-    for (String ext : extensions) {
-      extensionLiteral(ext);
-    }
-    JdbcTemplate jdbc = connections.forInstance(instance);
-    List<Map<String, Object>> rows =
-        jdbc.queryForList(
-            "SELECT name, (installed_version IS NOT NULL) AS installed"
-                + " FROM pg_available_extensions"
-                + " WHERE name = ANY (string_to_array(?, ','))",
-            String.join(",", extensions));
-    Map<String, Boolean> installed = new LinkedHashMap<>();
-    for (Map<String, Object> row : rows) {
-      installed.put(String.valueOf(row.get("name")), Boolean.TRUE.equals(row.get("installed")));
-    }
-    for (String ext : extensions) {
-      if (!installed.containsKey(ext)) {
-        throw extensionNotAvailable(instance, ext);
+    PgInstanceConnections.ConnectionLease lease = connections.leaseInstance(instance);
+    try {
+      JdbcTemplate jdbc = lease.jdbc();
+      List<Map<String, Object>> rows =
+          jdbc.queryForList(
+              "SELECT name, (installed_version IS NOT NULL) AS installed"
+                  + " FROM pg_available_extensions"
+                  + " WHERE name = ANY (string_to_array(?, ','))",
+              String.join(",", extensions));
+      Map<String, Boolean> installed = new LinkedHashMap<>();
+      for (Map<String, Object> row : rows) {
+        installed.put(String.valueOf(row.get("name")), Boolean.TRUE.equals(row.get("installed")));
       }
-    }
-    if (extensions.stream().allMatch(installed::get)) {
-      log.info(
-          "[pg-driver] instance prepared (all {} extension(s) already installed): instance={}",
-          extensions.size(),
-          instance.name());
-      return;
-    }
-    long startNanos = System.nanoTime();
-    List<String> newlyInstalled =
-        jdbc.execute(
-            (ConnectionCallback<List<String>>)
-                conn -> {
-                  List<String> created = new ArrayList<>();
-                  String currentExt = null;
-                  try {
-                    conn.setAutoCommit(false);
-                    try (Statement st = conn.createStatement()) {
+      for (String ext : extensions) {
+        if (!installed.containsKey(ext)) {
+          throw extensionNotAvailable(instance, ext);
+        }
+      }
+      if (extensions.stream().allMatch(installed::get)) {
+        connections.retainOnly(instance);
+        log.info(
+            "[pg-driver] instance prepared (all {} extension(s) already installed): instance={}",
+            extensions.size(),
+            instance.name());
+        return;
+      }
+      long startNanos = System.nanoTime();
+      List<String> newlyInstalled =
+          jdbc.execute(
+              (ConnectionCallback<List<String>>)
+                  conn -> {
+                    List<String> created = new ArrayList<>();
+                    String currentExt = null;
+                    try {
+                      conn.setAutoCommit(false);
+                      try (Statement st = conn.createStatement()) {
 
-                      st.execute(
-                          "SELECT pg_advisory_xact_lock("
-                              + KAILASH_ADVISORY_NAMESPACE
-                              + ", "
-                              + EXTENSION_PREPARE_LOCK_PURPOSE
-                              + ")");
-                      Map<String, Boolean> lockedView = queryInstalled(conn, extensions);
-
-                      for (String ext : extensions) {
-                        if (!lockedView.containsKey(ext)) {
-                          throw extensionNotAvailable(instance, ext);
-                        }
-                      }
-                      for (String ext : extensions) {
-                        if (lockedView.get(ext)) {
-                          continue;
-                        }
-                        currentExt = ext;
                         st.execute(
-                            "CREATE EXTENSION IF NOT EXISTS "
-                                + extensionLiteral(ext)
-                                + " WITH SCHEMA public");
-                        created.add(ext);
-                      }
-                    }
-                    conn.commit();
-                    return created;
-                  } catch (SQLException | RuntimeException e) {
-                    rollbackQuietly(conn);
-                    if (currentExt != null) {
+                            "SELECT pg_advisory_xact_lock("
+                                + KAILASH_ADVISORY_NAMESPACE
+                                + ", "
+                                + EXTENSION_PREPARE_LOCK_PURPOSE
+                                + ")");
+                        Map<String, Boolean> lockedView = queryInstalled(conn, extensions);
 
-                      throw new InternalErrorException(
-                          SystemErrorCode.CONFIGURATION_ERROR,
-                          "instance "
-                              + instance.name()
-                              + " failed to install extension \""
-                              + currentExt
-                              + "\": "
-                              + e.getMessage()
-                              + " (admin account lacks privilege? extension not trusted? fix the instance or"
-                              + " kailash.plugin.pg.extensions)",
-                          e);
+                        for (String ext : extensions) {
+                          if (!lockedView.containsKey(ext)) {
+                            throw extensionNotAvailable(instance, ext);
+                          }
+                        }
+                        for (String ext : extensions) {
+                          if (lockedView.get(ext)) {
+                            continue;
+                          }
+                          currentExt = ext;
+                          st.execute(
+                              "CREATE EXTENSION IF NOT EXISTS "
+                                  + extensionLiteral(ext)
+                                  + " WITH SCHEMA public");
+                          created.add(ext);
+                        }
+                      }
+                      conn.commit();
+                      return created;
+                    } catch (SQLException | RuntimeException e) {
+                      rollbackQuietly(conn);
+                      if (currentExt != null) {
+
+                        throw new InternalErrorException(
+                            SystemErrorCode.CONFIGURATION_ERROR,
+                            "instance "
+                                + instance.name()
+                                + " failed to install extension \""
+                                + currentExt
+                                + "\": "
+                                + e.getMessage()
+                                + " (admin account lacks privilege? extension not trusted? fix the"
+                                + " instance or kailash.plugin.pg.extensions)",
+                            e);
+                      }
+                      throw e;
+                    } finally {
+                      restoreAutoCommit(conn);
                     }
-                    throw e;
-                  } finally {
-                    restoreAutoCommit(conn);
-                  }
-                });
-    log.info(
-        "[pg-driver] instance prepared: instance={}, extensions={}, newlyInstalled={}, took={}ms",
-        instance.name(),
-        extensions,
-        newlyInstalled,
-        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+                  });
+      connections.retainOnly(instance);
+      log.info(
+          "[pg-driver] instance prepared: instance={}, extensions={}, newlyInstalled={}, took={}ms",
+          instance.name(),
+          extensions,
+          newlyInstalled,
+          TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+    } finally {
+      lease.close();
+    }
   }
 
   private static BadRequestException extensionNotAvailable(InstanceHandle instance, String ext) {
@@ -464,8 +585,8 @@ public class PostgresSlotDriver implements SlotDriver {
 
   @Override
   public InstanceHealth probeInstanceHealth(InstanceHandle instance) {
-    try {
-      JdbcTemplate jdbc = connections.forProbe(instance);
+    try (PgInstanceConnections.ConnectionLease lease = connections.leaseProbe(instance)) {
+      JdbcTemplate jdbc = lease.jdbc();
       jdbc.queryForObject("SELECT 1", Integer.class);
       return InstanceHealth.up("SELECT 1 ok", collectGauges(instance, jdbc));
     } catch (DataAccessException e) {
@@ -502,25 +623,49 @@ public class PostgresSlotDriver implements SlotDriver {
     }
   }
 
-  private JdbcTemplate probeJdbc(Slot slot) {
+  private PgInstanceConnections.ConnectionLease probeJdbc(Slot slot) {
     InstanceDescriptor instance = slot.instance();
     if (instance == null) {
       throw new InternalErrorException(
           SystemErrorCode.ILLEGAL_STATE,
           "slot " + slot.slotId() + " has no bound instance (pre-instance-pool slot?)");
     }
-    return connections.forInstance(catalog.require(CATEGORY_ID, instance.name()));
+    return connections.leaseInstance(catalog.require(CATEGORY_ID, instance.name()));
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
+  @SuppressWarnings({
+    "PMD.AvoidSynchronizedStatement",
+    "PMD.NcssCount",
+    "PMD.CloseResource"
+  })
   @Override
   public AcquireResult acquire(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("acquire", req, "START", 0L, null);
+    if (req.poolResourceId() != null) {
+      try {
+        AcquireResult result = acquirePooledShell(req);
+        logLifecycle(
+            "acquire",
+            req,
+            result.resourceName(),
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+        return result;
+      } catch (RuntimeException | Error e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+        throw e;
+      }
+    }
     ShellSpec spec = req.spec();
 
     if (Boolean.FALSE.equals(spec.precreateResource())) {
       throw new BadRequestException(
           SlotErrorCode.SPEC_FIELD_INVALID,
-          "postgresql driver does not support precreateResource=false (acquire always creates an empty schema resource)");
+          "postgresql driver does not support precreateResource=false (acquire always creates an"
+              + " empty schema resource)");
     }
 
     if (spec.requestedCredentials() != null && spec.requestedCredentials().username() != null) {
@@ -529,7 +674,9 @@ public class PostgresSlotDriver implements SlotDriver {
 
     String suffix =
         spec.suffix() == null ? null : PgIdentifierValidator.validate(spec.suffix(), "suffix");
-    JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
+    PgInstanceConnections.ConnectionLease lease =
+        connections.leaseInstance(PgInstanceConnections.requireShellInstance(req));
+    JdbcTemplate jdbc = lease.jdbc();
 
     String tenantId = req.tenantId();
     boolean requestedCreds = spec.requestedCredentials() != null;
@@ -563,6 +710,8 @@ public class PostgresSlotDriver implements SlotDriver {
               return joined;
             });
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         GroupMembership joined = membershipRef.get();
         if (joined != null) {
           leaveGroupAfterFailure(req, joined, !joined.createAccount(), e);
@@ -581,11 +730,13 @@ public class PostgresSlotDriver implements SlotDriver {
             && roleAccountExists(jdbc, spec.requestedCredentials().username())) {
           throw new BadRequestException(
               SlotErrorCode.SPEC_FIELD_INVALID,
-              "requestedCredentials.username already exists on the instance (foreign or infrastructure"
-                  + " account): "
+              "requestedCredentials.username already exists on the instance (foreign or"
+                  + " infrastructure account): "
                   + spec.requestedCredentials().username());
         }
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         leaveGroupAfterFailure(req, membership, !newGroup, e);
         throw e;
       }
@@ -616,12 +767,13 @@ public class PostgresSlotDriver implements SlotDriver {
                       "CREATE ROLE "
                           + roleLiteral(membership.username())
                           + " LOGIN PASSWORD "
-                          + passwordLiteral(membership.password()));
+                          + passwordLiteral(membership.password())
+                          + " CONNECTION LIMIT 10");
 
                   ddl.add(
                       "GRANT "
                           + roleLiteral(membership.username())
-                          + " TO CURRENT_USER WITH SET TRUE");
+                          + " TO CURRENT_USER WITH SET TRUE, INHERIT FALSE");
                 }
 
                 ddl.add(
@@ -632,9 +784,9 @@ public class PostgresSlotDriver implements SlotDriver {
                 if (csp) {
 
                   ddl.add(
-                      "GRANT CREATE ON DATABASE \""
-                          + currentDatabase(jdbc)
-                          + "\" TO "
+                      "GRANT CREATE ON DATABASE "
+                          + databaseLiteral(currentDatabase(jdbc))
+                          + " TO "
                           + roleLiteral(membership.username()));
                 }
 
@@ -694,9 +846,13 @@ public class PostgresSlotDriver implements SlotDriver {
               }
             });
       } catch (DataAccessException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         rollbackAcquire(jdbc, progress, membership, req, e);
         throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
 
         rollbackAcquire(jdbc, progress, membership, req, e);
         throw e;
@@ -712,25 +868,37 @@ public class PostgresSlotDriver implements SlotDriver {
                     req.credentialGroupId(), req.slotId(), membership.password(), null);
               }
             });
-        log.info(
-            "[pg-driver] acquire ok: slotId={}, instance={}, role={}, schema={}",
-            req.slotId(),
-            req.instance().name(),
-            membership.username(),
-            progress.schema);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[pg-driver] acquire ok: slotId={}, instance={}, role={}, schema={}",
+              req.slotId(),
+              req.instance().name(),
+              membership.username(),
+              progress.schema);
+        }
+        PgInstanceAddress consumer = consumerAddress(req.instance(), address);
         PgConnection connection =
             new PgConnection(
                 "postgresql",
-                address.host(),
-                address.port(),
-                address.database(),
+                consumer.host(),
+                consumer.port(),
+                consumer.database(),
                 progress.schema + ",public",
-                address.parameters());
+                consumer.parameters());
+        logLifecycle(
+            "acquire",
+            req,
+            progress.schema,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
         return new AcquireResult(
             new SlotCredentials(membership.username(), membership.password(), null),
             progress.schema,
             connection);
       } catch (RuntimeException e) {
+        logLifecycle(
+            "acquire", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
         rollbackAcquire(jdbc, progress, membership, req, e);
         throw e;
       }
@@ -738,16 +906,181 @@ public class PostgresSlotDriver implements SlotDriver {
       if (groupLock != null) {
         groupLock.unlock();
       }
+      lease.close();
     }
+  }
+
+  private AcquireResult acquirePooledShell(ShellRequest req) {
+    ShellSpec spec = req.spec();
+    if (spec == null
+        || Boolean.FALSE.equals(spec.precreateResource())
+        || spec.requestedCredentials() != null) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "pooled PostgreSQL acquire requires precreateResource=true and no requestedCredentials");
+    }
+    if (req.poolGeneration() == null
+        || req.poolAttempt() == null
+        || req.poolAttempt() < 1
+        || req.poolNextSchema() == null
+        || req.poolNextRole() == null
+        || req.poolNextPassword() == null) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "pooled PostgreSQL acquire requires generation, positive attempt and complete next"
+              + " identity");
+    }
+    String schema = PgIdentifierValidator.validate(req.poolNextSchema(), "poolNextSchema");
+    String role = PgIdentifierValidator.validate(req.poolNextRole(), "poolNextRole");
+    AcquireResult result =
+        createPooledShell(
+                req.instance(),
+                schema,
+                role,
+                req.poolNextPassword(),
+                Boolean.TRUE.equals(spec.createSchemaPrivilege()))
+            .withPoolIdentity(req.poolResourceId(), req.poolGeneration(), req.poolAttempt());
+    timeDriverPhase(
+        "acquire",
+        "self-check",
+        () ->
+            verifyPooledShell(
+                req.instance(), result, Boolean.TRUE.equals(spec.createSchemaPrivilege())),
+        false);
+    return result;
+  }
+
+  private AcquireResult createPooledShell(
+      InstanceHandle instance, String schema, String role, String password, boolean csp) {
+    return createPooledShell(instance, schema, role, password, csp, false);
+  }
+
+  @SuppressWarnings("PMD.CloseResource")
+  private AcquireResult createPooledShell(
+      InstanceHandle instance,
+      String schema,
+      String role,
+      String password,
+      boolean csp,
+      boolean worker) {
+    PgInstanceConnections.ConnectionLease lease =
+        worker ? connections.leaseWorkerInstance(instance) : connections.leaseInstance(instance);
+    try {
+      return createPooledShell(instance, lease.jdbc(), schema, role, password, csp);
+    } finally {
+      lease.close();
+    }
+  }
+
+  private AcquireResult createPooledShell(
+      InstanceHandle instance,
+      JdbcTemplate jdbc,
+      String schema,
+      String role,
+      String password,
+      boolean csp) {
+    PgInstanceAddress address = PgInstanceAddress.parse(instance.endpoint());
+    List<String> ddl = new ArrayList<>();
+    ddl.add("CREATE SCHEMA \"" + schema + "\"");
+    ddl.add(
+        "CREATE ROLE "
+            + roleLiteral(role)
+            + " LOGIN PASSWORD "
+            + passwordLiteral(password)
+            + " CONNECTION LIMIT 10");
+    ddl.add("GRANT " + roleLiteral(role) + " TO CURRENT_USER WITH SET TRUE, INHERIT FALSE");
+    ddl.add("GRANT USAGE, CREATE ON SCHEMA \"" + schema + "\" TO " + roleLiteral(role));
+    if (csp) {
+      ddl.add(
+          "GRANT CREATE ON DATABASE "
+              + databaseLiteral(currentDatabase(jdbc))
+              + " TO "
+              + roleLiteral(role));
+    }
+    ddl.add(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
+            + schema
+            + "\" GRANT ALL ON TABLES TO "
+            + roleLiteral(role));
+    ddl.add(
+        "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
+            + schema
+            + "\" GRANT ALL ON SEQUENCES TO "
+            + roleLiteral(role));
+    ReentrantLock databaseLock = csp ? databaseLockFor(instance) : null;
+    if (databaseLock != null) {
+      databaseLock.lock();
+    }
+    try {
+      timeDriverPhase(
+          "acquire",
+          "schema",
+          () ->
+              jdbc.execute(
+                  (ConnectionCallback<Void>)
+                      connection -> {
+                        try {
+                          connection.setAutoCommit(false);
+                          try (Statement statement = connection.createStatement()) {
+                            statement.execute(String.join(";\n", ddl));
+                            if (csp) {
+                              verifyDatabaseCreatePrivilege(connection, role);
+                            }
+                          }
+                          connection.commit();
+                          return null;
+                        } catch (SQLException | RuntimeException e) {
+                          rollbackQuietly(connection);
+                          throw e;
+                        } finally {
+                          restoreAutoCommit(connection);
+                        }
+                      }));
+    } catch (DataAccessException e) {
+      throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
+    } finally {
+      if (databaseLock != null) {
+        databaseLock.unlock();
+      }
+    }
+    PgInstanceAddress consumer = consumerAddress(instance, address);
+    PgConnection connection =
+        new PgConnection(
+            "postgresql",
+            consumer.host(),
+            consumer.port(),
+            consumer.database(),
+            schema + ",public",
+            consumer.parameters());
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] pooled shell created: instance={}, role={}, schema={}",
+          instance.name(),
+          role,
+          schema);
+    }
+    return new AcquireResult(new SlotCredentials(role, password, null), schema, connection);
+  }
+
+  static PgInstanceAddress consumerAddress(InstanceHandle instance, PgInstanceAddress management) {
+    String poolEndpoint = instance.attributes().get(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE);
+    return poolEndpoint == null || poolEndpoint.isBlank()
+        ? management
+        : PgInstanceAddress.parse(poolEndpoint);
   }
 
   @Override
   @SuppressFBWarnings(
       value = "SQL_NONCONSTANT_STRING_PASSED_TO_EXECUTE",
       justification =
-          "Schema name is validated by PgIdentifierValidator; seedSql is arbitrary client SQL and must be executed by statement.execute")
+          "Schema name is validated by PgIdentifierValidator; seedSql is arbitrary client SQL and"
+              + " must be executed by statement.execute")
   public void provision(SeedRequest req, SeedPayload payload) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("provision", req, "START", 0L, null);
     if (payload == null) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     if (!(payload instanceof PgSeedPayload pgSeed)) {
@@ -757,6 +1090,8 @@ public class PostgresSlotDriver implements SlotDriver {
     }
     List<String> sqls = pgSeed.seedSql();
     if (sqls.isEmpty()) {
+      logLifecycle(
+          "provision", req, "SUCCESS", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, null);
       return;
     }
     String schema = PgIdentifierValidator.validate(req.resourceName(), "resourceName");
@@ -768,36 +1103,72 @@ public class PostgresSlotDriver implements SlotDriver {
       for (String sql : sqls) {
         stmt.execute(sql);
       }
-      log.info(
-          "[pg-driver] provision slotId={}, schema={}, seedSqlCount={}, identity=slot",
-          req.slotId(),
-          schema,
-          sqls.size());
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[pg-driver] provision slotId={}, schema={}, seedSqlCount={}, identity=slot",
+            req.slotId(),
+            schema,
+            sqls.size());
+      }
     } catch (SQLException e) {
+      logLifecycle(
+          "provision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
       log.error(
-          "[pg-driver] provision failed, slotId={}, schema={}, seedSqlCount={}",
+          "[pg-driver] provision failed, slotId={}, schema={}, seedSqlCount={}, sqlState={}",
           req.slotId(),
           schema,
           sqls.size(),
-          e);
+          e.getSQLState());
 
       if ("42501".equals(e.getSQLState())) {
         throw new InternalErrorException(
             SlotErrorCode.PROVISION_FAILED,
             "seedSql executed as the slot role (least privilege); statement denied with 42501"
-                + " (permission denied) — admin-level statements such as CREATE EXTENSION go through"
-                + " the KAILASH_PLUGIN_PG_EXTENSIONS preinstall list, installed once at agent"
-                + " startup (changing the list requires an agent restart); cause: "
-                + e.getMessage(),
-            e);
+                + " (permission denied) — admin-level statements such as CREATE EXTENSION go"
+                + " through the KAILASH_PLUGIN_PG_EXTENSIONS preinstall list, installed once at"
+                + " agent startup (changing the list requires an agent restart)");
       }
-      throw new InternalErrorException(SlotErrorCode.PROVISION_FAILED, e);
+      throw new InternalErrorException(
+          SlotErrorCode.PROVISION_FAILED, "seedSql failed with SQLSTATE=" + e.getSQLState());
     }
   }
 
-  @SuppressWarnings("PMD.AvoidSynchronizedStatement")
+  @SuppressWarnings({
+    "PMD.AvoidSynchronizedStatement",
+    "PMD.CloseResource"
+  })
   @Override
   public void deprovision(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
+    if (req.poolAction() == PoolAction.RECYCLE || req.poolAction() == PoolAction.DISCARD) {
+      throw new InternalErrorException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "pooled PostgreSQL "
+              + req.poolAction()
+              + " must use deprovisionPool, resourceId="
+              + req.poolResourceId());
+    }
+    if (req.poolResourceId() != null) {
+      try {
+        deprovisionPooled(req);
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+        return;
+      } catch (RuntimeException | Error e) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            e);
+        throw e;
+      }
+    }
     String resourceName = req.resourceName();
     String slotId = req.slotId();
 
@@ -807,25 +1178,27 @@ public class PostgresSlotDriver implements SlotDriver {
       if (req.credentialGroupId() != null) {
         groupMembership.leave(req.credentialGroupId(), slotId, false);
       } else {
-        log.info(
-            "[pg-driver] deprovision skipped: request carries only the acquire placeholder; no addressable resource in this request, slotId={}, resourceName={}",
-            slotId,
-            resourceName);
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[pg-driver] deprovision skipped: request carries only the acquire placeholder; no"
+                  + " addressable resource in this request, slotId={}, resourceName={}",
+              slotId,
+              resourceName);
+        }
       }
+      logLifecycle(
+          "deprovision",
+          req,
+          "SUCCESS",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          null);
       return;
     }
     String schema = PgIdentifierValidator.validate(resourceName, "resourceName");
     String username = requireSlotUsername(req);
-    JdbcTemplate jdbc = connections.forInstance(PgInstanceConnections.requireShellInstance(req));
-    try {
-      timeDriverPhase(
-          "deprovision",
-          "schema",
-          () -> jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE"));
-    } catch (DataAccessException e) {
-      log.error("[pg-driver] deprovision failed, slotId={}, schema={}", req.slotId(), schema, e);
-      throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
-    }
+    PgInstanceConnections.ConnectionLease lease =
+        connections.leaseInstance(PgInstanceConnections.requireShellInstance(req));
+    JdbcTemplate jdbc = lease.jdbc();
 
     ReentrantLock groupLock = groupLockFor(req.instance(), req.tenantId(), username);
     groupLock.lock();
@@ -843,73 +1216,501 @@ public class PostgresSlotDriver implements SlotDriver {
                 false);
         groupEmpty = result.last();
       } catch (NotFoundException groupMissing) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "FAILURE",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            groupMissing);
 
-        log.info(
-            "[pg-driver] deprovision group-row-missing recovery: role={}, idempotent DROP ROLE IF EXISTS",
-            username);
-        try {
-          timeDriverPhase(
-              "deprovision",
-              "credentials",
-              () -> dropRoleIdempotently(jdbc, username, req.instance()));
-        } catch (DataAccessException e) {
-          log.error(
-              "[pg-driver] deprovision group-row-missing recovery DROP ROLE failed: role={}",
+        groupEmpty = true;
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[pg-driver] deprovision group-row-missing recovery before revoke: role={}, schema={},"
+                  + " treating as last member",
               username,
-              e);
-          throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
+              schema);
         }
-        return;
       }
       if (groupEmpty) {
-        try {
-
-          timeDriverPhase(
-              "deprovision",
-              "credentials",
-              () -> dropRoleIdempotently(jdbc, username, req.instance()));
-        } catch (DataAccessException e) {
-
-          log.error(
-              "[pg-driver] deprovision DROP ROLE failed (orphan role may remain, manual cleanup needed): role={}",
-              username,
-              e);
-          throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
-        }
+        timeDriverPhase(
+            "deprovision", "revoke", () -> revokeAndTerminateBackends(jdbc, username, schema));
       }
+      timeDriverPhase(
+          "deprovision",
+          "schema",
+          () -> jdbc.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE"));
+      if (groupEmpty) {
+
+        timeDriverPhase(
+            "deprovision",
+            "credentials",
+            () -> dropRoleAfterBackendsGone(jdbc, username, req.instance()));
+      }
+    } catch (DataAccessException e) {
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      log.error("[pg-driver] deprovision failed, slotId={}, schema={}", req.slotId(), schema, e);
+      throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
     } finally {
       groupLock.unlock();
+      lease.close();
     }
-    log.info(
-        "[pg-driver] deprovision ok: slotId={}, role={}, schema={}",
-        req.slotId(),
-        username,
-        schema);
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] deprovision ok: slotId={}, role={}, schema={}",
+          req.slotId(),
+          username,
+          schema);
+    }
+  }
+
+  @SuppressWarnings("PMD.NPathComplexity")
+  private AcquireResult deprovisionPooled(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    PoolAction action = req.poolAction();
+    if (action == null) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "pooled deprovision requires poolAction, resourceId=" + req.poolResourceId());
+    }
+    if (req.poolGeneration() == null
+        || req.poolGeneration() < 0
+        || req.poolAttempt() == null
+        || req.poolAttempt() < 1) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "pooled deprovision requires non-negative generation and positive attempt");
+    }
+    if (action == PoolAction.RECYCLE
+        && (req.poolNextSchema() == null
+            || req.poolNextRole() == null
+            || req.poolNextPassword() == null)) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "RECYCLE requires the complete next-generation identity");
+    }
+    String schema =
+        req.resourceName() == null
+            ? null
+            : PgIdentifierValidator.validate(req.resourceName(), "resourceName");
+    String role = req.slotUsername();
+    if (role == null && schema != null) {
+      throw new SystemException(
+          SystemErrorCode.ILLEGAL_STATE,
+          "pooled deprovision cannot locate current role for resource " + req.poolResourceId());
+    }
+    InstanceHandle cleanupInstance = cleanupInstance(req);
+    boolean worker = action != PoolAction.REVOKE || Boolean.TRUE.equals(req.poolWorker());
+    PgInstanceConnections.ConnectionLease cleanupLease =
+        worker
+            ? connections.leaseWorkerInstance(cleanupInstance)
+            : connections.leaseInstance(cleanupInstance);
+    try {
+      if (action == PoolAction.REVOKE) {
+        JdbcTemplate jdbc = cleanupLease.jdbc();
+        timeDriverPhase(
+            "deprovision", "revoke", () -> revokeAndTerminateBackends(jdbc, role, schema), false);
+        logPoolAction(action, req, schema, (System.nanoTime() - lifecycleStartedAt) / 1_000_000L);
+        return null;
+      }
+      JdbcTemplate cleanup = cleanupLease.jdbc();
+      if (role != null) {
+        timeDriverPhase(
+            action.name(),
+            "revoke",
+            () -> revokeAndTerminateBackends(cleanup, role, schema),
+            false);
+        timeDriverPhase(
+            action.name(), "drop-schema", () -> dropSchemaWithLockTimeout(cleanup, schema));
+        timeDriverPhase(
+            action.name(),
+            "drop-role",
+            () -> dropRoleAfterBackendsGone(cleanup, role, cleanupInstance));
+      }
+      if (action == PoolAction.DISCARD
+          && req.poolNextSchema() == null
+          && req.poolNextRole() == null
+          && req.poolNextPassword() == null) {
+        logPoolAction(action, req, schema, (System.nanoTime() - lifecycleStartedAt) / 1_000_000L);
+        return null;
+      }
+      String nextSchema = PgIdentifierValidator.validate(req.poolNextSchema(), "poolNextSchema");
+      String nextRole = PgIdentifierValidator.validate(req.poolNextRole(), "poolNextRole");
+      dropPoolIdentity(cleanupInstance, nextSchema, nextRole, action);
+      if (!Objects.equals(cleanupInstance.endpoint(), req.instance().endpoint())) {
+        dropPoolIdentity(req.instance(), nextSchema, nextRole, action);
+      }
+      if (action == PoolAction.DISCARD) {
+        logPoolAction(action, req, schema, (System.nanoTime() - lifecycleStartedAt) / 1_000_000L);
+        return null;
+      }
+      boolean sameInstance = Objects.equals(cleanupInstance.endpoint(), req.instance().endpoint());
+      AcquireResult result =
+          (sameInstance
+                  ? createPooledShell(
+                      req.instance(),
+                      cleanup,
+                      nextSchema,
+                      nextRole,
+                      req.poolNextPassword(),
+                      Boolean.TRUE.equals(req.spec().createSchemaPrivilege()))
+                  : createPooledShell(
+                      req.instance(),
+                      nextSchema,
+                      nextRole,
+                      req.poolNextPassword(),
+                      Boolean.TRUE.equals(req.spec().createSchemaPrivilege()),
+                      true))
+              .withPoolIdentity(req.poolResourceId(), req.poolGeneration(), req.poolAttempt());
+      timeDriverPhase(
+          action.name(),
+          "self-check",
+          () -> {
+            if (sameInstance) {
+              verifyPooledShell(
+                  req.instance(),
+                  cleanup,
+                  result,
+                  Boolean.TRUE.equals(req.spec().createSchemaPrivilege()));
+            } else {
+              verifyPooledShell(
+                  req.instance(),
+                  result,
+                  Boolean.TRUE.equals(req.spec().createSchemaPrivilege()),
+                  true);
+            }
+          },
+          false);
+      logPoolAction(action, req, nextSchema, (System.nanoTime() - lifecycleStartedAt) / 1_000_000L);
+      return result;
+    } catch (DataAccessException e) {
+      log.error(
+          "[pg-driver] pooled {} failed, resourceId={}, role={}, schema={}",
+          action,
+          req.poolResourceId(),
+          role,
+          schema,
+          e);
+      throw new InternalErrorException(SlotErrorCode.DEPROVISION_FAILED, e);
+    } finally {
+      cleanupLease.close();
+      if (!cleanupInstance.equals(req.instance())) {
+        connections.evict(cleanupInstance);
+      }
+    }
+  }
+
+  @Override
+  public AcquireResult deprovisionPool(ShellRequest req) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("deprovision", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return deprovisionPooled(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "deprovision", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "deprovision",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
+  }
+
+  @SuppressWarnings("PMD.UseConcurrentHashMap")
+  private static InstanceHandle cleanupInstance(ShellRequest req) {
+    InstanceHandle current = req.instance();
+    String endpoint =
+        req.poolPrepareEndpoint() == null ? current.endpoint() : req.poolPrepareEndpoint();
+    Map<String, String> attributes = new LinkedHashMap<>(current.attributes());
+    if (req.poolPreparePoolEndpoint() != null) {
+      attributes.put(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE, req.poolPreparePoolEndpoint());
+    }
+    return new InstanceHandle(
+        current.name(),
+        current.category(),
+        current.version(),
+        endpoint,
+        current.managementUrl(),
+        current.adminCredentials(),
+        attributes);
+  }
+
+  private void logPoolAction(PoolAction action, ShellRequest req, String schema, long durationMs) {
+    logLifecycle(action.name(), req, schema, "SUCCESS", durationMs, null);
+  }
+
+  private void dropPoolIdentity(
+      InstanceHandle instance, String schema, String role, PoolAction action) {
+    try (PgInstanceConnections.ConnectionLease lease = connections.leaseWorkerInstance(instance)) {
+      JdbcTemplate jdbc = lease.jdbc();
+      timeDriverPhase(
+          action.name(),
+          "next-revoke",
+          () -> revokeAndTerminateBackends(jdbc, role, schema),
+          false);
+      timeDriverPhase(action.name(), "next-schema", () -> dropSchemaWithLockTimeout(jdbc, schema));
+      timeDriverPhase(
+          action.name(), "next-role", () -> dropRoleAfterBackendsGone(jdbc, role, instance));
+    }
+  }
+
+  private static void dropSchemaWithLockTimeout(JdbcTemplate jdbc, String schema) {
+    if (schema == null) {
+      return;
+    }
+    String validated = PgIdentifierValidator.validate(schema, "schema");
+    jdbc.execute(
+        (ConnectionCallback<Void>)
+            connection -> {
+              try {
+                connection.setAutoCommit(false);
+                try (Statement statement = connection.createStatement()) {
+                  statement.execute("SET LOCAL lock_timeout = '5s'");
+                  statement.execute("DROP SCHEMA IF EXISTS \"" + validated + "\" CASCADE");
+                }
+                connection.commit();
+                return null;
+              } catch (SQLException | RuntimeException e) {
+                rollbackQuietly(connection);
+                throw e;
+              } finally {
+                restoreAutoCommit(connection);
+              }
+            });
+  }
+
+  private void verifyPooledShell(
+      InstanceHandle instance, AcquireResult result, boolean databaseCreate) {
+    verifyPooledShell(instance, result, databaseCreate, false);
+  }
+
+  private void verifyPooledShell(
+      InstanceHandle instance, AcquireResult result, boolean databaseCreate, boolean worker) {
+    try (PgInstanceConnections.ConnectionLease lease =
+        worker ? connections.leaseWorkerInstance(instance) : connections.leaseInstance(instance)) {
+      verifyPooledShell(instance, lease.jdbc(), result, databaseCreate);
+    }
+  }
+
+  private void verifyPooledShell(
+      InstanceHandle instance, JdbcTemplate admin, AcquireResult result, boolean databaseCreate) {
+    String poolEndpoint = instance.attributes().get(InstanceHandle.POOL_ENDPOINT_ATTRIBUTE);
+    if (poolEndpoint == null || poolEndpoint.isBlank()) {
+      throw new BadRequestException(
+          SlotErrorCode.SPEC_FIELD_INVALID,
+          "pooled PostgreSQL operation requires instance poolEndpoint");
+    }
+    PgInstanceAddress.parse(poolEndpoint);
+    String selfCheckUrl =
+        Objects.requireNonNull(
+            ((PgConnection) result.connection()).deriveUrls(null).get("jdbc"),
+            "pooled connection JDBC URL is missing");
+    String role = result.credentials().username();
+    String schema = result.resourceName();
+    try (Connection connection =
+        DriverManager.getConnection(selfCheckUrl, role, result.credentials().password())) {
+      connection.setAutoCommit(false);
+      long backendPid;
+      try {
+        try (Statement statement = connection.createStatement()) {
+          statement.execute("SET LOCAL lock_timeout = '5s'");
+          try (ResultSet rs = statement.executeQuery("SELECT pg_backend_pid()")) {
+            if (!rs.next()) {
+              throw new InternalErrorException(
+                  SlotErrorCode.DEPROVISION_FAILED, "self-check backend pid missing");
+            }
+            backendPid = rs.getLong(1);
+          }
+          try (ResultSet rs = statement.executeQuery("SELECT 1")) {
+            if (!rs.next() || rs.getInt(1) != 1) {
+              throw new InternalErrorException(
+                  SlotErrorCode.DEPROVISION_FAILED, "poolEndpoint SELECT 1 failed");
+            }
+          }
+          try (ResultSet rs = statement.executeQuery("SELECT current_user, current_schema()")) {
+            if (!rs.next() || !role.equals(rs.getString(1)) || !schema.equals(rs.getString(2))) {
+              throw new InternalErrorException(
+                  SlotErrorCode.DEPROVISION_FAILED, "poolEndpoint identity/search_path mismatch");
+            }
+          }
+          try (ResultSet rs =
+              statement.executeQuery(
+                  "SELECT has_schema_privilege(current_user, current_schema(), 'USAGE,CREATE')")) {
+            if (!rs.next() || !rs.getBoolean(1)) {
+              throw new InternalErrorException(
+                  SlotErrorCode.DEPROVISION_FAILED, "schema privilege self-check failed");
+            }
+          }
+          if (databaseCreate) {
+            try (ResultSet rs =
+                statement.executeQuery(
+                    "SELECT has_database_privilege(current_user, current_database(), 'CREATE')")) {
+              if (!rs.next() || !rs.getBoolean(1)) {
+                throw new InternalErrorException(
+                    SlotErrorCode.DEPROVISION_FAILED, "database privilege self-check failed");
+              }
+            }
+          }
+        }
+        connection.commit();
+      } catch (SQLException | RuntimeException e) {
+        rollbackQuietly(connection);
+        throw e;
+      }
+      long settings =
+          Objects.requireNonNull(
+              admin.queryForObject(
+                  "SELECT count(*) FROM pg_db_role_setting WHERE setrole = ?::regrole",
+                  Long.class,
+                  role),
+              "role setting count is null");
+      long otherBackends =
+          Objects.requireNonNull(
+              admin.queryForObject(
+                  "SELECT count(*) FROM pg_stat_activity WHERE usename = ? AND pid <> ?",
+                  Long.class,
+                  role,
+                  backendPid),
+              "backend count is null");
+      Long prepared = admin.queryForObject("SHOW max_prepared_transactions", Long.class);
+      if (settings != 0 || otherBackends != 0 || prepared == null || prepared != 0) {
+        throw new InternalErrorException(
+            SlotErrorCode.DEPROVISION_FAILED,
+            "pooled self-check rejected resource: roleSettings="
+                + settings
+                + ", otherBackends="
+                + otherBackends
+                + ", maxPreparedTransactions="
+                + prepared);
+      }
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[pg-driver] pooled self-check passed: resource={}, role={}, schema={},"
+                + " databaseCreate={}",
+            result.poolResourceId(),
+            role,
+            schema,
+            databaseCreate);
+      }
+    } catch (SQLException e) {
+      throw new InternalErrorException(
+          SlotErrorCode.DEPROVISION_FAILED, "poolEndpoint self-check connection failed", e);
+    }
   }
 
   @Override
   public String snapshot(ShellRequest req) {
-    return snapshotManager.snapshot(req);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("snapshot", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return snapshotManager.snapshot(req);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "snapshot", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "snapshot",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(SeedRequest req, String snapshotRef) {
-    snapshotManager.restoreSameNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshotManager.restoreSameNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreSameNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreSameNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public void restoreSameNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreSameNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreSameNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(ShellRequest req, String snapshotRef) {
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
 
+    logLifecycle(
+        "restoreCrossNamespace",
+        req,
+        "SUCCESS",
+        (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+        null);
   }
 
   @Override
   public void restoreCrossNamespace(SeedRequest req, String snapshotRef) {
-    snapshotManager.restoreCrossNamespace(req, snapshotRef);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("restoreCrossNamespace", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      snapshotManager.restoreCrossNamespace(req, snapshotRef);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "restoreCrossNamespace",
+          req,
+          "FAILURE",
+          (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+          e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "restoreCrossNamespace",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
@@ -920,17 +1721,78 @@ public class PostgresSlotDriver implements SlotDriver {
 
   @Override
   public ProbeResult.HealthProbe probeHealth(Slot slot) {
-    return PgProbe.health(probeJdbc(slot), slot);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeHealth", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      try (PgInstanceConnections.ConnectionLease lease = probeJdbc(slot)) {
+        return PgProbe.health(lease.jdbc(), slot);
+      }
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeHealth", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeHealth",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.LogsProbe probeLogs(ShellRequest req, int page, int size, String query) {
-    return PgProbe.logs(req.slotId(), page, size, query);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeLogs", req, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      return PgProbe.logs(req.slotId(), page, size, query);
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeLogs", req, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeLogs",
+            req,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   @Override
   public ProbeResult.StatsProbe probeStats(Slot slot) {
-    return PgProbe.stats(probeJdbc(slot), slot);
+    long lifecycleStartedAt = System.nanoTime();
+    logLifecycle("probeStats", slot, "START", 0L, null);
+    boolean lifecycleFailed = false;
+    try {
+      try (PgInstanceConnections.ConnectionLease lease = probeJdbc(slot)) {
+        return PgProbe.stats(lease.jdbc(), slot);
+      }
+    } catch (RuntimeException | Error e) {
+      lifecycleFailed = true;
+      logLifecycle(
+          "probeStats", slot, "FAILURE", (System.nanoTime() - lifecycleStartedAt) / 1_000_000L, e);
+      throw e;
+    } finally {
+      if (!lifecycleFailed) {
+        logLifecycle(
+            "probeStats",
+            slot,
+            "SUCCESS",
+            (System.nanoTime() - lifecycleStartedAt) / 1_000_000L,
+            null);
+      }
+    }
   }
 
   private static String currentDatabase(JdbcTemplate jdbc) {
@@ -970,10 +1832,9 @@ public class PostgresSlotDriver implements SlotDriver {
 
   private static boolean roleHoldsDatabasePrivilege(JdbcTemplate jdbc, String username) {
     return !jdbc.queryForList(
-            "SELECT 1 FROM pg_database d"
-                + " WHERE d.datname = current_database()"
-                + " AND EXISTS (SELECT 1 FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a"
-                + " WHERE a.grantee = (SELECT oid FROM pg_roles WHERE rolname = ?))",
+            "SELECT 1 FROM pg_database d WHERE d.datname = current_database() AND EXISTS (SELECT 1"
+                + " FROM aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a WHERE"
+                + " a.grantee = (SELECT oid FROM pg_roles WHERE rolname = ?))",
             String.class,
             username)
         .isEmpty();
@@ -991,17 +1852,156 @@ public class PostgresSlotDriver implements SlotDriver {
         .isEmpty();
   }
 
-  private static void dropRoleIdempotently(
-      JdbcTemplate jdbc, String username, InstanceHandle instance) {
-    boolean roleExists =
-        !jdbc.queryForList("SELECT rolname FROM pg_roles WHERE rolname = ?", String.class, username)
-            .isEmpty();
-    if (!roleExists) {
-      jdbc.execute("DROP ROLE IF EXISTS " + roleLiteral(username));
+  static void revokeAndTerminateBackends(JdbcTemplate jdbc, String role, String schema) {
+    String validatedSchema = PgIdentifierValidator.validate(schema, "schema");
+    if (!roleAccountExists(jdbc, role)) {
+      if (log.isDebugEnabled()) {
+        log.debug(
+            "[pg-driver] revoke skipped because role is absent: role={}, schema={}",
+            role,
+            validatedSchema);
+      }
       return;
     }
+    boolean schemaExists =
+        !jdbc.queryForList(
+                "SELECT 1 FROM pg_namespace WHERE nspname = ?", String.class, validatedSchema)
+            .isEmpty();
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] revoke prepare: role={}, schema={}, roleExists=true, schemaExists={}",
+          role,
+          validatedSchema,
+          schemaExists);
+    }
+    jdbc.execute(
+        (ConnectionCallback<Void>)
+            connection -> {
+              try {
+                connection.setAutoCommit(false);
+                try (Statement statement = connection.createStatement()) {
+                  statement.execute("ALTER ROLE " + roleLiteral(role) + " NOLOGIN");
+                  if (schemaExists) {
+                    statement.execute(
+                        "REVOKE ALL PRIVILEGES ON SCHEMA \""
+                            + validatedSchema
+                            + "\" FROM "
+                            + roleLiteral(role));
+                  }
+                }
+                connection.commit();
+                return null;
+              } catch (SQLException | RuntimeException e) {
+                rollbackQuietly(connection);
+                throw e;
+              } finally {
+                restoreAutoCommit(connection);
+              }
+            });
 
-    boolean holdsDatabasePrivilege = roleHoldsDatabasePrivilege(jdbc, username);
+    List<Long> backendPids =
+        jdbc.queryForList("SELECT pid FROM pg_stat_activity WHERE usename = ?", Long.class, role);
+    int terminateCalls = 0;
+    if (!backendPids.isEmpty()) {
+      jdbc.execute(
+          (ConnectionCallback<Void>)
+              connection -> {
+                try {
+                  connection.setAutoCommit(false);
+                  try (Statement statement = connection.createStatement()) {
+
+                    statement.execute("SET LOCAL ROLE " + roleLiteral(role));
+                    try (PreparedStatement terminate =
+                        connection.prepareStatement("SELECT pg_terminate_backend(?::integer)")) {
+                      for (Long backendPid : backendPids) {
+                        terminate.setLong(1, backendPid);
+                        try (ResultSet ignored = terminate.executeQuery()) {
+                          if (!ignored.next()) {
+                            throw new InternalErrorException(
+                                SlotErrorCode.DEPROVISION_FAILED,
+                                "pg_terminate_backend returned no row for pid=" + backendPid);
+                          }
+                        }
+                      }
+                    }
+                  }
+                  connection.commit();
+                  return null;
+                } catch (SQLException | RuntimeException e) {
+                  rollbackQuietly(connection);
+                  throw e;
+                } finally {
+                  restoreAutoCommit(connection);
+                }
+              });
+      terminateCalls = backendPids.size();
+    }
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] backend termination requested: role={}, found={}, terminateCalls={}",
+          role,
+          backendPids.size(),
+          terminateCalls);
+    }
+
+    long deadline =
+        System.nanoTime() + TimeUnit.SECONDS.toNanos(BACKEND_TERMINATION_TIMEOUT_SECONDS);
+    long remaining = roleBackendCount(jdbc, role);
+    while (remaining > 0) {
+      if (System.nanoTime() >= deadline) {
+        log.error(
+            "[pg-driver] role backend termination timed out: role={}, remaining={},"
+                + " timeoutSeconds={}",
+            role,
+            remaining,
+            BACKEND_TERMINATION_TIMEOUT_SECONDS);
+        throw new InternalErrorException(
+            SlotErrorCode.DEPROVISION_FAILED,
+            "role backend termination timed out: role="
+                + role
+                + ", remaining="
+                + remaining
+                + ", timeoutSeconds="
+                + BACKEND_TERMINATION_TIMEOUT_SECONDS);
+      }
+      try {
+        Thread.sleep(BACKEND_TERMINATION_POLL_MILLIS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new InternalErrorException(
+            SlotErrorCode.DEPROVISION_FAILED,
+            "interrupted while waiting for role backends to terminate: role=" + role,
+            e);
+      }
+      remaining = roleBackendCount(jdbc, role);
+    }
+    if (log.isDebugEnabled()) {
+      log.debug(
+          "[pg-driver] role backends confirmed gone: role={}, remaining=0, timeoutSeconds={}",
+          role,
+          BACKEND_TERMINATION_TIMEOUT_SECONDS);
+    }
+  }
+
+  private static long roleBackendCount(JdbcTemplate jdbc, String role) {
+    return Objects.requireNonNull(
+        jdbc.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = ?", Long.class, role),
+        "role backend count query returned null");
+  }
+
+  static void dropRoleAfterBackendsGone(JdbcTemplate jdbc, String role, InstanceHandle instance) {
+    boolean roleExists = roleAccountExists(jdbc, role);
+    if (!roleExists) {
+      jdbc.execute("DROP ROLE IF EXISTS " + roleLiteral(role));
+      return;
+    }
+    if (roleBackendCount(jdbc, role) > 0) {
+      throw new InternalErrorException(
+          SlotErrorCode.DEPROVISION_FAILED, "cannot drop role while backends remain: role=" + role);
+    }
+
+    boolean holdsDatabasePrivilege = roleHoldsDatabasePrivilege(jdbc, role);
     String database = holdsDatabasePrivilege ? currentDatabase(jdbc) : null;
 
     ReentrantLock databaseLock = holdsDatabasePrivilege ? databaseLockFor(instance) : null;
@@ -1015,20 +2015,23 @@ public class PostgresSlotDriver implements SlotDriver {
                 try {
                   connection.setAutoCommit(false);
                   try (Statement statement = connection.createStatement()) {
+                    statement.execute("SET LOCAL lock_timeout = '5s'");
                     if (holdsDatabasePrivilege) {
                       statement.execute(
-                          "REVOKE ALL PRIVILEGES ON DATABASE \""
-                              + database
-                              + "\" FROM "
-                              + roleLiteral(username));
+                          "REVOKE ALL PRIVILEGES ON DATABASE "
+                              + databaseLiteral(database)
+                              + " FROM "
+                              + roleLiteral(role));
                     }
 
                     statement.execute(
-                        "GRANT " + roleLiteral(username) + " TO CURRENT_USER WITH SET TRUE");
-                    statement.execute("SET ROLE " + roleLiteral(username));
-                    statement.execute("DROP OWNED BY " + roleLiteral(username) + " CASCADE");
+                        "GRANT "
+                            + roleLiteral(role)
+                            + " TO CURRENT_USER WITH SET TRUE, INHERIT FALSE");
+                    statement.execute("SET ROLE " + roleLiteral(role));
+                    statement.execute("DROP OWNED BY " + roleLiteral(role) + " CASCADE");
                     statement.execute("RESET ROLE");
-                    statement.execute("DROP ROLE IF EXISTS " + roleLiteral(username));
+                    statement.execute("DROP ROLE IF EXISTS " + roleLiteral(role));
                   }
                   connection.commit();
                   return null;
@@ -1062,10 +2065,15 @@ public class PostgresSlotDriver implements SlotDriver {
     if (extension == null || !extension.matches("^[a-z][a-z0-9_]*$")) {
       throw new BadRequestException(
           SlotErrorCode.SPEC_FIELD_INVALID,
-          "invalid extension name (PG extension name rule: lowercase letter first, then lowercase letters/digits/underscores): "
+          "invalid extension name (PG extension name rule: lowercase letter first, then lowercase"
+              + " letters/digits/underscores): "
               + extension);
     }
     return "\"" + extension + "\"";
+  }
+
+  private static String databaseLiteral(String database) {
+    return "\"" + database.replace("\"", "\"\"") + "\"";
   }
 
   private static String roleLiteral(String username) {
@@ -1147,7 +2155,8 @@ public class PostgresSlotDriver implements SlotDriver {
     boolean accountCreated = progress.roleCreated || !membership.createAccount();
     if (progress.schemaCreated || progress.roleCreated || membership.shared()) {
       log.error(
-          "[pg-driver] acquire failed, rolling back: role={}, schema={}, createAccount={}, schemaCreated={}, roleCreated={}",
+          "[pg-driver] acquire failed, rolling back: role={}, schema={}, createAccount={},"
+              + " schemaCreated={}, roleCreated={}",
           membership.username(),
           progress.schema,
           membership.createAccount(),
@@ -1162,38 +2171,64 @@ public class PostgresSlotDriver implements SlotDriver {
           progress.schema,
           cause);
     }
+    boolean deleteRole;
+    if (membership.shared()) {
+      try {
+        deleteRole =
+            groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated).last()
+                && accountCreated;
+      } catch (NotFoundException missingGroup) {
+        deleteRole = accountCreated;
+        if (log.isDebugEnabled()) {
+          log.debug(
+              "[pg-driver] acquire rollback group-row-missing before revoke: role={}, schema={},"
+                  + " accountCreated={}, deleteRole={}",
+              membership.username(),
+              progress.schema,
+              accountCreated,
+              deleteRole);
+        }
+      } catch (RuntimeException leaveFailure) {
+        log.error(
+            "[pg-driver] acquire rollback leave failed (slot count may remain elevated, manual"
+                + " cleanup needed): slotId={}, credentialGroupId={}",
+            req.slotId(),
+            req.credentialGroupId(),
+            leaveFailure);
+        suppressSecondary(cause, leaveFailure);
+        return;
+      }
+    } else {
+      deleteRole = progress.roleCreated;
+    }
+
+    if (deleteRole) {
+      try {
+        revokeAndTerminateBackends(jdbc, membership.username(), progress.schema);
+      } catch (RuntimeException cleanupFailure) {
+        log.error(
+            "[pg-driver] acquire rollback revoke or terminate failed (role and schema may remain,"
+                + " manual cleanup needed): role={}, schema={}",
+            membership.username(),
+            progress.schema,
+            cleanupFailure);
+        suppressSecondary(cause, cleanupFailure);
+        return;
+      }
+    }
     if (progress.schemaCreated) {
       try {
         jdbc.execute("DROP SCHEMA IF EXISTS \"" + progress.schema + "\" CASCADE");
       } catch (RuntimeException cleanupFailure) {
         log.error(
-            "[pg-driver] acquire rollback delete schema failed (orphan schema may remain, manual cleanup needed): schema={}",
+            "[pg-driver] acquire rollback delete schema failed (orphan schema may remain, manual"
+                + " cleanup needed): schema={}",
             progress.schema,
             cleanupFailure);
         suppressSecondary(cause, cleanupFailure);
       }
     }
-    if (!membership.shared()) {
-      if (progress.roleCreated) {
-        dropRoleAfterRollback(jdbc, membership.username(), req.instance(), cause);
-      }
-      return;
-    }
-    boolean last;
-    try {
-      last = groupMembership.leave(req.credentialGroupId(), req.slotId(), accountCreated).last();
-    } catch (NotFoundException missingGroup) {
-      last = true;
-    } catch (RuntimeException leaveFailure) {
-      log.error(
-          "[pg-driver] acquire rollback leave failed (slot count may remain elevated, manual cleanup needed): slotId={}, credentialGroupId={}",
-          req.slotId(),
-          req.credentialGroupId(),
-          leaveFailure);
-      suppressSecondary(cause, leaveFailure);
-      return;
-    }
-    if (last && accountCreated) {
+    if (deleteRole) {
       dropRoleAfterRollback(jdbc, membership.username(), req.instance(), cause);
     }
   }
@@ -1221,10 +2256,11 @@ public class PostgresSlotDriver implements SlotDriver {
   private static void dropRoleAfterRollback(
       JdbcTemplate jdbc, String role, InstanceHandle instance, RuntimeException cause) {
     try {
-      dropRoleIdempotently(jdbc, role, instance);
+      dropRoleAfterBackendsGone(jdbc, role, instance);
     } catch (RuntimeException cleanupFailure) {
       log.error(
-          "[pg-driver] acquire rollback delete role failed (orphan role may remain, manual cleanup needed): role={}",
+          "[pg-driver] acquire rollback delete role failed (orphan role may remain, manual cleanup"
+              + " needed): role={}",
           role,
           cleanupFailure);
       suppressSecondary(cause, cleanupFailure);
@@ -1236,5 +2272,156 @@ public class PostgresSlotDriver implements SlotDriver {
     if (cause != secondary) {
       cause.addSuppressed(secondary);
     }
+  }
+
+  private void logLifecycle(
+      String operation,
+      ShellRequest req,
+      String resourceName,
+      String outcome,
+      long durationMs,
+      Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        resourceName,
+        req.poolResourceId(),
+        req.poolGeneration(),
+        req.poolAction(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, ShellRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.poolResourceId(),
+        req.poolGeneration(),
+        req.poolAction(),
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, SeedRequest req, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        req.slotId(),
+        req.instance() == null ? null : req.instance().name(),
+        req.resourceName(),
+        req.poolResourceId(),
+        req.poolGeneration(),
+        null,
+        req.requestId(),
+        req.operationId(),
+        req.agentId(),
+        req.poolAttempt(),
+        durationMs,
+        failure);
+  }
+
+  private void logLifecycle(
+      String operation, Slot slot, String outcome, long durationMs, Throwable failure) {
+    logLifecycle(
+        operation,
+        outcome,
+        slot.slotId(),
+        slot.instance() == null ? null : slot.instance().name(),
+        slot.resourceName(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        slot.instance() == null ? null : slot.instance().agentId(),
+        null,
+        durationMs,
+        failure);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  private void logLifecycle(
+      String operation,
+      String outcome,
+      String slotId,
+      String instanceName,
+      String resourceName,
+      String poolResourceId,
+      Long poolGeneration,
+      PoolAction poolAction,
+      String requestId,
+      String operationId,
+      String agentId,
+      Long attempt,
+      long durationMs,
+      Throwable failure) {
+    if (failure == null) {
+      log.info(
+          "[pg-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} poolResourceId={} poolGeneration={} poolAction={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          poolResourceId,
+          poolGeneration,
+          poolAction,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome);
+    } else {
+      log.error(
+          "[pg-driver] lifecycle operation={} category={} slotId={} instanceName={}"
+              + " resourceName={} poolResourceId={} poolGeneration={} poolAction={} requestId={} operationId={} agentId={} attempt={} durationMs={} outcome={} errorType={} errorReason={}",
+          operation,
+          CATEGORY_ID,
+          slotId,
+          instanceName,
+          resourceName,
+          poolResourceId,
+          poolGeneration,
+          poolAction,
+          requestId,
+          operationId,
+          agentId,
+          attempt,
+          durationMs,
+          outcome,
+          failure.getClass().getSimpleName(),
+          safeFailureReason(failure));
+    }
+  }
+
+  private static String safeFailureReason(Throwable failure) {
+    if (failure instanceof BaseException base) {
+      return base.getCode();
+    }
+    if (failure instanceof SQLException sql && sql.getSQLState() != null) {
+      return sql.getSQLState();
+    }
+    if (failure instanceof UnsupportedOperationException) {
+      return "unsupported_operation";
+    }
+    return "unclassified";
   }
 }

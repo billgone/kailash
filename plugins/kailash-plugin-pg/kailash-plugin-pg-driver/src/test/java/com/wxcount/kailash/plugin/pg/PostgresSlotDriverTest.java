@@ -79,6 +79,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -89,6 +90,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PostgresSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PostgresSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String SLOT_ID = "slot-aaaabbbbccccddddeeeeffff00001111";
 
@@ -143,6 +148,17 @@ class PostgresSlotDriverTest {
 
   private Logger driverLogger;
 
+  private void stubBackendsGone() {
+    when(jdbc.queryForList(
+            eq("SELECT pid FROM pg_stat_activity WHERE usename = ?"), eq(Long.class), anyString()))
+        .thenReturn(List.of());
+    when(jdbc.queryForObject(
+            eq("SELECT count(*) FROM pg_stat_activity WHERE usename = ?"),
+            eq(Long.class),
+            anyString()))
+        .thenReturn(0L);
+  }
+
   private void stubRoleExists() {
     when(jdbc.queryForList(
             eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), anyString()))
@@ -179,6 +195,7 @@ class PostgresSlotDriverTest {
     jdbc = mock(JdbcTemplate.class);
 
     when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn(DATABASE);
+    stubBackendsGone();
 
     when(jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity", Long.class)).thenReturn(3L);
     when(jdbc.queryForObject("SHOW max_connections", String.class)).thenReturn("100");
@@ -388,7 +405,7 @@ class PostgresSlotDriverTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
             meterRegistry);
 
     assertThat(twoPoolDriver.probeInstanceHealth(INSTANCE_HANDLE).up()).isTrue();
@@ -640,7 +657,8 @@ class PostgresSlotDriverTest {
     assertThat(ddl).hasSize(6);
     assertThat(ddl[0]).isEqualTo("CREATE SCHEMA \"" + schema + "\"");
     assertThat(ddl[1]).startsWith("CREATE ROLE \"" + role + "\" LOGIN PASSWORD E'");
-    assertThat(ddl[2]).isEqualTo("GRANT \"" + role + "\" TO CURRENT_USER WITH SET TRUE");
+    assertThat(ddl[2])
+        .isEqualTo("GRANT \"" + role + "\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE");
     assertThat(ddl[3])
         .isEqualTo("GRANT USAGE, CREATE ON SCHEMA \"" + schema + "\" TO \"" + role + "\"");
     assertThat(ddl[4])
@@ -704,6 +722,20 @@ class PostgresSlotDriverTest {
     assertThat(ddl).contains("GRANT CREATE ON DATABASE \"" + DATABASE + "\" TO \"" + role + "\"");
 
     verify(lastVerifyPs).setString(1, role);
+  }
+
+  @Test
+  void acquire_createSchemaPrivilegeTrue_escapesDatabaseIdentifier() throws Exception {
+    String databaseWithQuote = "kailash\"db";
+    when(jdbc.queryForObject("SELECT current_database()", String.class))
+        .thenReturn(databaseWithQuote);
+    Slot slot = newSlot(SLOT_ID, "placeholder");
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), Boolean.TRUE);
+
+    driver.acquire(shell(slot, spec));
+
+    assertThat(runAcquireCallback(true))
+        .contains("GRANT CREATE ON DATABASE \"kailash\"\"db\" TO \"ku_" + DERIVED_HEX + "\"");
   }
 
   @Test
@@ -1016,6 +1048,31 @@ class PostgresSlotDriverTest {
   }
 
   @Test
+  void acquire_invalidEndpointAfterGroupJoin_leavesGroupAndRethrows() {
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+    spec.setRequestedCredentials(new SlotCredentials("u1", "p1", null));
+    driver.acquire(shellWithGroup(newSlot(SLOT_ID, "placeholder"), spec, INSTANCE_HANDLE));
+    InstanceHandle invalid =
+        new InstanceHandle(
+            INSTANCE_HANDLE.name(),
+            INSTANCE_HANDLE.category(),
+            INSTANCE_HANDLE.version(),
+            "not-a-jdbc-url",
+            null,
+            INSTANCE_HANDLE.adminCredentials(),
+            INSTANCE_HANDLE.attributes());
+
+    assertThatThrownBy(
+            () ->
+                driver.acquire(
+                    shellWithGroup(
+                        newSlot("slot-bbbbccccddddeeeeffff00001111aaaabbbb", "placeholder"),
+                        spec,
+                        invalid)))
+        .isInstanceOf(com.wxcount.common.exception.BadRequestException.class);
+  }
+
+  @Test
   void acquire_existingGroupPasswordMismatch_throwsBadRequest() {
     Slot slot1 = newSlot(SLOT_ID, "placeholder");
     PgSlotSpec spec1 = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
@@ -1036,8 +1093,8 @@ class PostgresSlotDriverTest {
     assertThat(ddl)
         .containsExactly(
             "CREATE SCHEMA \"" + schema + "\"",
-            "CREATE ROLE \"u1\" LOGIN PASSWORD E'p1'",
-            "GRANT \"u1\" TO CURRENT_USER WITH SET TRUE",
+            "CREATE ROLE \"u1\" LOGIN PASSWORD E'p1' CONNECTION LIMIT 10",
+            "GRANT \"u1\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE",
             "GRANT USAGE, CREATE ON SCHEMA \"" + schema + "\" TO \"u1\"",
             "ALTER DEFAULT PRIVILEGES IN SCHEMA \"" + schema + "\" GRANT ALL ON TABLES TO \"u1\"",
             "ALTER DEFAULT PRIVILEGES IN SCHEMA \""
@@ -1070,18 +1127,130 @@ class PostgresSlotDriverTest {
 
   @Test
   void acquire_commitFailure_newGroup_rollsBackSchemaAndRole() throws SQLException {
+    String role = "ku_" + DERIVED_HEX;
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+
+    when(jdbc.queryForList(
+            eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), eq(role)))
+        .thenReturn(List.<String>of(), List.of(role));
+    when(jdbc.queryForList(
+            eq("SELECT 1 FROM pg_namespace WHERE nspname = ?"), eq(String.class), eq(schema)))
+        .thenReturn(List.of("1"));
+    Connection connection = failingConnection(false, false, false, true);
+    Statement statement = mock(Statement.class);
+    when(connection.createStatement()).thenReturn(statement);
+    List<String> executedSql = new java.util.ArrayList<>();
+    when(statement.execute(anyString()))
+        .thenAnswer(
+            invocation -> {
+              executedSql.add(invocation.getArgument(0));
+              return false;
+            });
+    AtomicInteger commits = new AtomicInteger();
+    doAnswer(
+            invocation -> {
+              if (commits.incrementAndGet() == 1) {
+                throw new SQLException("commit failed");
+              }
+              return null;
+            })
+        .when(connection)
+        .commit();
+    stubExecuteCallbackToRun(connection);
     Slot slot = newSlot(SLOT_ID, "placeholder");
     PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
-    stubExecuteCallbackCommitFailure();
 
     assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
         .isInstanceOf(InternalErrorException.class);
 
-    String schema = "kg_" + DERIVED_HEX + "_it_x";
-    InOrder ordered = inOrder(jdbc);
+    InOrder ordered = inOrder(connection, statement, jdbc);
     ordered.verify(jdbc).execute(any(ConnectionCallback.class));
+    org.mockito.ArgumentCaptor<ConnectionCallback<?>> revokeCb =
+        org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
+    ordered.verify(jdbc).execute(revokeCb.capture());
+    ordered.verify(statement).execute("ALTER ROLE \"" + role + "\" NOLOGIN");
+    ordered
+        .verify(statement)
+        .execute("REVOKE ALL PRIVILEGES ON SCHEMA \"" + schema + "\" FROM \"" + role + "\"");
+    ordered.verify(connection).commit();
+    ordered
+        .verify(jdbc)
+        .queryForList("SELECT pid FROM pg_stat_activity WHERE usename = ?", Long.class, role);
     ordered.verify(jdbc).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
-    ordered.verify(jdbc).execute("DROP ROLE IF EXISTS \"ku_" + DERIVED_HEX + "\"");
+    org.mockito.ArgumentCaptor<ConnectionCallback<?>> dropRoleCb =
+        org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
+    ordered.verify(jdbc).execute(dropRoleCb.capture());
+    assertThat(executedSql)
+        .containsSubsequence(
+            "ALTER ROLE \"" + role + "\" NOLOGIN",
+            "REVOKE ALL PRIVILEGES ON SCHEMA \"" + schema + "\" FROM \"" + role + "\"",
+            "GRANT \"" + role + "\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE",
+            "SET ROLE \"" + role + "\"",
+            "DROP OWNED BY \"" + role + "\" CASCADE",
+            "RESET ROLE",
+            "DROP ROLE IF EXISTS \"" + role + "\"");
+  }
+
+  @Test
+  void acquire_commitFailure_revokeFailure_skipsSchemaAndRoleDrop() throws SQLException {
+    String role = "ku_" + DERIVED_HEX;
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+    when(jdbc.queryForList(
+            eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), eq(role)))
+        .thenReturn(List.<String>of(), List.of(role));
+    when(jdbc.queryForList(
+            eq("SELECT 1 FROM pg_namespace WHERE nspname = ?"), eq(String.class), eq(schema)))
+        .thenReturn(List.of("1"));
+
+    Connection acquireConnection = failingConnection(false, false, false, true);
+    AtomicInteger commits = new AtomicInteger();
+    doAnswer(
+            invocation -> {
+              if (commits.incrementAndGet() == 1) {
+                throw new SQLException("commit failed");
+              }
+              return null;
+            })
+        .when(acquireConnection)
+        .commit();
+    Connection revokeConnection = mock(Connection.class);
+    Statement revokeStatement = mock(Statement.class);
+    when(revokeConnection.createStatement()).thenReturn(revokeStatement);
+    when(revokeStatement.execute(anyString())).thenThrow(new SQLException("revoke failed"));
+    AtomicInteger callbackCount = new AtomicInteger();
+    when(jdbc.execute(any(ConnectionCallback.class)))
+        .thenAnswer(
+            invocation -> {
+              ConnectionCallback<?> callback = invocation.getArgument(0);
+              Connection selected =
+                  callbackCount.incrementAndGet() == 1 ? acquireConnection : revokeConnection;
+              try {
+                return callback.doInConnection(selected);
+              } catch (SQLException e) {
+                throw new UncategorizedSQLException("execute", "rollback", e);
+              }
+            });
+    Slot slot = newSlot(SLOT_ID, "placeholder");
+    PgSlotSpec spec = new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null);
+
+    assertThatThrownBy(() -> driver.acquire(shell(slot, spec)))
+        .isInstanceOfSatisfying(
+            InternalErrorException.class,
+            e -> {
+              assertThat(e.getErrorCode()).isEqualTo(SlotErrorCode.PROVISION_FAILED);
+              assertThat(e.getCause()).isInstanceOf(DataAccessException.class);
+              assertThat(e.getCause().getSuppressed())
+                  .anySatisfy(
+                      suppressed ->
+                          assertThat(suppressed)
+                              .isInstanceOf(DataAccessException.class)
+                              .hasMessageContaining("revoke failed"));
+            });
+    verify(jdbc, times(2)).execute(any(ConnectionCallback.class));
+    verify(jdbc, never()).execute(startsWith("DROP SCHEMA"));
+    verify(jdbc, never()).execute(startsWith("DROP ROLE"));
+    verify(jdbc, never())
+        .queryForList("SELECT pid FROM pg_stat_activity WHERE usename = ?", Long.class, role);
   }
 
   @Test
@@ -1202,7 +1371,16 @@ class PostgresSlotDriverTest {
 
   private void stubExecuteCallbackCommitFailure() throws SQLException {
     Connection connection = failingConnection(false, false, false, true);
-    doThrow(new SQLException("commit failed")).when(connection).commit();
+    AtomicInteger commits = new AtomicInteger();
+    doAnswer(
+            invocation -> {
+              if (commits.incrementAndGet() == 1) {
+                throw new SQLException("commit failed");
+              }
+              return null;
+            })
+        .when(connection)
+        .commit();
     stubExecuteCallbackToRun(connection);
   }
 
@@ -1607,31 +1785,128 @@ class PostgresSlotDriverTest {
 
   @Test
   void deprovision_dropRoleTransactionFailure_rollsBackAndWraps() throws SQLException {
-    Slot acquired = newSlot(SLOT_ID, "placeholder");
-    AcquireResult out =
-        driver.acquire(shell(acquired, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null)));
-    Slot provisioned =
+    String role = "ku_" + DERIVED_HEX;
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+    Slot slot =
         new Slot(
             SLOT_ID,
             "postgresql",
-            out.resourceName(),
+            schema,
             null,
             null,
-            out.credentials(),
+            new SlotCredentials(role, "slot-pass", null),
             SlotStatus.PROVISIONED,
             null,
             null,
             null,
             null,
             INSTANCE);
-
-    stubSpecificRoleExists("ku_" + DERIVED_HEX);
-    when(jdbc.queryForList(contains("pg_database"), eq(String.class), anyString()))
+    stubSpecificRoleExists(role);
+    when(jdbc.queryForList(
+            eq("SELECT 1 FROM pg_namespace WHERE nspname = ?"), eq(String.class), eq(schema)))
+        .thenReturn(List.of("1"));
+    when(jdbc.queryForList(contains("pg_database"), eq(String.class), eq(role)))
         .thenReturn(List.of("x"));
-    stubExecuteCallbackToRun(true, false, false, true);
+    String databaseWithQuote = "kailash\"db";
+    when(jdbc.queryForObject("SELECT current_database()", String.class))
+        .thenReturn(databaseWithQuote);
 
-    assertThatThrownBy(() -> driver.deprovision(shell(provisioned)))
-        .isInstanceOf(InternalErrorException.class);
+    Connection revokeConnection = mock(Connection.class);
+    Statement revokeStatement = mock(Statement.class);
+    when(revokeConnection.createStatement()).thenReturn(revokeStatement);
+    List<String> revokeSql = new java.util.ArrayList<>();
+    when(revokeStatement.execute(anyString()))
+        .thenAnswer(
+            invocation -> {
+              revokeSql.add(invocation.getArgument(0));
+              return false;
+            });
+
+    Connection dropConnection = mock(Connection.class);
+    Statement dropStatement = mock(Statement.class);
+    when(dropConnection.createStatement()).thenReturn(dropStatement);
+    List<String> dropSql = new java.util.ArrayList<>();
+    when(dropStatement.execute(anyString()))
+        .thenAnswer(
+            invocation -> {
+              String sql = invocation.getArgument(0);
+              dropSql.add(sql);
+              if (sql.startsWith("GRANT ")) {
+                throw new SQLException("drop role transaction failed");
+              }
+              return false;
+            });
+
+    AtomicInteger callbackCount = new AtomicInteger();
+    when(jdbc.execute(any(ConnectionCallback.class)))
+        .thenAnswer(
+            invocation -> {
+              ConnectionCallback<?> callback = invocation.getArgument(0);
+              Connection connection =
+                  callbackCount.incrementAndGet() == 1 ? revokeConnection : dropConnection;
+              try {
+                return callback.doInConnection(connection);
+              } catch (SQLException e) {
+                throw new UncategorizedSQLException("execute", "deprovision", e);
+              }
+            });
+
+    assertThatThrownBy(() -> driver.deprovision(shell(slot)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasCauseInstanceOf(DataAccessException.class);
+
+    assertThat(revokeSql)
+        .containsExactly(
+            "ALTER ROLE \"" + role + "\" NOLOGIN",
+            "REVOKE ALL PRIVILEGES ON SCHEMA \"" + schema + "\" FROM \"" + role + "\"");
+    assertThat(dropSql)
+        .containsExactly(
+            "SET LOCAL lock_timeout = '5s'",
+            "REVOKE ALL PRIVILEGES ON DATABASE \"kailash\"\"db\" FROM \"" + role + "\"",
+            "GRANT \"" + role + "\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE");
+    verify(revokeConnection).commit();
+    verify(dropConnection).rollback();
+    verify(dropConnection).setAutoCommit(true);
+  }
+
+  @Test
+  void deprovision_revokeCommitsBeforeBackendLookup() throws SQLException {
+    String role = "ku_" + DERIVED_HEX;
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+    Slot slot =
+        new Slot(
+            SLOT_ID,
+            "postgresql",
+            schema,
+            null,
+            null,
+            new SlotCredentials(role, "slot-pass", null),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
+    stubSpecificRoleExists(role);
+    when(jdbc.queryForList(
+            eq("SELECT 1 FROM pg_namespace WHERE nspname = ?"), eq(String.class), eq(schema)))
+        .thenReturn(List.of("1"));
+    Connection connection = mock(Connection.class);
+    Statement statement = mock(Statement.class);
+    when(connection.createStatement()).thenReturn(statement);
+    stubExecuteCallbackToRun(connection);
+
+    driver.deprovision(shell(slot));
+
+    InOrder ordered = inOrder(connection, statement, jdbc);
+    ordered.verify(statement).execute("ALTER ROLE \"" + role + "\" NOLOGIN");
+    ordered
+        .verify(statement)
+        .execute("REVOKE ALL PRIVILEGES ON SCHEMA \"" + schema + "\" FROM \"" + role + "\"");
+    ordered.verify(connection).commit();
+    ordered
+        .verify(jdbc)
+        .queryForList("SELECT pid FROM pg_stat_activity WHERE usename = ?", Long.class, role);
   }
 
   @Test
@@ -1736,10 +2011,21 @@ class PostgresSlotDriverTest {
 
     stubRoleExists();
 
+    String schema = "kg_" + DERIVED_HEX + "_it_x";
+    when(jdbc.queryForList(
+            eq("SELECT 1 FROM pg_namespace WHERE nspname = ?"), eq(String.class), eq(schema)))
+        .thenReturn(List.of("1"));
+    org.mockito.Mockito.clearInvocations(jdbc);
     driver.deprovision(shell(provisioned));
 
-    String schema = "kg_" + DERIVED_HEX + "_it_x";
     InOrder ordered = inOrder(jdbc);
+    org.mockito.ArgumentCaptor<ConnectionCallback<?>> revokeCb =
+        org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
+    ordered.verify(jdbc).execute(revokeCb.capture());
+    assertThat(runConnectionCallback(revokeCb.getValue()))
+        .containsExactly(
+            "ALTER ROLE \"ku_" + DERIVED_HEX + "\" NOLOGIN",
+            "REVOKE ALL PRIVILEGES ON SCHEMA \"" + schema + "\" FROM \"ku_" + DERIVED_HEX + "\"");
     ordered.verify(jdbc).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
 
     org.mockito.ArgumentCaptor<ConnectionCallback<?>> cb =
@@ -1747,7 +2033,8 @@ class PostgresSlotDriverTest {
     ordered.verify(jdbc).execute(cb.capture());
     assertThat(runConnectionCallback(cb.getValue()))
         .containsExactly(
-            "GRANT \"ku_" + DERIVED_HEX + "\" TO CURRENT_USER WITH SET TRUE",
+            "SET LOCAL lock_timeout = '5s'",
+            "GRANT \"ku_" + DERIVED_HEX + "\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE",
             "SET ROLE \"ku_" + DERIVED_HEX + "\"",
             "DROP OWNED BY \"ku_" + DERIVED_HEX + "\" CASCADE",
             "RESET ROLE",
@@ -1815,10 +2102,11 @@ class PostgresSlotDriverTest {
                 INSTANCE)));
     org.mockito.ArgumentCaptor<ConnectionCallback<?>> cb =
         org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
-    verify(jdbc, org.mockito.Mockito.times(3)).execute(cb.capture());
+    verify(jdbc, org.mockito.Mockito.times(4)).execute(cb.capture());
     assertThat(runConnectionCallback(cb.getValue()))
         .containsExactly(
-            "GRANT \"u1\" TO CURRENT_USER WITH SET TRUE",
+            "SET LOCAL lock_timeout = '5s'",
+            "GRANT \"u1\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE",
             "SET ROLE \"u1\"",
             "DROP OWNED BY \"u1\" CASCADE",
             "RESET ROLE",
@@ -1826,7 +2114,7 @@ class PostgresSlotDriverTest {
   }
 
   @Test
-  void deprovision_dropSchemaFailure_leavesGroupStateUntouched() {
+  void deprovision_dropSchemaFailure_afterLeaveDoesNotRestoreMembership() {
     Slot acquired = newSlot(SLOT_ID, "placeholder");
     AcquireResult out =
         driver.acquire(shell(acquired, new PgSlotSpec("it_x", new PgSeedSpec(List.of()), null)));
@@ -1851,7 +2139,7 @@ class PostgresSlotDriverTest {
 
     verify(jdbc, never()).execute(startsWith("DROP ROLE"));
     assertThat(phaseTimer("deprovision", "schema", "failure").count()).isEqualTo(1);
-    assertThat(findPhaseTimer("deprovision", "credentials", "success")).isNull();
+    assertThat(phaseTimer("deprovision", "credentials", "success").count()).isEqualTo(1);
     assertThat(findPhaseTimer("deprovision", "credentials", "failure")).isNull();
 
     doNothing().when(jdbc).execute(startsWith("DROP SCHEMA"));
@@ -1983,13 +2271,19 @@ class PostgresSlotDriverTest {
     driver.deprovision(shell(slot));
 
     InOrder ordered = inOrder(jdbc);
+    org.mockito.ArgumentCaptor<ConnectionCallback<?>> revokeCb =
+        org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
+    ordered.verify(jdbc).execute(revokeCb.capture());
+    assertThat(runConnectionCallback(revokeCb.getValue()))
+        .containsExactly("ALTER ROLE \"group-user\" NOLOGIN");
     ordered.verify(jdbc).execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
     org.mockito.ArgumentCaptor<ConnectionCallback<?>> cb2 =
         org.mockito.ArgumentCaptor.forClass(ConnectionCallback.class);
     ordered.verify(jdbc).execute(cb2.capture());
     assertThat(runConnectionCallback(cb2.getValue()))
         .containsExactly(
-            "GRANT \"group-user\" TO CURRENT_USER WITH SET TRUE",
+            "SET LOCAL lock_timeout = '5s'",
+            "GRANT \"group-user\" TO CURRENT_USER WITH SET TRUE, INHERIT FALSE",
             "SET ROLE \"group-user\"",
             "DROP OWNED BY \"group-user\" CASCADE",
             "RESET ROLE",
@@ -1998,7 +2292,8 @@ class PostgresSlotDriverTest {
 
   @Test
   void deprovision_groupMissingRecovery_dropRoleFails_throwsDeprovisionFailed() {
-    doThrow(new DataAccessException("drop role boom") {})
+    doReturn(null)
+        .doThrow(new DataAccessException("revoke boom") {})
         .when(jdbc)
         .execute(any(ConnectionCallback.class));
     stubSpecificRoleExists("group-user");
@@ -2055,7 +2350,7 @@ class PostgresSlotDriverTest {
             event -> {
               assertThat(event.getLevel()).isEqualTo(Level.INFO);
               assertThat(event.getFormattedMessage())
-                  .contains("no addressable resource")
+                  .contains("outcome=SUCCESS")
                   .contains(SLOT_ID)
                   .contains(resourceName);
             });
@@ -2167,13 +2462,27 @@ class PostgresSlotDriverTest {
 
   @Test
   void snapshot_returnsPgSnapPrefixedRef() throws Exception {
-    Slot slot = newSlot("s-snap", "tenant_snap");
+    Slot slot =
+        new Slot(
+            "s-snap",
+            "postgresql",
+            "tenant_snap",
+            null,
+            null,
+            new SlotCredentials("u1", "p1", null),
+            SlotStatus.PROVISIONED,
+            null,
+            null,
+            null,
+            null,
+            INSTANCE);
 
     DataSource dataSource = mock(DataSource.class);
     Connection connection = mock(Connection.class);
     PGConnection pgConnection = mock(PGConnection.class);
     when(jdbc.getDataSource()).thenReturn(dataSource);
     when(dataSource.getConnection()).thenReturn(connection);
+    when(connection.createStatement()).thenReturn(mock(Statement.class));
     when(connection.unwrap(PGConnection.class)).thenReturn(pgConnection);
     when(pgConnection.getCopyAPI()).thenReturn(mock(CopyManager.class));
 
@@ -2189,7 +2498,7 @@ class PostgresSlotDriverTest {
             req -> {
               throw new IllegalStateException("seed connection not expected");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
             meterRegistry);
 
     String ref = dumpStubDriver.snapshot(shell(slot));

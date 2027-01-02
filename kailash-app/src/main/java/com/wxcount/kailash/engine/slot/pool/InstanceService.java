@@ -19,6 +19,7 @@ import com.wxcount.kailash.engine.placement.service.PlacementInputs;
 import com.wxcount.kailash.engine.slot.repository.CredentialGroupRepository;
 import com.wxcount.kailash.engine.slot.repository.InstanceEntity;
 import com.wxcount.kailash.engine.slot.repository.InstanceRepository;
+import com.wxcount.kailash.engine.slot.repository.PgPoolResourceRepository;
 import com.wxcount.kailash.engine.slot.repository.SlotRepository;
 import com.wxcount.kailash.engine.slot.service.CategoryEnablement;
 import com.wxcount.kailash.engine.tenant.repository.TenantEntity;
@@ -52,11 +53,14 @@ import org.springframework.stereotype.Service;
 @SuppressWarnings("PMD.CouplingBetweenObjects")
 public class InstanceService {
 
+  private static final String POSTGRESQL_CATEGORY = "postgresql";
+
   public static final String STALE_DETAIL_PREFIX = "agent down";
 
   private final InstanceRepository instanceRepository;
   private final SpecModuleRegistry specModules;
   private final SlotRepository slotRepository;
+  private final PgPoolResourceRepository pgPoolResourceRepository;
   private final CredentialGroupRepository groupRepository;
   private final CategoryEnablement enablement;
   private final PlacementInputs placementInputs;
@@ -66,6 +70,7 @@ public class InstanceService {
       InstanceRepository instanceRepository,
       SpecModuleRegistry specModules,
       SlotRepository slotRepository,
+      PgPoolResourceRepository pgPoolResourceRepository,
       CredentialGroupRepository groupRepository,
       CategoryEnablement enablement,
       PlacementInputs placementInputs,
@@ -73,6 +78,7 @@ public class InstanceService {
     this.instanceRepository = instanceRepository;
     this.specModules = specModules;
     this.slotRepository = slotRepository;
+    this.pgPoolResourceRepository = pgPoolResourceRepository;
     this.groupRepository = groupRepository;
     this.enablement = enablement;
     this.placementInputs = placementInputs;
@@ -87,12 +93,184 @@ public class InstanceService {
       String managementUrl,
       Integer capacity,
       List<String> supportedVersions) {
+    validateAgentInstance(
+        category,
+        name,
+        version,
+        endpoint,
+        managementUrl,
+        capacity,
+        supportedVersions,
+        null,
+        null,
+        null,
+        null,
+        false);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public void validateAgentInstance(
+      String category,
+      String name,
+      String version,
+      String endpoint,
+      String managementUrl,
+      Integer capacity,
+      List<String> supportedVersions,
+      List<String> capabilities,
+      com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+              .PoolDeclaration
+          pool,
+      String poolEndpoint,
+      Integer pgPoolSize,
+      boolean emptyPoolEnabled) {
+    validateAgentInstance(
+        category,
+        name,
+        version,
+        endpoint,
+        managementUrl,
+        capacity,
+        supportedVersions,
+        capabilities,
+        pool,
+        poolEndpoint,
+        pgPoolSize,
+        null,
+        emptyPoolEnabled);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public void validateAgentInstance(
+      String category,
+      String name,
+      String version,
+      String endpoint,
+      String managementUrl,
+      Integer capacity,
+      List<String> supportedVersions,
+      List<String> capabilities,
+      com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+              .PoolDeclaration
+          pool,
+      String poolEndpoint,
+      Integer pgPoolSize,
+      Integer pgWorkerPoolSize,
+      boolean emptyPoolEnabled) {
     requireKnownCategory(category);
     requireSupportedVersion(category, version, supportedVersions);
     requireCapacityAtLeastOne(category, capacity);
     EndpointGuard.check(endpoint);
     requireEndpointShapeIfDeclared(category, name, endpoint);
     checkManagementUrlIfPresent(managementUrl);
+    validateCapabilities(capabilities);
+    validatePoolMetadata(
+        name, capabilities, pool, poolEndpoint, pgPoolSize, pgWorkerPoolSize, emptyPoolEnabled);
+  }
+
+  private static void validateCapabilities(List<String> capabilities) {
+    if (capabilities == null) {
+      return;
+    }
+    Set<String> unique = new HashSet<>();
+    for (String capability : capabilities) {
+      if (!"EMPTY_POOL".equals(capability) && !"INITIALIZED_POOL".equals(capability)) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "unknown driver capability: " + capability);
+      }
+      if (!unique.add(capability)) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "duplicate driver capability: " + capability);
+      }
+    }
+  }
+
+  private static void validatePoolMetadata(
+      String name,
+      List<String> capabilities,
+      com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+              .PoolDeclaration
+          pool,
+      String poolEndpoint,
+      Integer pgPoolSize,
+      Integer pgWorkerPoolSize,
+      boolean emptyPoolEnabled) {
+    boolean emptyPool =
+        emptyPoolEnabled && capabilities != null && capabilities.contains("EMPTY_POOL");
+    if (emptyPool) {
+      if (pool == null) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT,
+            "instance " + name + " declares EMPTY_POOL but has no pool declaration");
+      }
+      requirePoolEndpoint(poolEndpoint, name);
+      validatePoolDeclaration(pool, null);
+    } else if (pool != null) {
+      validatePoolDeclaration(pool, null);
+    }
+    if (pgPoolSize != null && pgPoolSize < 1) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT, "pgPoolSize must be positive, got: " + pgPoolSize);
+    }
+    if (pgWorkerPoolSize != null && pgWorkerPoolSize < 1) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "pgWorkerPoolSize must be positive, got: " + pgWorkerPoolSize);
+    }
+  }
+
+  private static void requirePoolEndpoint(String poolEndpoint, String name) {
+    if (poolEndpoint == null || poolEndpoint.isBlank()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT,
+          "instance " + name + " declares EMPTY_POOL but has no poolEndpoint");
+    }
+    EndpointGuard.check(poolEndpoint);
+  }
+
+  public static void validatePoolDeclaration(
+      com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+              .PoolDeclaration
+          pool,
+      Integer driverMaxCapacity) {
+    if (pool.capacity() == null || pool.capacity() < 1) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT, "pool.capacity must be positive");
+    }
+    if (driverMaxCapacity != null && pool.capacity() > driverMaxCapacity) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT, "pool.capacity must be <= driver.maxCapacity()");
+    }
+    if (pool.warmup() == null || pool.warmup().isEmpty()) {
+      throw new BadRequestException(
+          KailashErrorCode.INVALID_ARGUMENT, "pool.warmup must not be empty");
+    }
+    Set<String> groups = new HashSet<>();
+    long total = 0;
+    for (com.wxcount.kailash.agentcore.contract.AgentMessages.RegisterRequest.AgentInstanceSpec
+            .WarmupGroup
+        group : pool.warmup()) {
+      if (group == null || group.count() == null || group.count() <= 0) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "pool.warmup count must be positive");
+      }
+      String suffix = group.schemaSuffix();
+      if (suffix == null || !suffix.matches("^[a-zA-Z_][a-zA-Z0-9_]*$") || suffix.length() > 51) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT,
+            "pool.warmup schemaSuffix must match ^[a-zA-Z_][a-zA-Z0-9_]*$ and be <= 51 chars");
+      }
+      String key = suffix + '\0' + Boolean.TRUE.equals(group.createSchemaPrivilege());
+      if (!groups.add(key)) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "duplicate pool.warmup group: " + suffix);
+      }
+      total += group.count();
+      if (total > pool.capacity()) {
+        throw new BadRequestException(
+            KailashErrorCode.INVALID_ARGUMENT, "pool.warmup count sum must be <= pool.capacity");
+      }
+    }
   }
 
   private void requireKnownCategory(String category) {
@@ -140,7 +318,26 @@ public class InstanceService {
   }
 
   public record RegisteredInstanceHealth(
-      boolean wasHealthy, String previousAgentId, boolean wasDownMarked) {}
+      boolean wasHealthy,
+      String previousAgentId,
+      boolean wasDownMarked,
+      boolean connectionAddressChanged,
+      String previousEndpoint,
+      String previousPoolEndpoint) {
+
+    public RegisteredInstanceHealth(
+        boolean wasHealthy,
+        String previousAgentId,
+        boolean wasDownMarked,
+        boolean connectionAddressChanged) {
+      this(wasHealthy, previousAgentId, wasDownMarked, connectionAddressChanged, null, null);
+    }
+
+    public RegisteredInstanceHealth(
+        boolean wasHealthy, String previousAgentId, boolean wasDownMarked) {
+      this(wasHealthy, previousAgentId, wasDownMarked, false, null, null);
+    }
+  }
 
   public RegisteredInstanceHealth persistAgentInstance(
       String category,
@@ -153,9 +350,26 @@ public class InstanceService {
       String agentId,
       String tenantId,
       String site) {
+    return persistAgentInstance(
+        category,
+        name,
+        version,
+        endpoint,
+        managementUrl,
+        capacity,
+        supportedVersions,
+        agentId,
+        tenantId,
+        site,
+        null,
+        null,
+        null,
+        null,
+        null);
+  }
 
-    InstanceEntity existing =
-        instanceRepository.findByCategoryAndNameForUpdate(category, name).orElse(null);
+  private static void requireAgentOwnership(
+      InstanceEntity existing, String category, String name, String agentId) {
     if (existing != null && existing.isHealthy() && !agentId.equals(existing.getAgentId())) {
       throw new ConflictException(
           SlotErrorCode.INSTANCE_AGENT_MISMATCH,
@@ -169,9 +383,97 @@ public class InstanceService {
               + agentId
               + " rejected (take over = remove it from the owning agent's declaration first)");
     }
+  }
+
+  private static boolean connectionAddressChanged(
+      InstanceEntity existing, String endpoint, String poolEndpoint) {
+    return existing != null
+        && (!Objects.equals(existing.getEndpoint(), endpoint)
+            || !Objects.equals(existing.getPoolEndpoint(), poolEndpoint));
+  }
+
+  private static boolean poolDeclarationChanged(
+      InstanceEntity existing,
+      boolean connectionAddressChanged,
+      Integer poolCapacity,
+      String poolWarmup) {
+    return existing == null
+        || connectionAddressChanged
+        || !Objects.equals(existing.getPoolCapacity(), poolCapacity)
+        || !Objects.equals(existing.getPoolWarmup(), poolWarmup);
+  }
+
+  private static boolean preservePrewarmCompleted(
+      InstanceEntity existing, boolean poolDeclarationChanged) {
+    return !poolDeclarationChanged && Boolean.TRUE.equals(existing.isPoolPrewarmCompleted());
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public RegisteredInstanceHealth persistAgentInstance(
+      String category,
+      String name,
+      String version,
+      String endpoint,
+      String managementUrl,
+      Integer capacity,
+      List<String> supportedVersions,
+      String agentId,
+      String tenantId,
+      String site,
+      List<String> capabilities,
+      Integer poolCapacity,
+      String poolWarmup,
+      String poolEndpoint,
+      Integer pgPoolSize) {
+    return persistAgentInstance(
+        category,
+        name,
+        version,
+        endpoint,
+        managementUrl,
+        capacity,
+        supportedVersions,
+        agentId,
+        tenantId,
+        site,
+        capabilities,
+        poolCapacity,
+        poolWarmup,
+        poolEndpoint,
+        pgPoolSize,
+        null);
+  }
+
+  @SuppressWarnings("PMD.ExcessiveParameterList")
+  public RegisteredInstanceHealth persistAgentInstance(
+      String category,
+      String name,
+      String version,
+      String endpoint,
+      String managementUrl,
+      Integer capacity,
+      List<String> supportedVersions,
+      String agentId,
+      String tenantId,
+      String site,
+      List<String> capabilities,
+      Integer poolCapacity,
+      String poolWarmup,
+      String poolEndpoint,
+      Integer pgPoolSize,
+      Integer pgWorkerPoolSize) {
+
+    InstanceEntity existing =
+        instanceRepository.findByCategoryAndNameForUpdate(category, name).orElse(null);
+    requireAgentOwnership(existing, category, name, agentId);
     boolean wasHealthy = existing == null || existing.isHealthy();
+    boolean connectionAddressChanged = connectionAddressChanged(existing, endpoint, poolEndpoint);
     String previousAgentId = existing == null ? null : existing.getAgentId();
+    String previousEndpoint = existing == null ? null : existing.getEndpoint();
+    String previousPoolEndpoint = existing == null ? null : existing.getPoolEndpoint();
     boolean wasDownMarked = existing != null && existing.getDownSince() != null;
+    boolean poolDeclarationChanged =
+        poolDeclarationChanged(existing, connectionAddressChanged, poolCapacity, poolWarmup);
     InstanceEntity entity = existing == null ? new InstanceEntity() : existing;
     entity.setCategory(category);
     entity.setName(name);
@@ -186,6 +488,13 @@ public class InstanceService {
     entity.setAttributes(null);
     entity.setCapacity(capacity);
     entity.setSupportedVersions(supportedVersions);
+    entity.setCapabilities(capabilities);
+    entity.setPoolCapacity(poolCapacity);
+    entity.setPoolWarmup(poolWarmup);
+    entity.setPoolEndpoint(poolEndpoint);
+    entity.setPgPoolSize(pgPoolSize);
+    entity.setPgWorkerPoolSize(pgWorkerPoolSize);
+    entity.setPoolPrewarmCompleted(preservePrewarmCompleted(existing, poolDeclarationChanged));
     entity.setHealthy(true);
     entity.setProbeFailures(0);
 
@@ -194,7 +503,8 @@ public class InstanceService {
     instanceRepository.save(entity);
     log.info(
         "[instance-pool] agent register category={}, name={}, version={}, endpoint={}, capacity={},"
-            + " agentId={}, previousAgentId={}, wasHealthy={}, wasDownMarked={}, tenantId={}, site={}",
+            + " agentId={}, previousAgentId={}, wasHealthy={}, wasDownMarked={}, tenantId={},"
+            + " site={}",
         category,
         name,
         version,
@@ -206,7 +516,13 @@ public class InstanceService {
         wasDownMarked,
         tenantId,
         site);
-    return new RegisteredInstanceHealth(wasHealthy, previousAgentId, wasDownMarked);
+    return new RegisteredInstanceHealth(
+        wasHealthy,
+        previousAgentId,
+        wasDownMarked,
+        connectionAddressChanged,
+        previousEndpoint,
+        previousPoolEndpoint);
   }
 
   public List<InstanceEntity> listAgentInstances(String agentId) {
@@ -230,7 +546,7 @@ public class InstanceService {
           locked.getAgentId());
       return false;
     }
-    long active = slotRepository.countByInstanceName(category, name);
+    long active = leasedCount(category, name);
     if (active > 0) {
       throw new ConflictException(
           SlotErrorCode.INSTANCE_HAS_ACTIVE_SLOTS,
@@ -244,6 +560,20 @@ public class InstanceService {
               + active
               + " active slots but was not declared in this register (full replacement rejected;"
               + " release the slots or keep the instance in agent.yml, then restart the agent)");
+    }
+    if (POSTGRESQL_CATEGORY.equals(category)
+        && pgPoolResourceRepository.existsByInstanceName(name)) {
+      throw new ConflictException(
+          SlotErrorCode.INSTANCE_HAS_ACTIVE_SLOTS,
+          "instance "
+              + category
+              + "/"
+              + name
+              + " owned by agent "
+              + agentId
+              + " has pool resources but was not declared in this register (full replacement"
+              + " rejected; discard the pool resources or keep the instance in agent.yml, then"
+              + " restart the agent)");
     }
     instanceRepository.deleteByCategoryAndName(category, name);
     log.info(
@@ -366,7 +696,7 @@ public class InstanceService {
         entity.getEndpoint(),
         entity.getManagementUrl(),
         entity.isHealthy(),
-        slotRepository.countByInstanceName(entity.getCategory(), entity.getName()),
+        leasedCount(entity.getCategory(), entity.getName()),
         entity.getCapacity(),
         entity.getAgentId(),
         entity.getTenantId(),
@@ -378,6 +708,14 @@ public class InstanceService {
 
   public Optional<InstanceEntity> findInstance(String category, String name) {
     return instanceRepository.findByCategoryAndName(category, name);
+  }
+
+  public List<InstanceEntity> findInstances(String category) {
+    return instanceRepository.findByCategory(category);
+  }
+
+  public InstanceEntity save(InstanceEntity entity) {
+    return instanceRepository.save(entity);
   }
 
   public Optional<InstanceEntity> findInstanceForUpdate(String category, String name) {
@@ -490,7 +828,7 @@ public class InstanceService {
         continue;
       }
 
-      long used = slotRepository.countByInstanceName(category, locked.getName());
+      long used = leasedCount(category, locked.getName());
       if (used >= locked.getCapacity()) {
         if (log.isDebugEnabled()) {
           log.debug(
@@ -514,8 +852,8 @@ public class InstanceService {
     if (chosen == null) {
 
       log.warn(
-          "[slot-placement] acquire rejected, category={}, reason={}, requestedVersion={}, pinned={},"
-              + " candidates=[{}]",
+          "[slot-placement] acquire rejected, category={}, reason={}, requestedVersion={},"
+              + " pinned={}, candidates=[{}]",
           category,
           SlotErrorCode.NO_CAPACITY,
           requestedVersion,
@@ -543,6 +881,42 @@ public class InstanceService {
         affinityHit);
   }
 
+  public PoolPlacement rankPoolCandidates(
+      String category,
+      String requestedVersion,
+      PlacementIdentity identity,
+      List<InstanceEntity> candidates) {
+    PlacementDecision decision =
+        PlacementEngine.select(
+            placementInputs.build(identity, category, requestedVersion, Set.of(), candidates));
+    if (decision.failed()) {
+      throw rejectionOf(decision.rejection(), category, requestedVersion, null);
+    }
+    return new PoolPlacement(decision.rankedTargets(), decision.providerFallback());
+  }
+
+  public record PoolPlacement(List<InstanceEntity> rankedTargets, boolean providerFallback) {}
+
+  public boolean isCategoryEnabled(String category) {
+    return enablement.isEnabled(category);
+  }
+
+  public boolean hasCapacityForOneLocked(String category, String instanceName) {
+    InstanceEntity locked =
+        instanceRepository
+            .findByCategoryAndNameForUpdate(category, instanceName)
+            .orElseThrow(
+                () ->
+                    new ServiceUnavailableException(
+                        SlotErrorCode.NO_AVAILABLE_INSTANCE,
+                        "instance "
+                            + category
+                            + "/"
+                            + instanceName
+                            + " disappeared during pool placement (re-register and retry)"));
+    return leasedCount(category, locked.getName()) < locked.getCapacity();
+  }
+
   private void reverifyQuotaIfProviderLeg(
       PlacementDecision decision,
       PlacementIdentity identity,
@@ -555,7 +929,7 @@ public class InstanceService {
     }
   }
 
-  void reverifyProviderQuotaUnderLock(
+  public void reverifyProviderQuotaUnderLock(
       String tenantId, String category, String requestedVersion, String pinnedInstance) {
     TenantEntity lockedTenant =
         tenantRegistry
@@ -627,6 +1001,14 @@ public class InstanceService {
     return null;
   }
 
+  private long leasedCount(String category, String instanceName) {
+    long leased = slotRepository.countByInstanceNameAndPoolResourceIdIsNull(category, instanceName);
+    if (!POSTGRESQL_CATEGORY.equals(category)) {
+      return leased;
+    }
+    return leased + pgPoolResourceRepository.countLeasedByInstanceName(instanceName);
+  }
+
   private void logRejection(
       PlacementDecision.Rejection rejection,
       String category,
@@ -637,8 +1019,8 @@ public class InstanceService {
         || rejection.reason() == PlacementFailure.GROUP_BOUND_UNAVAILABLE
         || rejection.reason() == PlacementFailure.PROVIDER_QUOTA_EXHAUSTED) {
       log.warn(
-          "[slot-placement] acquire rejected, category={}, reason={}, requestedVersion={}, pinned={},"
-              + " detail={}",
+          "[slot-placement] acquire rejected, category={}, reason={}, requestedVersion={},"
+              + " pinned={}, detail={}",
           category,
           rejection.reason(),
           requestedVersion,
@@ -666,7 +1048,7 @@ public class InstanceService {
                     + ", version="
                     + instance.getVersion()
                     + ", used="
-                    + slotRepository.countByInstanceName(category, instance.getName())
+                    + leasedCount(category, instance.getName())
                     + "/"
                     + instance.getCapacity()
                     + ", site="

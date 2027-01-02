@@ -5,6 +5,7 @@
 package com.wxcount.kailash.engine.slot.service;
 
 import com.wxcount.common.error.SystemErrorCode;
+import com.wxcount.common.exception.BadRequestException;
 import com.wxcount.common.exception.InternalErrorException;
 import com.wxcount.common.exception.NotFoundException;
 import com.wxcount.kailash.engine.config.SpecModuleRegistry;
@@ -15,6 +16,7 @@ import com.wxcount.kailash.engine.slot.repository.SlotEntity;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
@@ -24,10 +26,12 @@ import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
 import com.wxcount.kailash.sdk.dto.SlotCredentials;
 import com.wxcount.kailash.sdk.dto.SlotSpec;
+import com.wxcount.kailash.sdk.error.KailashErrorCode;
 import com.wxcount.kailash.sdk.error.SlotErrorCode;
 import com.wxcount.kailash.sdk.spi.SpecModule;
 import java.util.Map;
 
+@SuppressWarnings("PMD.CouplingBetweenObjects")
 final class SlotRequestAssembler {
 
   private final SpecModuleRegistry specModules;
@@ -44,6 +48,11 @@ final class SlotRequestAssembler {
   }
 
   ShellRequest shellRequestOf(SlotEntity slot) {
+    return shellRequestOf(slot, null, null, null);
+  }
+
+  ShellRequest shellRequestOf(
+      SlotEntity slot, String requestId, String operationId, String agentId) {
     return new ShellRequest(
         slot.getSlotId(),
         slot.getResourceName(),
@@ -52,7 +61,81 @@ final class SlotRequestAssembler {
         routingHandleOf(slot),
         slot.getSpec(),
         slot.getTenantId(),
-        slot.getCredentialGroupId());
+        slot.getCredentialGroupId(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        requestId,
+        operationId,
+        agentId);
+  }
+
+  ShellRequest shellRequestOf(
+      SlotEntity slot,
+      PoolAction poolAction,
+      Long poolAttempt,
+      String nextSchema,
+      String nextRole,
+      String nextPassword) {
+    return shellRequestOf(
+        slot, poolAction, poolAttempt, nextSchema, nextRole, nextPassword, null, null, null);
+  }
+
+  ShellRequest shellRequestOf(
+      SlotEntity slot,
+      PoolAction poolAction,
+      Long poolAttempt,
+      String nextSchema,
+      String nextRole,
+      String nextPassword,
+      String requestId,
+      String operationId,
+      String agentId) {
+    if (slot.getPoolResourceId() == null || slot.getPoolResourceGeneration() == null) {
+      throw invalidPoolAssembly("slot has no pool resource identity");
+    }
+    if (poolAction == null || poolAttempt == null || poolAttempt < 1) {
+      throw invalidPoolAssembly("poolAction and a positive poolAttempt are required");
+    }
+    if (poolAction == PoolAction.RECYCLE) {
+      if (nextSchema == null
+          || nextSchema.isBlank()
+          || nextRole == null
+          || nextRole.isBlank()
+          || nextPassword == null
+          || nextPassword.isBlank()) {
+        throw invalidPoolAssembly("RECYCLE requires the complete next-generation identity");
+      }
+    } else if (nextSchema != null || nextRole != null || nextPassword != null) {
+      throw invalidPoolAssembly(poolAction + " must not carry next-generation fields");
+    }
+    return new ShellRequest(
+        slot.getPoolResourceId(),
+        slot.getResourceName(),
+        slotUsernameOf(slot),
+        shellSpecOf(slot.getSpec()),
+        routingHandleOf(slot),
+        slot.getSpec(),
+        slot.getTenantId(),
+        slot.getCredentialGroupId(),
+        poolAction,
+        slot.getPoolResourceId(),
+        slot.getPoolResourceGeneration(),
+        poolAttempt,
+        nextSchema,
+        nextRole,
+        nextPassword,
+        slot.getPoolPrepareEndpoint(),
+        slot.getPoolPreparePoolEndpoint(),
+        requestId,
+        operationId,
+        agentId);
   }
 
   SeedRequest seedRequestOf(SlotEntity slot) {
@@ -65,6 +148,34 @@ final class SlotRequestAssembler {
         slot.getTenantId());
   }
 
+  SeedRequest seedRequestOf(SlotEntity slot, Long poolAttempt) {
+    return seedRequestOf(slot, poolAttempt, null, null, null);
+  }
+
+  SeedRequest seedRequestOf(
+      SlotEntity slot, Long poolAttempt, String requestId, String operationId, String agentId) {
+    if (slot.getPoolResourceId() == null
+        || slot.getPoolResourceGeneration() == null
+        || poolAttempt == null
+        || poolAttempt < 1) {
+      throw invalidPoolAssembly(
+          "pooled seed requires resource identity and a positive poolAttempt");
+    }
+    return new SeedRequest(
+        slot.getPoolResourceId(),
+        slot.getResourceName(),
+        slot.getCredentials(),
+        slot.getConnection(),
+        routingHandleOf(slot),
+        slot.getTenantId(),
+        slot.getPoolResourceId(),
+        slot.getPoolResourceGeneration(),
+        poolAttempt,
+        requestId,
+        operationId,
+        agentId);
+  }
+
   SeedRequest seedRequestOf(SlotEntity slot, AcquireResult out, InstanceHandle instance) {
     return new SeedRequest(
         slot.getSlotId(),
@@ -73,6 +184,44 @@ final class SlotRequestAssembler {
         slot.getConnection(),
         instance,
         slot.getTenantId());
+  }
+
+  SeedRequest seedRequestOf(
+      SlotEntity slot, AcquireResult out, InstanceHandle instance, Long poolAttempt) {
+    return seedRequestOf(slot, out, instance, poolAttempt, null, null, null);
+  }
+
+  SeedRequest seedRequestOf(
+      SlotEntity slot,
+      AcquireResult out,
+      InstanceHandle instance,
+      Long poolAttempt,
+      String requestId,
+      String operationId,
+      String agentId) {
+    if (out.poolResourceId() == null
+        || out.poolGeneration() == null
+        || poolAttempt == null
+        || poolAttempt < 1) {
+      throw invalidPoolAssembly("pooled inline seed requires write-back identity and poolAttempt");
+    }
+    return new SeedRequest(
+        out.poolResourceId(),
+        out.resourceName(),
+        out.credentials(),
+        slot.getConnection(),
+        instance,
+        slot.getTenantId(),
+        out.poolResourceId(),
+        out.poolGeneration(),
+        poolAttempt,
+        requestId,
+        operationId,
+        agentId);
+  }
+
+  private static BadRequestException invalidPoolAssembly(String detail) {
+    return new BadRequestException(KailashErrorCode.INVALID_ARGUMENT, detail);
   }
 
   SeedPayload payloadOf(SlotSpec spec) {

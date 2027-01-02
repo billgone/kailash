@@ -16,6 +16,7 @@ import com.wxcount.kailash.plugin.pg.driver.PostgresSlotDriver;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
@@ -28,20 +29,28 @@ import com.wxcount.kailash.sdk.spi.SnapshotStore;
 import com.wxcount.kailash.sdk.spi.SnapshotStoreException;
 import com.wxcount.kailash.test.InMemoryCredentialGroupMembership;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.InOrder;
+import org.mockito.MockedStatic;
 import org.postgresql.PGConnection;
 import org.postgresql.copy.CopyManager;
 import org.springframework.dao.DataAccessException;
@@ -59,16 +68,23 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PostgresSlotDriverGuardTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PostgresSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String SLOT_ID = "slot-aaaabbbbccccddddeeeeffff00001111";
 
@@ -129,6 +145,17 @@ class PostgresSlotDriverGuardTest {
   private PostgresSlotDriver driver;
   private SimpleMeterRegistry meterRegistry;
 
+  private void stubBackendsGone() {
+    when(jdbc.queryForList(
+            eq("SELECT pid FROM pg_stat_activity WHERE usename = ?"), eq(Long.class), anyString()))
+        .thenReturn(List.of());
+    when(jdbc.queryForObject(
+            eq("SELECT count(*) FROM pg_stat_activity WHERE usename = ?"),
+            eq(Long.class),
+            anyString()))
+        .thenReturn(0L);
+  }
+
   private void stubRoleExists() {
     when(jdbc.queryForList(
             eq("SELECT rolname FROM pg_roles WHERE rolname = ?"), eq(String.class), anyString()))
@@ -138,6 +165,7 @@ class PostgresSlotDriverGuardTest {
   @BeforeEach
   void setUp() {
     jdbc = mock(JdbcTemplate.class);
+    stubBackendsGone();
     when(jdbc.queryForObject("SELECT current_database()", String.class)).thenReturn(DATABASE);
     catalog = mock(InstanceCatalog.class);
     when(catalog.require("postgresql", INSTANCE_NAME)).thenReturn(INSTANCE_HANDLE);
@@ -156,7 +184,7 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
             meterRegistry);
   }
 
@@ -215,6 +243,163 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
+  void pooledDeprovisionWithoutRoleFailsFastAndLifecycleLoggingAllowsNoInstance() {
+    ShellRequest request =
+        new ShellRequest(
+            SLOT_ID,
+            "kg_old",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            com.wxcount.kailash.sdk.dto.PoolAction.REVOKE,
+            "pool-1",
+            0L,
+            1L,
+            null,
+            null,
+            null,
+            null,
+            null);
+    assertThatThrownBy(() -> driver.deprovisionPool(request))
+        .isInstanceOf(com.wxcount.common.exception.SystemException.class)
+        .hasMessageContaining("cannot locate current role");
+
+    ShellRequest instanceless = new ShellRequest(SLOT_ID, "kg_old", "role", null, null);
+    org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+        driver, "logLifecycle", "ACQUIRE", instanceless, "kg_old", "SUCCESS", 1L, null);
+    SeedRequest instancelessSeed = new SeedRequest(SLOT_ID, "kg_old", null, null, null, null);
+    org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+        driver, "logLifecycle", "PROVISION", instancelessSeed, "SUCCESS", 1L, null);
+  }
+
+  @Test
+  void pooledAcquire_rejectsInvalidShellAndIncompletePoolIdentity() {
+    ShellRequest invalidShell =
+        new ShellRequest(
+            SLOT_ID,
+            "placeholder",
+            null,
+            new ShellSpec("app", false, null, null, false, null),
+            INSTANCE_HANDLE,
+            null,
+            null,
+            null,
+            null,
+            "pool-resource",
+            0L,
+            1L,
+            "kg_next",
+            "next_role",
+            "next_secret",
+            null,
+            null);
+    assertThatThrownBy(() -> driver.acquire(invalidShell))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("requires precreateResource=true");
+
+    ShellRequest incompleteIdentity =
+        new ShellRequest(
+            SLOT_ID,
+            "placeholder",
+            null,
+            new ShellSpec("app", true, null, null, false, null),
+            INSTANCE_HANDLE,
+            null,
+            null,
+            null,
+            null,
+            "pool-resource",
+            null,
+            1L,
+            "kg_next",
+            "next_role",
+            "next_secret",
+            null,
+            null);
+    assertThatThrownBy(() -> driver.acquire(incompleteIdentity))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("requires generation, positive attempt");
+  }
+
+  @Test
+  void pooledDeprovision_rejectsMissingActionGenerationAndRecycleIdentity() {
+    assertThatThrownBy(
+            () -> driver.deprovisionPool(pooledDeprovisionRequest(null, 0L, 1L, null, null, null)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("requires poolAction");
+    assertThatThrownBy(
+            () ->
+                driver.deprovisionPool(
+                    pooledDeprovisionRequest(PoolAction.REVOKE, null, 1L, null, null, null)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("requires non-negative generation");
+    assertThatThrownBy(
+            () ->
+                driver.deprovisionPool(
+                    pooledDeprovisionRequest(PoolAction.RECYCLE, 0L, 1L, null, null, null)))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("RECYCLE requires the complete next-generation identity");
+  }
+
+  private static ShellRequest pooledDeprovisionRequest(
+      PoolAction action,
+      Long generation,
+      Long attempt,
+      String nextSchema,
+      String nextRole,
+      String nextPassword) {
+    return new ShellRequest(
+        SLOT_ID,
+        "kg_old",
+        "role",
+        null,
+        INSTANCE_HANDLE,
+        null,
+        null,
+        null,
+        action,
+        "pool-1",
+        generation,
+        attempt,
+        nextSchema,
+        nextRole,
+        nextPassword,
+        null,
+        null);
+  }
+
+  @Test
+  void pooledAcquire_selfCheckFailurePreventsSuccessfulReturn() {
+    ShellRequest request =
+        new ShellRequest(
+            SLOT_ID,
+            "placeholder",
+            null,
+            new ShellSpec("app", true, null, null, false, null),
+            INSTANCE_HANDLE,
+            null,
+            null,
+            null,
+            null,
+            "pool-resource",
+            0L,
+            1L,
+            "kg_next",
+            "next_role",
+            "next_secret",
+            null,
+            null);
+
+    assertThatThrownBy(() -> driver.acquire(request))
+        .isInstanceOf(BadRequestException.class)
+        .hasMessageContaining("poolEndpoint");
+    verify(jdbc, atLeastOnce()).execute(any(ConnectionCallback.class));
+  }
+
+  @Test
   void provision_seedSqlFails_throwsWithoutDriverSideCleanup() throws SQLException {
     AcquireResult out =
         driver.acquire(
@@ -225,7 +410,8 @@ class PostgresSlotDriverGuardTest {
     Connection conn = stubDataSourceChain();
     Statement stmt = mock(Statement.class);
     when(conn.createStatement()).thenReturn(stmt);
-    doThrow(new SQLException("seed boom")).when(stmt).execute(anyString());
+    String sensitiveSql = "INSERT INTO secrets VALUES ('sensitive-seed-text')";
+    doThrow(new SQLException("seed boom " + sensitiveSql)).when(stmt).execute(anyString());
 
     PostgresSlotDriver seedConnDriver =
         new PostgresSlotDriver(
@@ -237,14 +423,27 @@ class PostgresSlotDriverGuardTest {
             req -> conn,
             meterRegistry);
 
-    assertThatThrownBy(
-            () ->
-                seedConnDriver.provision(
-                    seedReq(provisioned),
-                    PgSpecTranslator.toSeedPayload(
-                        new PgSeedSpec(List.of("INSERT INTO t VALUES (1)")))))
-        .isInstanceOf(InternalErrorException.class)
-        .hasCauseInstanceOf(SQLException.class);
+    ch.qos.logback.classic.Logger logger =
+        (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(PostgresSlotDriver.class);
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> logs =
+        new ch.qos.logback.core.read.ListAppender<>();
+    logs.start();
+    logger.addAppender(logs);
+    try {
+      assertThatThrownBy(
+              () ->
+                  seedConnDriver.provision(
+                      seedReq(provisioned),
+                      PgSpecTranslator.toSeedPayload(new PgSeedSpec(List.of(sensitiveSql)))))
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("SQLSTATE=")
+          .hasMessageNotContaining(sensitiveSql);
+    } finally {
+      logger.detachAppender(logs);
+      logs.stop();
+    }
+    assertThat(logs.list)
+        .noneSatisfy(event -> assertThat(event.getFormattedMessage()).contains(sensitiveSql));
 
     verify(jdbc, never()).execute(startsWith("DROP SCHEMA"));
     verify(jdbc, never()).execute(startsWith("DROP ROLE"));
@@ -277,7 +476,7 @@ class PostgresSlotDriverGuardTest {
                     PgSpecTranslator.toSeedPayload(
                         new PgSeedSpec(List.of("INSERT INTO t VALUES (1)")))))
         .isInstanceOf(InternalErrorException.class)
-        .hasCauseInstanceOf(SQLException.class);
+        .hasMessageContaining("SQLSTATE=");
 
     verify(jdbc, never()).execute("DROP SCHEMA IF EXISTS \"kg_" + DERIVED_HEX + "_it_x\" CASCADE");
   }
@@ -292,7 +491,8 @@ class PostgresSlotDriverGuardTest {
 
     stubRoleExists();
 
-    doThrow(new DataAccessException("revoke boom") {})
+    doReturn(null)
+        .doThrow(new DataAccessException("revoke boom") {})
         .when(jdbc)
         .execute(any(ConnectionCallback.class));
 
@@ -310,7 +510,8 @@ class PostgresSlotDriverGuardTest {
 
     stubRoleExists();
 
-    doThrow(new DataAccessException("revoke boom") {})
+    doReturn(null)
+        .doThrow(new DataAccessException("revoke boom") {})
         .when(jdbc)
         .execute(any(ConnectionCallback.class));
 
@@ -369,6 +570,117 @@ class PostgresSlotDriverGuardTest {
 
     assertThatThrownBy(() -> driver.snapshot(shell(slot)))
         .isInstanceOf(InternalErrorException.class);
+  }
+
+  @Test
+  void snapshot_setLocalRoleFails_rollsBackAndRestoresAutoCommit()
+      throws SQLException, IOException {
+    Connection conn = stubDataSourceChain();
+    Slot slot =
+        provisionedSlot(
+            "s-snap-role-fail", "tenant_snap_role", new SlotCredentials("u1", "p1", null));
+    when(jdbc.queryForList(TABLES_SQL, String.class, "tenant_snap_role")).thenReturn(List.of());
+    when(snapshotStatement.execute("SET LOCAL ROLE \"u1\""))
+        .thenThrow(new SQLException("role denied"));
+
+    assertThatThrownBy(() -> driver.snapshot(shell(slot)))
+        .isInstanceOf(InternalErrorException.class)
+        .extracting(e -> ((InternalErrorException) e).getErrorCode())
+        .isEqualTo(SlotErrorCode.SNAPSHOT_FAILED);
+    verify(conn).setAutoCommit(false);
+    verify(conn).rollback();
+    verify(conn).setAutoCommit(true);
+    verify(copyManager, never()).copyOut(anyString(), any(java.io.Writer.class));
+  }
+
+  @Test
+  void snapshot_copyFailureAndRollbackFailure_keepsBodyExceptionAndRestoresAutoCommit()
+      throws SQLException, IOException {
+    Connection conn = stubDataSourceChain();
+    Slot slot =
+        provisionedSlot(
+            "s-snap-copy-cleanup",
+            "tenant_snap_copy_cleanup",
+            new SlotCredentials("u1", "p1", null));
+    when(jdbc.queryForList(TABLES_SQL, String.class, "tenant_snap_copy_cleanup"))
+        .thenReturn(List.of("t"));
+    doThrow(new IOException("copy boom"))
+        .when(copyManager)
+        .copyOut(anyString(), any(java.io.Writer.class));
+    doThrow(new SQLException("rollback boom")).when(conn).rollback();
+
+    Throwable thrown = catchThrowable(() -> driver.snapshot(shell(slot)));
+
+    assertThat(thrown)
+        .isInstanceOf(InternalErrorException.class)
+        .hasCauseInstanceOf(IOException.class);
+    Throwable bodyFailure = thrown.getCause();
+    assertThat(bodyFailure).isNotNull();
+    assertThat(bodyFailure.getSuppressed()).hasSize(1);
+    assertThat(bodyFailure.getSuppressed()[0]).hasMessageContaining("cleanup failed");
+    assertThat(bodyFailure.getSuppressed()[0].getCause()).hasMessageContaining("rollback boom");
+    verify(conn).setAutoCommit(true);
+  }
+
+  @Test
+  void snapshot_cleanupFailureWithoutBodyFailure_propagatesAndRestoresAutoCommit()
+      throws SQLException {
+    Connection conn = stubDataSourceChain();
+    Slot slot =
+        provisionedSlot(
+            "s-snap-cleanup-only",
+            "tenant_snap_cleanup_only",
+            new SlotCredentials("u1", "p1", null));
+    when(jdbc.queryForList(TABLES_SQL, String.class, "tenant_snap_cleanup_only"))
+        .thenReturn(List.of());
+    doThrow(new SQLException("rollback boom")).when(conn).rollback();
+
+    assertThatThrownBy(() -> driver.snapshot(shell(slot)))
+        .isInstanceOf(InternalErrorException.class)
+        .hasCauseInstanceOf(SQLException.class)
+        .extracting(e -> ((InternalErrorException) e).getErrorCode())
+        .isEqualTo(SlotErrorCode.SNAPSHOT_FAILED);
+    verify(conn).rollback();
+    verify(conn).setAutoCommit(true);
+  }
+
+  @ParameterizedTest
+  @MethodSource("legalQuotedSlotRoles")
+  void snapshot_acceptsQuotedSlotRoleNames(String role, String quotedRole) throws SQLException {
+    stubDataSourceChain();
+    Slot slot =
+        provisionedSlot(
+            "s-snap-legal-role", "tenant_snap_legal_role", new SlotCredentials(role, "p1", null));
+    when(jdbc.queryForList(TABLES_SQL, String.class, "tenant_snap_legal_role"))
+        .thenReturn(List.of());
+
+    driver.snapshot(shell(slot));
+
+    verify(snapshotStatement).execute("SET LOCAL ROLE " + quotedRole);
+  }
+
+  static Stream<Arguments> legalQuotedSlotRoles() {
+    return Stream.of(
+        Arguments.of("user-name", "\"user-name\""),
+        Arguments.of("user name", "\"user name\""),
+        Arguments.of("user\"name", "\"user\"\"name\""),
+        Arguments.of("a".repeat(63), "\"" + "a".repeat(63) + "\""),
+        Arguments.of("用".repeat(21), "\"" + "用".repeat(21) + "\""));
+  }
+
+  @ParameterizedTest
+  @MethodSource("invalidSlotRoles")
+  void snapshot_invalidSlotUsername_failsBeforeTouchingDatabase(String role) {
+    Slot slot =
+        provisionedSlot(
+            "s-snap-bad-role", "tenant_snap_bad_role", new SlotCredentials(role, "p1", null));
+
+    assertThatThrownBy(() -> driver.snapshot(shell(slot))).isInstanceOf(BadRequestException.class);
+    verify(jdbc, never()).getDataSource();
+  }
+
+  static Stream<String> invalidSlotRoles() {
+    return Stream.of("", "a".repeat(64), "用".repeat(22));
   }
 
   @Test
@@ -456,8 +768,8 @@ class PostgresSlotDriverGuardTest {
   }
 
   @Test
-  void snapshot_sequenceDefaults_mapAndSkipsForeignAndSelfFk() throws SQLException {
-    stubDataSourceChain();
+  void snapshot_sequenceDefaults_mapAndSkipsForeignAndSelfFk() throws SQLException, IOException {
+    Connection conn = stubDataSourceChain();
     Slot slot =
         provisionedSlot("s-snap-seq", "tenant_snap_seq", new SlotCredentials("u1", "p1", null));
     when(jdbc.queryForList(TABLES_SQL, String.class, "tenant_snap_seq")).thenReturn(List.of("t_a"));
@@ -478,17 +790,22 @@ class PostgresSlotDriverGuardTest {
                     "constraint_def", "FOREIGN KEY (self_id) REFERENCES t_a(id)")));
     when(jdbc.queryForList(SEQUENCES_SQL, String.class, "tenant_snap_seq"))
         .thenReturn(List.of("seq_a"));
-    Map<String, Object> seqRow = new HashMap<>();
-    seqRow.put("last_value", null);
-    seqRow.put("is_called", "true");
-    when(jdbc.queryForMap("SELECT last_value, is_called FROM tenant_snap_seq.seq_a"))
-        .thenReturn(seqRow);
+    stubSequenceRow("SELECT last_value, is_called FROM tenant_snap_seq.seq_a", null, "true");
 
     String ref = driver.snapshot(shell(slot));
 
-    assertThat(ref).startsWith("pg-snap-");
-    assertThat(PgSnapshotCodec.decode(store.load(ref)).cycleBatches())
-        .isNull();
+    PgSnapshot snapshot = PgSnapshotCodec.decode(store.load(ref));
+    assertThat(snapshot.sequences().get("seq_a")).isEqualTo(new PgSequenceState(0L, true));
+    assertThat(snapshot.cycleBatches()).isNull();
+    InOrder order = inOrder(conn, snapshotStatement, copyManager);
+    order.verify(conn).setAutoCommit(false);
+    order.verify(snapshotStatement).execute("SET LOCAL ROLE \"u1\"");
+    order.verify(copyManager).copyOut(anyString(), any(java.io.Writer.class));
+    order
+        .verify(snapshotStatement)
+        .executeQuery("SELECT last_value, is_called FROM tenant_snap_seq.seq_a");
+    order.verify(conn).rollback();
+    order.verify(conn).setAutoCommit(true);
   }
 
   @Test
@@ -506,7 +823,7 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+            (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
             meterRegistry);
     Slot slot =
         provisionedSlot(
@@ -890,6 +1207,7 @@ class PostgresSlotDriverGuardTest {
     Slot slot =
         provisionedSlot("s-restore-ac", "tenant_restore_ac", new SlotCredentials("u1", "p1", null));
     String ref = driver.snapshot(shell(slot));
+    org.mockito.Mockito.clearInvocations(conn);
     doThrow(new SQLException("autocommit boom")).when(conn).setAutoCommit(false);
 
     assertThatThrownBy(() -> restoreDriver(conn).restoreSameNamespace(seedReq(slot), ref))
@@ -904,6 +1222,7 @@ class PostgresSlotDriverGuardTest {
     Slot slot =
         provisionedSlot("s-restore-rb", "tenant_restore_rb", new SlotCredentials("u1", "p1", null));
     String ref = driver.snapshot(shell(slot));
+    org.mockito.Mockito.clearInvocations(conn);
     doThrow(new SQLException("autocommit boom")).when(conn).setAutoCommit(false);
     doThrow(new SQLException("rollback boom")).when(conn).rollback();
 
@@ -929,13 +1248,18 @@ class PostgresSlotDriverGuardTest {
 
   private CopyManager copyManager;
 
+  private Statement snapshotStatement;
+
   private Connection stubDataSourceChain() throws SQLException {
     DataSource dataSource = mock(DataSource.class);
     Connection conn = mock(Connection.class);
     PGConnection pgConnection = mock(PGConnection.class);
+    snapshotStatement = mock(Statement.class);
     copyManager = mock(CopyManager.class);
     when(jdbc.getDataSource()).thenReturn(dataSource);
     when(dataSource.getConnection()).thenReturn(conn);
+    lenient().when(conn.getAutoCommit()).thenReturn(true);
+    lenient().when(conn.createStatement()).thenReturn(snapshotStatement);
     when(conn.unwrap(PGConnection.class)).thenReturn(pgConnection);
     when(pgConnection.getCopyAPI()).thenReturn(copyManager);
 
@@ -953,6 +1277,14 @@ class PostgresSlotDriverGuardTest {
     return conn;
   }
 
+  private void stubSequenceRow(String sql, Object lastValue, Object isCalled) throws SQLException {
+    ResultSet rows = mock(ResultSet.class);
+    when(snapshotStatement.executeQuery(sql)).thenReturn(rows);
+    when(rows.next()).thenReturn(true);
+    when(rows.getObject("last_value")).thenReturn(lastValue);
+    when(rows.getObject("is_called")).thenReturn(isCalled);
+  }
+
   private PostgresSlotDriver restoreDriver(Connection conn) {
     return new PostgresSlotDriver(
         catalog,
@@ -961,7 +1293,7 @@ class PostgresSlotDriverGuardTest {
         store,
         handle -> jdbc,
         req -> conn,
-        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
         meterRegistry);
   }
 
@@ -975,7 +1307,7 @@ class PostgresSlotDriverGuardTest {
         req -> {
           throw new IllegalStateException("seed connection not expected in this test");
         },
-        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
         meterRegistry);
   }
 
@@ -989,7 +1321,7 @@ class PostgresSlotDriverGuardTest {
         req -> {
           throw new SQLException("pool exhausted");
         },
-        (instance, schema, serverMajor) -> "-- stub pg_dump output for " + schema,
+        (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
         meterRegistry);
   }
 
@@ -1130,7 +1462,7 @@ class PostgresSlotDriverGuardTest {
             req -> {
               throw new IllegalStateException("seed connection not expected in this test");
             },
-            (instance, schema, serverMajor) -> null,
+            (instance, schema, serverMajor, slotRole) -> null,
             meterRegistry);
     Slot slot =
         provisionedSlot(
@@ -1587,6 +1919,342 @@ class PostgresSlotDriverGuardTest {
             String.class, String.class, String.class, boolean.class, String.class);
     edgeCtor.setAccessible(true);
     return edgeCtor.newInstance(child, parent, constraintName, Boolean.TRUE, definition);
+  }
+
+  @Test
+  void safeFailureReason_classifiesUnsupportedOperation() {
+    Object reason =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class,
+            "safeFailureReason",
+            new UnsupportedOperationException("unsupported"));
+    assertThat(reason).isEqualTo("unsupported_operation");
+  }
+
+  @Test
+  void prepareInstance_poolEnabled_validatesPgbouncerVersionBeforeEmptyExtensionReturn()
+      throws SQLException {
+    PgPluginProperties properties = new PgPluginProperties();
+    properties.setExtensions(List.of());
+    PostgresSlotDriver poolDriver =
+        new PostgresSlotDriver(
+            catalog,
+            new InMemoryCredentialGroupMembership(),
+            properties,
+            store,
+            handle -> jdbc,
+            req -> {
+              throw new IllegalStateException("seed connection not expected in this test");
+            },
+            (instance, schema, serverMajor, slotRole) -> "-- stub pg_dump output for " + schema,
+            meterRegistry);
+    InstanceHandle poolInstance =
+        new InstanceHandle(
+            INSTANCE_NAME,
+            "postgresql",
+            "18",
+            "jdbc:postgresql://ut:5432/kailash",
+            null,
+            new SlotCredentials("kailash", "kailash", null),
+            Map.of(
+                InstanceHandle.POOL_ENABLED_ATTRIBUTE, "true",
+                InstanceHandle.POOL_ENDPOINT_ATTRIBUTE, "jdbc:postgresql://pooler:6432/kailash"));
+    Connection connection = mock(Connection.class);
+    PGConnection pgConnection = mock(PGConnection.class);
+    when(connection.unwrap(PGConnection.class)).thenReturn(pgConnection);
+    when(pgConnection.getParameterStatus("pgbouncer.version")).thenReturn("1.26.2", "1.26.1");
+    SQLException poolEndpointFailure = new SQLException("pool endpoint unavailable");
+
+    try (MockedStatic<java.sql.DriverManager> driverManager =
+        mockStatic(java.sql.DriverManager.class)) {
+      driverManager
+          .when(
+              () ->
+                  java.sql.DriverManager.getConnection(
+                      "jdbc:postgresql://pooler:6432/kailash", "kailash", "kailash"))
+          .thenReturn(connection);
+
+      poolDriver.prepareInstance(poolInstance);
+      assertThatThrownBy(() -> poolDriver.prepareInstance(poolInstance))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessageContaining("PgBouncer >= 1.26.2");
+
+      driverManager
+          .when(
+              () ->
+                  java.sql.DriverManager.getConnection(
+                      "jdbc:postgresql://pooler:6432/kailash", "kailash", "kailash"))
+          .thenThrow(poolEndpointFailure);
+      assertThatThrownBy(() -> poolDriver.prepareInstance(poolInstance))
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("failed to read pgbouncer.version");
+    }
+  }
+
+  @Test
+  void pgbouncerVersionGuard_rejectsMissingMalformedAndOldVersions() {
+    Object missing =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "supportsPoolIdleTimeout", (Object) null);
+    Object malformed =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "supportsPoolIdleTimeout", "1.26");
+    Object nonNumeric =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "supportsPoolIdleTimeout", "1.x.2");
+    Object old =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "supportsPoolIdleTimeout", "1.26.1");
+    Object supported =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "supportsPoolIdleTimeout", "1.26.2");
+    assertThat(missing).isEqualTo(false);
+    assertThat(malformed).isEqualTo(false);
+    assertThat(nonNumeric).isEqualTo(false);
+    assertThat(old).isEqualTo(false);
+    assertThat(supported).isEqualTo(true);
+  }
+
+  @Test
+  void probeLogs_slotIdFailure_isRethrown() {
+    ShellRequest request = mock(ShellRequest.class);
+    when(request.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("slot id failed"))
+        .thenReturn("slot-logs");
+
+    assertThatThrownBy(() -> driver.probeLogs(request, 0, 50, null))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("slot id failed");
+  }
+
+  @Test
+  void dropSchemaWithLockTimeout_nullSchema_isNoOp() {
+    Object result =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            PostgresSlotDriver.class, "dropSchemaWithLockTimeout", jdbc, (Object) null);
+    assertThat(result).isNull();
+    verify(jdbc, never()).execute(any(ConnectionCallback.class));
+  }
+
+  @Test
+  void dropRoleAfterBackendsGone_rejectsRoleWithRemainingBackends() {
+    stubRoleExists();
+    when(jdbc.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = ?", Long.class, "ku_role"))
+        .thenReturn(1L);
+
+    assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    PostgresSlotDriver.class,
+                    "dropRoleAfterBackendsGone",
+                    jdbc,
+                    "ku_role",
+                    INSTANCE_HANDLE))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("cannot drop role while backends remain");
+  }
+
+  @Test
+  void revokeAndTerminateBackends_missingTerminateRowFailsFast() throws SQLException {
+    stubRoleExists();
+    when(jdbc.queryForList(
+            "SELECT pid FROM pg_stat_activity WHERE usename = ?", Long.class, "ku_role"))
+        .thenReturn(List.of(7L));
+    Connection connection = mock(Connection.class);
+    Statement statement = mock(Statement.class);
+    PreparedStatement terminate = mock(PreparedStatement.class);
+    ResultSet resultSet = mock(ResultSet.class);
+    when(connection.createStatement()).thenReturn(statement);
+    when(connection.prepareStatement(anyString())).thenReturn(terminate);
+    when(terminate.executeQuery()).thenReturn(resultSet);
+    when(resultSet.next()).thenReturn(false);
+    doAnswer(
+            invocation -> {
+              ConnectionCallback<Void> callback = invocation.getArgument(0);
+              return callback.doInConnection(connection);
+            })
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
+
+    assertThatThrownBy(
+            () ->
+                org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                    PostgresSlotDriver.class,
+                    "revokeAndTerminateBackends",
+                    jdbc,
+                    "ku_role",
+                    "kg_schema"))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("pg_terminate_backend returned no row");
+  }
+
+  @Test
+  void revokeAndTerminateBackends_interruptedWaitFailsFastAndRestoresInterrupt()
+      throws SQLException {
+    stubRoleExists();
+    when(jdbc.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = ?", Long.class, "ku_role"))
+        .thenReturn(1L);
+    Connection connection = mock(Connection.class);
+    when(connection.createStatement()).thenReturn(mock(Statement.class));
+    doAnswer(
+            invocation -> {
+              ConnectionCallback<Void> callback = invocation.getArgument(0);
+              return callback.doInConnection(connection);
+            })
+        .when(jdbc)
+        .execute(any(ConnectionCallback.class));
+
+    Thread.currentThread().interrupt();
+    try {
+      assertThatThrownBy(
+              () ->
+                  org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                      PostgresSlotDriver.class,
+                      "revokeAndTerminateBackends",
+                      jdbc,
+                      "ku_role",
+                      "kg_schema"))
+          .isInstanceOf(InternalErrorException.class)
+          .hasMessageContaining("interrupted while waiting for role backends");
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void verifyPooledShell_rejectsMissingBackendPid() throws SQLException {
+    assertThat(pooledSelfCheckFailure("backendPid", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("backend pid missing");
+  }
+
+  @Test
+  void verifyPooledShell_rejectsFailedSelectOne() throws SQLException {
+    assertThat(pooledSelfCheckFailure("selectOne", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("SELECT 1 failed");
+  }
+
+  @Test
+  void verifyPooledShell_rejectsIdentityMismatch() throws SQLException {
+    assertThat(pooledSelfCheckFailure("identity", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("identity/search_path mismatch");
+  }
+
+  @Test
+  void verifyPooledShell_rejectsMissingSchemaPrivilege() throws SQLException {
+    assertThat(pooledSelfCheckFailure("schemaPrivilege", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("schema privilege self-check failed");
+  }
+
+  @Test
+  void verifyPooledShell_rejectsMissingDatabasePrivilege() throws SQLException {
+    assertThat(pooledSelfCheckFailure("databasePrivilege", true))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("database privilege self-check failed");
+  }
+
+  @Test
+  void verifyPooledShell_rejectsResidualRoleSettings() throws SQLException {
+    assertThat(pooledSelfCheckFailure("roleSettings", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("pooled self-check rejected resource");
+  }
+
+  @Test
+  void verifyPooledShell_sqlFailureRollsBackAndWraps() throws SQLException {
+    assertThat(pooledSelfCheckFailure("sqlFailure", false))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("poolEndpoint self-check connection failed");
+  }
+
+  @Test
+  void verifyPooledShell_successEmitsDebugLog() throws SQLException {
+    assertThat(pooledSelfCheckFailure("success", false)).isNull();
+  }
+
+  private Throwable pooledSelfCheckFailure(String mode, boolean databaseCreate)
+      throws SQLException {
+    InstanceHandle instance =
+        new InstanceHandle(
+            INSTANCE_NAME,
+            "postgresql",
+            "18",
+            "jdbc:postgresql://ut:5432/kailash",
+            null,
+            new SlotCredentials("kailash", "kailash", null),
+            Map.of(
+                InstanceHandle.POOL_ENDPOINT_ATTRIBUTE, "jdbc:postgresql://pooler:6432/kailash"));
+    AcquireResult result =
+        new AcquireResult(
+            new SlotCredentials("role", "secret", null),
+            "schema",
+            new PgConnection("postgresql", "pooler", 6432, "kailash", null, null),
+            "pool-resource",
+            0L,
+            1L);
+    Connection connection = mock(Connection.class);
+    Statement statement = mock(Statement.class);
+    when(connection.createStatement()).thenReturn(statement);
+    ResultSet backendPid = mock(ResultSet.class);
+    ResultSet selectOne = mock(ResultSet.class);
+    ResultSet identity = mock(ResultSet.class);
+    ResultSet schemaPrivilege = mock(ResultSet.class);
+    ResultSet databasePrivilege = mock(ResultSet.class);
+    for (ResultSet resultSet :
+        List.of(backendPid, selectOne, identity, schemaPrivilege, databasePrivilege)) {
+      when(resultSet.next()).thenReturn(true);
+    }
+    when(backendPid.getLong(1)).thenReturn(10L);
+    when(selectOne.getInt(1)).thenReturn(1);
+    when(identity.getString(1)).thenReturn("identity".equals(mode) ? "other" : "role");
+    when(identity.getString(2)).thenReturn("schema");
+    when(schemaPrivilege.getBoolean(1)).thenReturn(!"schemaPrivilege".equals(mode));
+    when(databasePrivilege.getBoolean(1)).thenReturn(!"databasePrivilege".equals(mode));
+    if ("backendPid".equals(mode)) {
+      when(backendPid.next()).thenReturn(false);
+    } else if ("selectOne".equals(mode)) {
+      when(selectOne.next()).thenReturn(false);
+    }
+    if ("sqlFailure".equals(mode)) {
+      when(statement.executeQuery(anyString()))
+          .thenThrow(new SQLException("self-check query failed"));
+    } else {
+      when(statement.executeQuery(anyString()))
+          .thenReturn(backendPid, selectOne, identity, schemaPrivilege, databasePrivilege);
+    }
+    when(jdbc.queryForObject(
+            "SELECT count(*) FROM pg_db_role_setting WHERE setrole = ?::regrole",
+            Long.class,
+            "role"))
+        .thenReturn("roleSettings".equals(mode) ? 1L : 0L);
+    when(jdbc.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE usename = ? AND pid <> ?",
+            Long.class,
+            "role",
+            10L))
+        .thenReturn(0L);
+    when(jdbc.queryForObject("SHOW max_prepared_transactions", Long.class)).thenReturn(0L);
+
+    try (MockedStatic<java.sql.DriverManager> driverManager =
+        mockStatic(java.sql.DriverManager.class)) {
+      driverManager
+          .when(
+              () ->
+                  java.sql.DriverManager.getConnection(
+                      "jdbc:postgresql://pooler:6432/kailash", "role", "secret"))
+          .thenReturn(connection);
+      return catchThrowable(
+          () ->
+              org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                  driver, "verifyPooledShell", instance, result, databaseCreate));
+    }
   }
 
   private static ShellRequest shell(Slot slot, PgSlotSpec spec) {

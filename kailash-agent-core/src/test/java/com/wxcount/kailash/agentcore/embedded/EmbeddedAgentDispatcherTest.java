@@ -84,6 +84,52 @@ class EmbeddedAgentDispatcherTest {
   }
 
   @Test
+  void pooledLifecycleActionsRejectGenericDeprovisionAndDelegatePoolVariant() {
+    ShellRequest request =
+        new ShellRequest(
+            "pool-1",
+            "kp_old",
+            "kp_role",
+            null,
+            null,
+            null,
+            null,
+            null,
+            com.wxcount.kailash.sdk.dto.PoolAction.RECYCLE,
+            "pool-1",
+            1L,
+            2L,
+            "kp_next",
+            "kp_next_role",
+            "secret",
+            null,
+            null,
+            null,
+            null,
+            null,
+            true);
+    assertThatThrownBy(() -> dispatcher.deprovision(request))
+        .isInstanceOf(InternalErrorException.class)
+        .hasMessageContaining("must use deprovisionPool");
+
+    dispatcher.deprovisionPool(request);
+    verify(kernel).deprovisionPool(request);
+  }
+
+  @Test
+  void instancelessShellAndSeedRequestsPassThroughWithoutCatalogLookup() {
+    ShellRequest shell = new ShellRequest("slot-null", "res", "user", null, null);
+    SeedRequest seed = new SeedRequest("slot-null", "res", null, null, null, null);
+
+    dispatcher.deprovision(shell);
+    dispatcher.provision(seed, new TestSeedPayload());
+
+    verify(kernel).deprovision(shell);
+    verify(kernel).provision(seed, new TestSeedPayload());
+    verifyNoInteractions(catalog);
+  }
+
+  @Test
   void acquireDelegatesToKernel() {
     ShellRequest req = shellRequest("slot-1");
     AcquireResult result = acquireResult();

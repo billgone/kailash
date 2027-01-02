@@ -89,7 +89,8 @@ import tools.jackson.databind.ObjectMapper;
   AuditRetentionProperties.class,
   EmbeddedAgentProperties.class,
   RouteReconcileProperties.class,
-  SlotStatsProperties.class
+  SlotStatsProperties.class,
+  com.wxcount.kailash.engine.pool.PoolProperties.class
 })
 public class KailashEngineAutoConfiguration {
 

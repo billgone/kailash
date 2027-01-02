@@ -178,6 +178,13 @@ class AgentStripeExecutorTest {
     assertThat(holdStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
     List<Throwable> caught = Collections.synchronizedList(new ArrayList<>());
+    List<String> failedLockKeys = Collections.synchronizedList(new ArrayList<>());
+    CountDownLatch failureObserved = new CountDownLatch(1);
+    executor.onLockFailure(
+        key -> {
+          failedLockKeys.add(key);
+          failureObserved.countDown();
+        });
     CountDownLatch waiterDone = new CountDownLatch(1);
     Thread waiter =
         threadOf(
@@ -198,6 +205,8 @@ class AgentStripeExecutorTest {
     assertThat(caught.get(0))
         .isInstanceOf(BadRequestException.class)
         .hasMessageContaining("slot busy on agent");
+    assertThat(failureObserved.await(1, TimeUnit.SECONDS)).as("实际 tryLock 失败后必须触发观察钩子").isTrue();
+    assertThat(failedLockKeys).containsExactly("slot-busy");
 
     holdRelease.countDown();
     holder.join(5_000);
@@ -266,6 +275,46 @@ class AgentStripeExecutorTest {
   }
 
   @Test
+  void lockFailureListenerExceptionIsSwallowed() throws Exception {
+    executor = new AgentStripeExecutor();
+    CountDownLatch started = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    AtomicBoolean listenerCalled = new AtomicBoolean();
+    executor.onLockFailure(
+        key -> {
+          listenerCalled.set(true);
+          throw new IllegalStateException("listener boom");
+        });
+    Thread holder =
+        threadOf(
+            () ->
+                executor.execute(
+                    "slot-busy",
+                    () -> {
+                      started.countDown();
+                      try {
+                        assertThat(release.await(15, TimeUnit.SECONDS)).isTrue();
+                      } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                      }
+                      return null;
+                    }));
+    holder.start();
+    assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+    try {
+      org.assertj.core.api.Assertions.assertThatThrownBy(
+              () -> executor.execute("slot-busy", () -> "unreachable"))
+          .isInstanceOf(BadRequestException.class)
+          .hasMessageContaining("slot busy on agent");
+      assertThat(listenerCalled).isTrue();
+    } finally {
+      release.countDown();
+      holder.join(5_000);
+    }
+  }
+
+  @Test
   void idleListenerFiresWhenHoldingDrainsToZero() throws Exception {
     executor = new AgentStripeExecutor();
     CountDownLatch started = new CountDownLatch(1);
@@ -324,6 +373,33 @@ class AgentStripeExecutorTest {
 
     assertThat(order).containsExactly("outer:start", "inner", "outer:end");
     assertThat(executor.inflight()).as("嵌套结束后归零").isZero();
+  }
+
+  @Test
+  void lockLifecycleLogsCarryCorrelationIds() {
+    executor = new AgentStripeExecutor();
+    ch.qos.logback.classic.Logger logger =
+        (ch.qos.logback.classic.Logger)
+            org.slf4j.LoggerFactory.getLogger(AgentStripeExecutor.class);
+    ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+        new ch.qos.logback.core.read.ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      executor.execute("slot-log", "req-log", "op-log", "agent-log", () -> "done");
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+
+    assertThat(appender.list)
+        .extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+        .filteredOn(message -> message.contains("key=slot-log"))
+        .hasSize(4)
+        .allSatisfy(
+            message ->
+                assertThat(message)
+                    .contains("requestId=req-log", "operationId=op-log", "agentId=agent-log"));
   }
 
   private static Thread threadOf(Runnable body) {

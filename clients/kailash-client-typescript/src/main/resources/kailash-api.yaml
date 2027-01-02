@@ -340,6 +340,8 @@ components:
         category:
           default: "chrome"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -456,6 +458,8 @@ components:
         label:
           description: "Free-form pass-through label carried in the spec; the driver does not act on it (demonstrates a category-specific pass-through field)."
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -533,6 +537,8 @@ components:
         indexSuffix:
           description: "Index name suffix (full name = kg-<8hex>-<suffix>). Null = namespace-only slot: no index created, resourceName returns the bare prefix. Naming and materialization are orthogonal (see precreateResource)."
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -621,6 +627,8 @@ components:
         category:
           default: "hatchet"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -851,6 +859,8 @@ components:
         category:
           default: "minio"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -919,6 +929,8 @@ components:
         databaseName:
           description: "Optional database name suffix (null/empty = driver derives a purely random kg-<8hex> name); validated by the driver's identifier validator when provided."
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -997,6 +1009,27 @@ components:
         searchPath:
           description: "The slot's search_path (<resourceName>,public); when null no options parameter is emitted."
           type: "string"
+    PgPoolInstanceView:
+      properties:
+        capacity:
+          format: "int32"
+          type: "integer"
+        instanceName:
+          type: "string"
+        lastError:
+          type: "string"
+        oldestWaitSeconds:
+          format: "double"
+          type: "number"
+        poolCapacity:
+          format: "int32"
+          type: "integer"
+        stateCounts:
+          additionalProperties:
+            format: "int64"
+            type: "integer"
+          type: "object"
+      type: "object"
     PgSeedSpec:
       properties:
         category:
@@ -1026,6 +1059,8 @@ components:
         createSchemaPrivilege:
           description: "Tri-state: true grants database-level CREATE (GRANT CREATE ON DATABASE) so the slot role can create its own schemas; default not granted (least privilege)."
           type: "boolean"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -1049,6 +1084,15 @@ components:
         - "callerRun"
         - "schemaSuffix"
         - "timeoutSeconds"
+    PoolSpec:
+      properties:
+        empty:
+          description: "Empty resource pool selection; null follows server and agent configuration."
+          type: "boolean"
+        initialized:
+          description: "Initialized resource pool selection; null follows server and agent configuration."
+          type: "boolean"
+      type: "object"
     ProvisionRequest:
       properties:
         spec:
@@ -1128,6 +1172,8 @@ components:
         category:
           default: "rabbitmq"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -1211,6 +1257,8 @@ components:
         category:
           default: "redis-ns"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -1273,6 +1321,8 @@ components:
         category:
           default: "redis-pinned"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -1316,6 +1366,8 @@ components:
         category:
           default: "redis"
           type: "string"
+        pool:
+          "$ref": "#/components/schemas/PoolSpec"
         precreateResource:
           description: "Whether the driver materializes the primary resource at acquire. Tri-state Boolean: null = driver default (per-driver, documented in each plugin README); explicit true/false = consumer override, unsupported values fail fast with 400."
           type: "boolean"
@@ -1781,6 +1833,40 @@ info:
   version: "0.11.7"
 openapi: "3.1.0"
 paths:
+  "/api/admin/pg-pool/resources":
+    get:
+      operationId: "listPgPoolResources"
+      responses:
+        200:
+          content:
+            "*/*":
+              schema:
+                items:
+                  "$ref": "#/components/schemas/PgPoolInstanceView"
+                type: "array"
+          description: "OK"
+      tags:
+        - "pool-admin-controller"
+      x-kailash-body-allowed: false
+      x-kailash-http-verb: "get"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.PoolAdminApi"
+  "/api/admin/pg-pool/resources/{id}/discard":
+    post:
+      operationId: "discardPgPoolResource"
+      parameters:
+        - in: "path"
+          name: "id"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        200:
+          description: "OK"
+      tags:
+        - "pool-admin-controller"
+      x-kailash-body-allowed: true
+      x-kailash-http-verb: "post"
+      x-kailash-sdk-interface: "com.wxcount.kailash.sdk.api.PoolAdminApi"
   "/api/agent-metrics/refresh":
     post:
       operationId: "refresh"

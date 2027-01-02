@@ -7,6 +7,7 @@ package com.wxcount.kailash.agentcore.kernel;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.AppenderBase;
 import ch.qos.logback.core.read.ListAppender;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.wxcount.common.exception.BusinessException;
@@ -21,6 +22,7 @@ import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.driver.SlotDriver;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
 import com.wxcount.kailash.sdk.dto.InstanceHealth;
+import com.wxcount.kailash.sdk.dto.PoolAction;
 import com.wxcount.kailash.sdk.dto.ProbeResult;
 import com.wxcount.kailash.sdk.dto.ResourceConnection;
 import com.wxcount.kailash.sdk.dto.SeedPayload;
@@ -42,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -110,6 +113,44 @@ class AgentOperationExecutorTest {
 
   private CompletableFuture<Object> dispatchAsync(String op, JsonRpcRequest request) {
     return CompletableFuture.supplyAsync(() -> executor.dispatchToStripe(op, request), testThreads);
+  }
+
+  @Test
+  void malformedInstructionAndResultEncodingFailuresAreCovered() {
+    JsonRpcResponse malformed = dispatchRaw("slot.acquire", Map.of("operationId", "op-bad"));
+    assertThat(malformed).isNotNull();
+
+    Object encoded =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            executor, "toRpcResponse", 9L, new AgentMessages.ResultRequest("failed", "not-json"));
+    assertThat(encoded).isInstanceOf(JsonRpcResponse.class);
+
+    String recovered =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            executor, "withAcquireRecovery", "{}", new AcquireResult(null, "kg_recovered"));
+    assertThat(recovered).contains("acquireRecovery", "kg_recovered", "\"credentials\":null");
+    String pooled =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            executor, "withPoolIdentity", "{}", "{\"poolResourceId\":\"pool-1\"}");
+    assertThat(pooled).contains("pool-1", "\"poolGeneration\":null", "\"poolAttempt\":null");
+  }
+
+  @Test
+  void rpcFailureWithoutMessageKeyUsesFallbackAndRecoveryReadsSuppressedMarker() {
+    var outcome = new AgentMessages.ResultRequest("failed", "{\"message\":\"boom\"}");
+    Object response =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            executor, "toRpcResponse", 7L, outcome);
+    assertThat(response).isNotNull();
+
+    AcquireResult recovery = new AcquireResult(null, "kg_recovered");
+    RuntimeException failure = new RuntimeException("boom");
+    failure.addSuppressed(new IllegalStateException("unrelated cleanup failure"));
+    failure.addSuppressed(new AcquireCleanupFailure(recovery));
+    AcquireResult extracted =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            AgentOperationExecutor.class, "acquireRecoveryOf", failure);
+    assertThat(extracted).isSameAs(recovery);
   }
 
   @Test
@@ -182,6 +223,514 @@ class AgentOperationExecutorTest {
     assertThat(executor.reconcileReport("op-1").state())
         .isEqualTo(AgentOperationExecutor.ReconcileState.COMPLETED);
     assertThat(executor.reconcileReport("op-1").outcome().status()).isEqualTo("SUCCEEDED");
+  }
+
+  @Test
+  void pooledAcquireForwardsPoolFieldsAndUsesResourceIdWhenSlotIdMissing() {
+    JsonRpcResponse response =
+        dispatchRaw(
+            "slot.acquire",
+            Map.of(
+                "operationId", "op-pool-acquire",
+                "instanceName", "inst-1",
+                "payload", pooledAcquirePayload("pool-acquire", 1L)));
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.acquireCalls).hasSize(1);
+    ShellRequest request = driver.acquireCalls.getFirst();
+    assertThat(request.slotId()).isEqualTo("pool-acquire");
+    assertThat(request.poolResourceId()).isEqualTo("pool-acquire");
+    assertThat(request.poolGeneration()).isEqualTo(4L);
+    assertThat(request.poolAttempt()).isEqualTo(1L);
+    assertThat(request.poolNextSchema()).isEqualTo("kp_next");
+    assertThat(request.poolNextRole()).isEqualTo("kp_role");
+    assertThat(request.poolNextPassword()).isEqualTo("next-secret");
+    JsonNode result = MAPPER.readTree(resultOf(response).result());
+    assertThat(result.get("poolResourceId").asString()).isEqualTo("pool-acquire");
+    assertThat(result.get("poolGeneration").asLong()).isEqualTo(4L);
+    assertThat(result.get("poolAttempt").asLong()).isEqualTo(1L);
+  }
+
+  @Test
+  void pooledOperationsCarryCorrelationIdsThroughWireAndDriver() {
+    String payload =
+        pooledAcquirePayload("pool-log", 1L)
+            .replace("{", "{\"requestId\":\"req-log\",\"agentId\":\"agent-log\",");
+    JsonRpcResponse response =
+        dispatchRaw(
+            "slot.acquire",
+            Map.of(
+                "operationId", "op-log",
+                "instanceName", "inst-1",
+                "payload", payload));
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    ShellRequest request = driver.acquireCalls.getFirst();
+    assertThat(request.requestId()).isEqualTo("req-log");
+    assertThat(request.operationId()).isEqualTo("op-log");
+    assertThat(request.agentId()).isEqualTo("agent-log");
+  }
+
+  @Test
+  void pooledProvisionCarriesCorrelationIdsToSeedRequest() {
+    String payload =
+        pooledProvisionPayload("pool-seed-log", "4", "2")
+            .replace("{", "{\"requestId\":\"req-seed\",\"agentId\":\"agent-log\",");
+
+    JsonRpcResponse response = dispatch("slot.provision", "op-seed-log", "pool-seed-log", payload);
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    SeedRequest request = driver.provisionCalls.getFirst().request();
+    assertThat(request.requestId()).isEqualTo("req-seed");
+    assertThat(request.operationId()).isEqualTo("op-seed-log");
+    assertThat(request.agentId()).isEqualTo("agent-log");
+  }
+
+  @Test
+  void staleAttemptIsLoggedAsRejectionNotLockFailure() {
+    dispatch(
+        "slot.acquire", "op-current", "pool-stale-log", pooledAcquirePayload("pool-stale-log", 2L));
+    String stalePayload =
+        pooledAcquirePayload("pool-stale-log", 1L)
+            .replace("{", "{\"requestId\":\"req-stale\",\"agentId\":\"agent-log\",");
+    String staleGenerationPayload =
+        pooledAcquirePayload("pool-stale-log", 2L)
+            .replace("\"poolGeneration\":4", "\"poolGeneration\":3")
+            .replace("{", "{\"requestId\":\"req-stale\",\"agentId\":\"agent-log\",");
+    Logger logger = (Logger) LoggerFactory.getLogger(AgentOperationExecutor.class);
+    ListAppender<ILoggingEvent> appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      JsonRpcResponse response =
+          dispatch("slot.acquire", "op-stale", "pool-stale-log", stalePayload);
+      assertThat(resultOf(response).status()).isEqualTo("FAILED");
+      JsonRpcResponse generationResponse =
+          dispatch("slot.acquire", "op-stale-generation", "pool-stale-log", staleGenerationPayload);
+      assertThat(resultOf(generationResponse).status()).isEqualTo("FAILED");
+      assertThat(driver.acquireCalls).hasSize(1);
+    } finally {
+      logger.detachAppender(appender);
+      appender.stop();
+    }
+
+    assertThat(appender.list)
+        .extracting(ILoggingEvent::getFormattedMessage)
+        .filteredOn(message -> message.contains("reject stale pool"))
+        .hasSize(2)
+        .allSatisfy(
+            message ->
+                assertThat(message)
+                    .contains("requestId=req-stale", "agentId=agent-log")
+                    .containsAnyOf("operationId=op-stale,", "operationId=op-stale-generation,"))
+        .noneSatisfy(message -> assertThat(message).contains("could not take the slot lock"));
+  }
+
+  @Test
+  void pooledRecycleForwardsActionAndNextGeneration() {
+    JsonRpcResponse response =
+        dispatch(
+            "slot.deprovision",
+            "op-pool-recycle",
+            "pool-recycle",
+            pooledDeprovisionPayload("pool-recycle", 2L, "RECYCLE", true));
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(driver.deprovisionPoolCalls).hasSize(1);
+    ShellRequest request = driver.deprovisionCalls.getFirst();
+    assertThat(request.poolAction()).isEqualTo(PoolAction.RECYCLE);
+    assertThat(request.poolAttempt()).isEqualTo(2L);
+    assertThat(request.poolNextSchema()).isEqualTo("kp_next");
+    assertThat(request.poolNextRole()).isEqualTo("kp_role");
+    assertThat(request.poolNextPassword()).isEqualTo("next-secret");
+    assertThat(request.poolWorker()).isTrue();
+    JsonNode result = MAPPER.readTree(resultOf(response).result());
+    assertThat(result.get("poolResourceId").asString()).isEqualTo("pool-recycle");
+    assertThat(result.get("poolGeneration").asLong()).isEqualTo(4L);
+    assertThat(result.get("poolAttempt").asLong()).isEqualTo(2L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"REVOKE", "DISCARD"})
+  void pooledRevokeAndDiscardMapActionWithoutNextGeneration(String action) {
+    String resourceId = "pool-" + action.toLowerCase(Locale.ROOT);
+    JsonRpcResponse response =
+        dispatch(
+            "slot.deprovision",
+            "op-" + resourceId,
+            resourceId,
+            pooledDeprovisionPayload(resourceId, 1L, action, false));
+
+    assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
+    ShellRequest request = driver.deprovisionCalls.getFirst();
+    assertThat(request.poolAction().name()).isEqualTo(action);
+    assertThat(request.poolNextSchema()).isNull();
+    assertThat(request.poolNextRole()).isNull();
+    assertThat(request.poolNextPassword()).isNull();
+    assertThat(request.poolWorker()).isEqualTo(!"REVOKE".equals(action));
+    JsonNode result = MAPPER.readTree(resultOf(response).result());
+    assertThat(result.get("poolResourceId").asString()).isEqualTo(resourceId);
+    assertThat(result.get("poolGeneration").asLong()).isEqualTo(4L);
+    assertThat(result.get("poolAttempt").asLong()).isEqualTo(1L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolAction\":\"REVOKE\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\"}",
+        "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolAction\":\"RECYCLE\"}",
+        "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolAction\":\"REVOKE\",\"poolNextSchema\":\"kp_next\"}",
+        "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"poolGeneration\":1,\"poolAttempt\":1}",
+        "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolAction\":\"REVOKE\",\"poolWorker\":\"true\"}",
+        "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":1,\"poolAttempt\":1,\"poolAction\":\"UNKNOWN\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":\"4\",\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"secret\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":4.5,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"secret\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":9223372036854775808,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"secret\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\""
+            + "   \",\"poolGeneration\":4,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\"secret\"}",
+        "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},\"resourceName\":\"kp_old\",\"poolResourceId\":\"pool-bad\",\"poolGeneration\":4,\"poolAttempt\":1,\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\",\"poolNextPassword\":\""
+            + "   \"}"
+      })
+  void invalidPoolFieldCombinationsFailBeforeDriver(String payload) {
+    String method = payload.contains("\"spec\"") ? "slot.acquire" : "slot.deprovision";
+    JsonRpcResponse response = dispatch(method, "op-pool-bad", "pool-bad", payload);
+
+    assertThat(resultOf(response).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(response).result()).get("httpStatus").asInt())
+        .isEqualTo(400);
+    assertThat(driver.acquireCalls).isEmpty();
+    assertThat(driver.deprovisionCalls).isEmpty();
+  }
+
+  @Test
+  void pooledProvisionRequiresCompleteSequence() {
+    JsonRpcResponse resourceOnly =
+        dispatch(
+            "slot.provision",
+            "op-seed-resource-only",
+            "pool-seed",
+            pooledProvisionPayload("pool-seed", null, null));
+    JsonRpcResponse withSequence =
+        dispatch(
+            "slot.provision",
+            "op-seed-sequence",
+            "pool-seed",
+            pooledProvisionPayload("pool-seed", "4", "2"));
+
+    assertThat(resultOf(resourceOnly).status()).isEqualTo("FAILED");
+    assertThat(resultOf(withSequence).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.provisionCalls).hasSize(1);
+    SeedRequest sequenced = driver.provisionCalls.getFirst().request();
+    assertThat(sequenced.poolResourceId()).isEqualTo("pool-seed");
+    assertThat(sequenced.poolGeneration()).isEqualTo(4L);
+    assertThat(sequenced.poolAttempt()).isEqualTo(2L);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\",\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\"pool-seed-bad\"}",
+        "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\",\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\"pool-seed-bad\",\"poolGeneration\":4}",
+        "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\",\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\"pool-seed-bad\",\"poolAttempt\":2}",
+        "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\",\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\"pool-seed-bad\",\"poolGeneration\":4.5,\"poolAttempt\":2}",
+        "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\",\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\"pool-seed-bad\",\"poolGeneration\":4,\"poolAttempt\":0}"
+      })
+  void invalidPooledProvisionSequenceFailsBeforeDriver(String payload) {
+    JsonRpcResponse response = dispatch("slot.provision", "op-seed-bad", "pool-seed-bad", payload);
+
+    assertThat(resultOf(response).status()).isEqualTo("FAILED");
+    assertThat(driver.provisionCalls).isEmpty();
+  }
+
+  @Test
+  void olderAttemptIsRejectedAndSameAttemptReplayIsAllowed() {
+    dispatch(
+        "slot.acquire",
+        "op-pool-attempt-2",
+        "pool-attempt",
+        pooledAcquirePayload("pool-attempt", 2L));
+    JsonRpcResponse stale =
+        dispatch(
+            "slot.deprovision",
+            "op-pool-attempt-1",
+            "pool-attempt",
+            pooledDeprovisionPayload("pool-attempt", 1L, "REVOKE", false));
+
+    assertThat(resultOf(stale).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(stale).result()).get("message").asString())
+        .contains("stale pool attempt");
+    assertThat(driver.deprovisionCalls).isEmpty();
+
+    JsonRpcResponse staleGeneration =
+        dispatch(
+            "slot.deprovision",
+            "op-pool-old-generation",
+            "pool-attempt",
+            pooledDeprovisionPayload("pool-attempt", 3L, "REVOKE", false)
+                .replace("\"poolGeneration\":4", "\"poolGeneration\":3"));
+    assertThat(resultOf(staleGeneration).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(staleGeneration).result()).get("message").asString())
+        .contains("stale pool generation");
+    assertThat(driver.deprovisionCalls).isEmpty();
+
+    JsonRpcResponse replay =
+        dispatch(
+            "slot.acquire",
+            "op-pool-attempt-2-replay",
+            "pool-attempt",
+            pooledAcquirePayload("pool-attempt", 2L));
+    assertThat(resultOf(replay).status()).isEqualTo("SUCCEEDED");
+    assertThat(driver.acquireCalls).hasSize(2);
+  }
+
+  @Test
+  void pooledInstructionsSerializeByResourceIdInsteadOfJournalSlotId() throws Exception {
+    String resourceId = "pool-serialization";
+    String journalSlotId = "journal-slot";
+    for (int i = 0; i < 100; i++) {
+      String candidate = "journal-slot-" + i;
+      if (AgentStripeExecutor.stripeIndexOf(candidate)
+          != AgentStripeExecutor.stripeIndexOf(resourceId)) {
+        journalSlotId = candidate;
+        break;
+      }
+    }
+    assertThat(AgentStripeExecutor.stripeIndexOf(journalSlotId))
+        .isNotEqualTo(AgentStripeExecutor.stripeIndexOf(resourceId));
+    CountDownLatch release = new CountDownLatch(1);
+    driver.acquireBlocker = release;
+    String payloadResourceId = resourceId;
+    CompletableFuture<Object> first =
+        dispatchAsync(
+            "ACQUIRE",
+            JsonRpcRequest.call(
+                "slot.acquire",
+                Map.of(
+                    "operationId",
+                    "op-pool-lock-1",
+                    "slotId",
+                    journalSlotId,
+                    "instanceName",
+                    "inst-1",
+                    "payload",
+                    pooledAcquirePayload(payloadResourceId, 1L)),
+                70L));
+    assertThat(driver.acquireStarted.await(5, TimeUnit.SECONDS)).isTrue();
+    CountDownLatch secondWaitingForLock = new CountDownLatch(1);
+    Logger stripeLogger = (Logger) LoggerFactory.getLogger(AgentStripeExecutor.class);
+    AppenderBase<ILoggingEvent> waitingAppender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            if (event.getFormattedMessage().contains("waiting for lock, key=" + resourceId)) {
+              secondWaitingForLock.countDown();
+            }
+          }
+        };
+    waitingAppender.start();
+    stripeLogger.addAppender(waitingAppender);
+    CompletableFuture<Object> second;
+    try {
+      second =
+          dispatchAsync(
+              "DEPROVISION",
+              JsonRpcRequest.call(
+                  "slot.deprovision",
+                  Map.of(
+                      "operationId",
+                      "op-pool-lock-2",
+                      "slotId",
+                      journalSlotId + "-other",
+                      "instanceName",
+                      "inst-1",
+                      "payload",
+                      pooledDeprovisionPayload(payloadResourceId, 2L, "REVOKE", false)),
+                  71L));
+      assertThat(secondWaitingForLock.await(5, TimeUnit.SECONDS)).as("第二条指令已进入资源锁等待路径").isTrue();
+      assertThat(driver.deprovisionCalls).isEmpty();
+    } finally {
+      stripeLogger.detachAppender(waitingAppender);
+      waitingAppender.stop();
+    }
+
+    release.countDown();
+    first.get(5, TimeUnit.SECONDS);
+    second.get(5, TimeUnit.SECONDS);
+    assertThat(driver.deprovisionCalls).hasSize(1);
+  }
+
+  @Test
+  void pooledProvisionAndRecycleSerializeBySameResourceLock() throws Exception {
+    String resourceId = "pool-seed-lock";
+    CountDownLatch release = new CountDownLatch(1);
+    driver.provisionBlocker = release;
+    CompletableFuture<Object> seed =
+        dispatchAsync(
+            "PROVISION",
+            JsonRpcRequest.call(
+                "slot.provision",
+                Map.of(
+                    "operationId", "op-seed-lock",
+                    "slotId", "journal-seed",
+                    "instanceName", "inst-1",
+                    "payload", pooledProvisionPayload(resourceId, "4", "2")),
+                72L));
+    assertThat(driver.provisionStarted.await(5, TimeUnit.SECONDS)).isTrue();
+
+    CountDownLatch recycleWaiting = new CountDownLatch(1);
+    Logger stripeLogger = (Logger) LoggerFactory.getLogger(AgentStripeExecutor.class);
+    AppenderBase<ILoggingEvent> appender =
+        new AppenderBase<>() {
+          @Override
+          protected void append(ILoggingEvent event) {
+            if (event.getFormattedMessage().contains("waiting for lock, key=" + resourceId)) {
+              recycleWaiting.countDown();
+            }
+          }
+        };
+    appender.start();
+    stripeLogger.addAppender(appender);
+    CompletableFuture<Object> recycle;
+    try {
+      recycle =
+          dispatchAsync(
+              "DEPROVISION",
+              JsonRpcRequest.call(
+                  "slot.deprovision",
+                  Map.of(
+                      "operationId", "op-recycle-lock",
+                      "slotId", "journal-recycle",
+                      "instanceName", "inst-1",
+                      "payload", pooledDeprovisionPayload(resourceId, 3L, "RECYCLE", true)),
+                  73L));
+      assertThat(recycleWaiting.await(5, TimeUnit.SECONDS)).isTrue();
+      assertThat(driver.deprovisionCalls).isEmpty();
+    } finally {
+      stripeLogger.detachAppender(appender);
+      appender.stop();
+    }
+
+    release.countDown();
+    seed.get(5, TimeUnit.SECONDS);
+    recycle.get(5, TimeUnit.SECONDS);
+    assertThat(driver.provisionCalls).hasSize(1);
+    assertThat(driver.deprovisionCalls).hasSize(1);
+  }
+
+  @Test
+  void olderPooledProvisionAttemptIsRejected() {
+    dispatch(
+        "slot.acquire",
+        "op-seed-attempt-2",
+        "pool-seed-attempt",
+        pooledAcquirePayload("pool-seed-attempt", 2L));
+    JsonRpcResponse stale =
+        dispatch(
+            "slot.provision",
+            "op-seed-attempt-1",
+            "pool-seed-attempt",
+            pooledProvisionPayload("pool-seed-attempt", "4", "1"));
+
+    assertThat(resultOf(stale).status()).isEqualTo("FAILED");
+    assertThat(MAPPER.readTree(resultOf(stale).result()).get("message").asString())
+        .contains("stale pool attempt");
+    assertThat(driver.provisionCalls).isEmpty();
+  }
+
+  @Test
+  void pooledSecondInstructionActuallyTimesOutOnResourceLock() throws Exception {
+    String resourceId = "pool-lock-timeout";
+    CountDownLatch release = new CountDownLatch(1);
+    driver.acquireBlocker = release;
+    CompletableFuture<Object> first =
+        dispatchAsync(
+            "ACQUIRE",
+            JsonRpcRequest.call(
+                "slot.acquire",
+                Map.of(
+                    "operationId", "op-pool-timeout-1",
+                    "slotId", "journal-timeout-1",
+                    "instanceName", "inst-1",
+                    "payload", pooledAcquirePayload(resourceId, 1L)),
+                80L));
+    assertThat(driver.acquireStarted.await(5, TimeUnit.SECONDS)).isTrue();
+    CountDownLatch lockFailureObserved = new CountDownLatch(1);
+    stripes.onLockFailure(
+        key -> {
+          if (resourceId.equals(key)) {
+            lockFailureObserved.countDown();
+          }
+        });
+    CompletableFuture<Object> second =
+        dispatchAsync(
+            "DEPROVISION",
+            JsonRpcRequest.call(
+                "slot.deprovision",
+                Map.of(
+                    "operationId", "op-pool-timeout-2",
+                    "slotId", "journal-timeout-2",
+                    "instanceName", "inst-1",
+                    "payload", pooledDeprovisionPayload(resourceId, 2L, "REVOKE", false)),
+                81L));
+
+    assertThat(
+            lockFailureObserved.await(AgentStripeExecutor.LOCK_WAIT_SECONDS + 5, TimeUnit.SECONDS))
+        .as("第二条指令必须实际尝试 tryLock 并阻塞到失败")
+        .isTrue();
+    assertThat(driver.deprovisionCalls).isEmpty();
+    release.countDown();
+    first.get(5, TimeUnit.SECONDS);
+    Object response = second.get(5, TimeUnit.SECONDS);
+    assertThat(resultOf((JsonRpcResponse) response).status()).isEqualTo("FAILED");
+    assertThat(
+            MAPPER
+                .readTree(resultOf((JsonRpcResponse) response).result())
+                .get("message")
+                .asString())
+        .contains("slot busy on agent");
+  }
+
+  private static String pooledProvisionPayload(
+      String resourceId, String generationJson, String attemptJson) {
+    return "{\"category\":\"testcat\",\"seed\":{\"category\":\"testcat\"},"
+        + "\"resourceName\":\"kp_next\",\"slotUsername\":\"u\",\"slotPassword\":\"p\","
+        + "\"connection\":{\"category\":\"testcat\"},\"poolResourceId\":\""
+        + resourceId
+        + "\""
+        + (generationJson == null ? "" : ",\"poolGeneration\":" + generationJson)
+        + (attemptJson == null ? "" : ",\"poolAttempt\":" + attemptJson)
+        + "}";
+  }
+
+  private static String pooledAcquirePayload(String resourceId, long attempt) {
+    return "{\"category\":\"testcat\",\"spec\":{\"category\":\"testcat\"},"
+        + "\"resourceName\":\"kp_old\",\"poolResourceId\":\""
+        + resourceId
+        + "\",\"poolGeneration\":4,\"poolAttempt\":"
+        + attempt
+        + ",\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\","
+        + "\"poolNextPassword\":\"next-secret\"}";
+  }
+
+  private static String pooledDeprovisionPayload(
+      String resourceId, long attempt, String action, boolean withNext) {
+    return "{\"category\":\"testcat\",\"resourceName\":\"kp_old\",\"slotUsername\":\"kp_role\","
+        + "\"poolResourceId\":\""
+        + resourceId
+        + "\",\"poolGeneration\":4,\"poolAttempt\":"
+        + attempt
+        + ",\"poolAction\":\""
+        + action
+        + "\""
+        + (withNext
+            ? ",\"poolNextSchema\":\"kp_next\",\"poolNextRole\":\"kp_role\","
+                + "\"poolNextPassword\":\"next-secret\""
+            : "")
+        + ",\"poolWorker\":"
+        + !"REVOKE".equals(action)
+        + "}";
   }
 
   @Test
@@ -878,6 +1427,7 @@ class AgentOperationExecutorTest {
     JsonRpcResponse response = dispatch("slot.deprovision", "op-4", "slot-4", shellPayload());
 
     assertThat(driver.deprovisionCalls).hasSize(1);
+    assertThat(driver.deprovisionPoolCalls).isEmpty();
     assertThat(driver.deprovisionCalls.get(0).resourceName()).isEqualTo("kg-final");
     assertThat(driver.deprovisionCalls.get(0).slotUsername()).isEqualTo("slot-user");
     assertThat(resultOf(response).status()).isEqualTo("SUCCEEDED");
@@ -2470,15 +3020,15 @@ class AgentOperationExecutorTest {
 
   private String acquirePayload() {
     return """
-        {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-1"}\
-        """;
+    {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-place-1"}\
+    """;
   }
 
   private String shellPayload() {
     return """
-        {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-final",
-         "slotUsername":"slot-user"}\
-        """;
+    {"category":"testcat","spec":{"category":"testcat"},"resourceName":"kg-final",
+     "slotUsername":"slot-user"}\
+    """;
   }
 
   @JsonTypeName("testcat")
@@ -2584,6 +3134,7 @@ class AgentOperationExecutorTest {
 
     final List<ShellRequest> acquireCalls = new ArrayList<>();
     final List<ShellRequest> deprovisionCalls = new ArrayList<>();
+    final List<ShellRequest> deprovisionPoolCalls = new ArrayList<>();
     final List<ShellRequest> snapshotCalls = new ArrayList<>();
     final List<ShellRequest> restoreCalls = new ArrayList<>();
     final List<RecordedSeedRestore> restoreSeedCalls = new ArrayList<>();
@@ -2608,6 +3159,9 @@ class AgentOperationExecutorTest {
     RuntimeException deprovisionFailure;
     RuntimeException acquireWithSnapshotFailure;
     CountDownLatch acquireBlocker;
+    final CountDownLatch acquireStarted = new CountDownLatch(1);
+    CountDownLatch provisionBlocker;
+    final CountDownLatch provisionStarted = new CountDownLatch(1);
 
     final CountDownLatch probeHealthStarted = new CountDownLatch(1);
 
@@ -2660,9 +3214,10 @@ class AgentOperationExecutorTest {
     @Override
     public AcquireResult acquire(ShellRequest req) {
       acquireCalls.add(req);
+      acquireStarted.countDown();
       if (acquireBlocker != null) {
         try {
-          assertThat(acquireBlocker.await(10, TimeUnit.SECONDS)).isTrue();
+          assertThat(acquireBlocker.await(30, TimeUnit.SECONDS)).isTrue();
         } catch (InterruptedException e) {
           Thread.currentThread().interrupt();
         }
@@ -2689,6 +3244,14 @@ class AgentOperationExecutorTest {
     @Override
     public void provision(SeedRequest req, SeedPayload payload) {
       provisionCalls.add(new RecordedProvision(req, payload));
+      provisionStarted.countDown();
+      if (provisionBlocker != null) {
+        try {
+          assertThat(provisionBlocker.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+      }
       if (provisionFailure != null) {
         throw provisionFailure;
       }
@@ -2700,6 +3263,22 @@ class AgentOperationExecutorTest {
       if (deprovisionFailure != null) {
         throw deprovisionFailure;
       }
+    }
+
+    @Override
+    public AcquireResult deprovisionPool(ShellRequest req) {
+      deprovisionPoolCalls.add(req);
+      deprovision(req);
+      if (req.poolAction() != PoolAction.RECYCLE) {
+        return null;
+      }
+      return new AcquireResult(
+          new SlotCredentials(req.poolNextRole(), req.poolNextPassword(), null),
+          req.poolNextSchema(),
+          null,
+          req.poolResourceId(),
+          req.poolGeneration(),
+          req.poolAttempt());
     }
 
     String snapshotRefToReturn = "test-snap-ref";

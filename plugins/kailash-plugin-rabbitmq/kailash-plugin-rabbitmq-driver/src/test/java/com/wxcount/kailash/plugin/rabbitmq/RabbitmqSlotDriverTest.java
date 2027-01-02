@@ -15,6 +15,7 @@ import com.wxcount.kailash.plugin.rabbitmq.driver.RabbitmqTopologyApplier;
 import com.wxcount.kailash.sdk.driver.AcquireResult;
 import com.wxcount.kailash.sdk.dto.InstanceDescriptor;
 import com.wxcount.kailash.sdk.dto.InstanceHandle;
+import com.wxcount.kailash.sdk.dto.SeedRequest;
 import com.wxcount.kailash.sdk.dto.ShellRequest;
 import com.wxcount.kailash.sdk.dto.ShellSpec;
 import com.wxcount.kailash.sdk.dto.Slot;
@@ -49,6 +50,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RabbitmqSlotDriverTest {
+  static {
+    ((ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(RabbitmqSlotDriver.class))
+        .setLevel(ch.qos.logback.classic.Level.DEBUG);
+  }
 
   private static final String SLOT_ID = "slot-aaaabbbbccccddddeeeeffff00001111";
 
@@ -99,6 +104,40 @@ class RabbitmqSlotDriverTest {
               return admin;
             },
             mock(RabbitmqTopologyApplier.class));
+  }
+
+  @Test
+  void restoreAndProbeFailureBranchesAreCovered() {
+    ShellRequest shell = mock(ShellRequest.class);
+    when(shell.slotId()).thenReturn("slot-cross");
+    when(shell.requestId())
+        .thenReturn("req-cross")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(shell, "missing"))
+        .isInstanceOf(IllegalStateException.class);
+    SeedRequest seed = mock(SeedRequest.class);
+    when(seed.slotId()).thenReturn("slot-cross-seed");
+    when(seed.requestId())
+        .thenReturn("req-cross-seed")
+        .thenThrow(new IllegalStateException("restore failed"))
+        .thenReturn("req-cross-seed");
+    assertThatThrownBy(() -> driver.restoreCrossNamespace(seed, "missing"))
+        .isInstanceOf(IllegalStateException.class);
+    ShellRequest logs = mock(ShellRequest.class);
+    when(logs.slotId())
+        .thenReturn("slot-logs")
+        .thenThrow(new IllegalStateException("logs failed"))
+        .thenReturn("slot-logs");
+    assertThatThrownBy(() -> driver.probeLogs(logs, 1, 10, ""))
+        .isInstanceOf(IllegalStateException.class);
+    driver.prepareInstance(INSTANCE_HANDLE);
+    Object reason =
+        org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+            RabbitmqSlotDriver.class,
+            "safeFailureReason",
+            new UnsupportedOperationException("unsupported"));
+    assertThat(reason).isEqualTo("unsupported_operation");
   }
 
   @Test
