@@ -845,10 +845,71 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#empty-resource-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty resource pool
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Empty resource pool">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selection-and-switches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection and switches
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prewarming-and-capacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prewarming and capacity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-and-release-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Acquire and release behavior
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#instance-gauges" class="md-nav__link">
     <span class="md-ellipsis">
       
         Instance gauges
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#management-connection-pools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Management connection pools
       
     </span>
   </a>
@@ -2258,10 +2319,71 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#empty-resource-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Empty resource pool
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Empty resource pool">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#selection-and-switches" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Selection and switches
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#prewarming-and-capacity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Prewarming and capacity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-and-release-behavior" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Acquire and release behavior
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#instance-gauges" class="md-nav__link">
     <span class="md-ellipsis">
       
         Instance gauges
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#management-connection-pools" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Management connection pools
       
     </span>
   </a>
@@ -2313,9 +2435,10 @@
 <h1 id="postgresql">PostgreSQL<a class="headerlink" href="#postgresql" title="Permanent link">&para;</a></h1>
 <p>You can run integration tests against real PostgreSQL without starting an
 instance for each test. Acquire a <code>postgresql</code> slot to get a private schema
-on a shared instance and a database role that owns it. The schema is named
-<code>kg_&lt;8hex&gt;_&lt;suffix&gt;</code>, with eight randomly generated hexadecimal characters.
-Use this page for parameters and connections, or follow
+on a shared instance and a database role that owns it. A non-pooled schema is
+named <code>kg_&lt;8hex&gt;_&lt;suffix&gt;</code>; a pooled schema uses <code>kp_&lt;8hex&gt;_&lt;suffix&gt;</code>. The eight
+hexadecimal characters are randomly generated. Use this page for parameters
+and connections, or follow
 <a href="../../getting-started/first-slot/">Your First Slot</a> to try the complete flow.</p>
 <h2 id="spec-fields">Spec fields<a class="headerlink" href="#spec-fields" title="Permanent link">&para;</a></h2>
 <p>Category-specific fields of <code>PgSlotSpec</code> (all JSON names as sent in the
@@ -2412,7 +2535,8 @@ fails, the slot and group rows remain for the sweeper instead of being deleted.<
 <h2 id="credentials-and-connecting">Credentials and connecting<a class="headerlink" href="#credentials-and-connecting" title="Permanent link">&para;</a></h2>
 <p>The acquire response carries:</p>
 <ul>
-<li><code>resourceName</code> — the schema actually created, e.g. <code>kg_a1b2c3d4_demo</code>.</li>
+<li><code>resourceName</code> — the schema actually created, e.g. <code>kg_a1b2c3d4_demo</code> for a
+  non-pooled slot or <code>kp_a1b2c3d4_demo</code> for a pooled slot.</li>
 <li><code>connection</code> — the structured connection: <code>scheme</code>/<code>host</code>/<code>port</code>,
   <code>database</code> (the instance database your schema lives in), <code>searchPath</code>
   (<code>kg_a1b2c3d4_demo,public</code>) and <code>parameters</code> (query parameters carried by
@@ -2489,6 +2613,121 @@ without credentials and supply the username and password separately:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-sS<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="s1">'http://&lt;your-host&gt;:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'</span>
 </code></pre></div>
+<h2 id="empty-resource-pool">Empty resource pool<a class="headerlink" href="#empty-resource-pool" title="Permanent link">&para;</a></h2>
+<p>The optional empty resource pool keeps prebuilt PostgreSQL schemas and roles
+ready for acquisition. Every lease still gets its own schema, role and
+password. A pooled resource is rebuilt with new names and a new password after
+each release, so tables, privileges, role settings and connections from the
+previous lease are not carried into the next one.</p>
+<h3 id="selection-and-switches">Selection and switches<a class="headerlink" href="#selection-and-switches" title="Permanent link">&para;</a></h3>
+<p>The acquire <code>spec.pool</code> object controls selection:</p>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pool</code> omitted</td>
+<td>Use the synchronous non-pooled path.</td>
+</tr>
+<tr>
+<td><code>pool: {}</code> or <code>pool.empty: null</code></td>
+<td>Follow the server and agent switches. Use the pool only when all eligibility checks pass; otherwise use the non-pooled path.</td>
+</tr>
+<tr>
+<td><code>pool.empty: true</code></td>
+<td>Require the empty pool. If it cannot be delivered, return <code>400 SPEC_FIELD_INVALID</code> rather than silently falling back.</td>
+</tr>
+<tr>
+<td><code>pool.empty: false</code></td>
+<td>Force the synchronous non-pooled path.</td>
+</tr>
+</tbody>
+</table>
+<p><code>pool.initialized</code> is reserved for a future initialized pool. The current
+implementation provides only the <code>EMPTY_POOL</code> driver capability and does not
+provide an initialized pool.</p>
+<p>Pool use requires all of the following:</p>
+<ol>
+<li>The engine switch <code>kailash.pool.empty.enabled</code> is <code>true</code> (default <code>false</code>).</li>
+<li>The owning agent switch <code>agent.pool.empty.enabled</code> in <code>agent.yml</code> is <code>true</code>
+   (default <code>false</code>). It is reported to the engine as <code>pool_empty_enabled</code>.</li>
+<li>The PostgreSQL driver declares the <code>EMPTY_POOL</code> capability.</li>
+<li>The instance declares both <code>poolEndpoint</code> and <code>pool.capacity</code>/<code>pool.warmup</code>.
+   <code>poolEndpoint</code> is the client-facing PgBouncer address used for pool
+   self-checks; the administrative <code>endpoint</code> still connects directly to
+   PostgreSQL.</li>
+<li>The request has no <code>requestedCredentials</code> and no <code>snapshotId</code>.</li>
+</ol>
+<p>For example, the agent declaration for one warmed group is:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">agent</span><span class="p">:</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">pool</span><span class="p">:</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">empty</span><span class="p">:</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nt">instances</span><span class="p">:</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pg-1</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postgresql</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">      </span><span class="c1"># endpoint/admin credentials omitted here</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="nt">poolEndpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jdbc:postgresql://&lt;pgbouncer-host&gt;:6432/kailash</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">      </span><span class="nt">pool</span><span class="p">:</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="nt">capacity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">        </span><span class="nt">warmup</span><span class="p">:</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">schemaSuffix</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">app</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">            </span><span class="nt">createSchemaPrivilege</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">            </span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+</code></pre></div>
+<h3 id="prewarming-and-capacity">Prewarming and capacity<a class="headerlink" href="#prewarming-and-capacity" title="Permanent link">&para;</a></h3>
+<p>When pooling is enabled, the engine prewarms the groups and counts declared in
+each eligible instance's <code>pool.warmup</code>. A resource becomes deliverable only
+after creation and self-check succeed. A new group that is absent from the
+warmup declaration is built synchronously on its first pooled acquire and goes
+directly to <code>IN_USE</code>; it does not wait in a <code>READY</code> state that another request
+could claim.</p>
+<p>The two limits are independent:</p>
+<ul>
+<li>Instance <code>capacity</code> limits leased slots. A <code>READY</code> pool resource does not
+  consume it; non-<code>READY</code> pool resources do.</li>
+<li>Instance <code>pool.capacity</code> limits the total number of pool resources,
+  including <code>READY</code>, leased, waiting and disabled resources. It is not a second
+  leased-slot limit.</li>
+</ul>
+<p>When a new group is requested and <code>pool.capacity</code> is reached, the engine can
+fully recycle the least recently used <code>READY</code> resource from another group and
+deliver it directly to the request. If no <code>READY</code> resource is available,
+<code>whenFull: "FAIL_FAST"</code> returns no capacity and <code>whenFull: "WAIT"</code> waits. It
+never recycles an <code>IN_USE</code>, <code>REVOKING</code>, <code>RECYCLING</code> or <code>DISCARDING</code> resource.</p>
+<h3 id="acquire-and-release-behavior">Acquire and release behavior<a class="headerlink" href="#acquire-and-release-behavior" title="Permanent link">&para;</a></h3>
+<p>A pooled acquire first claims a <code>READY</code> resource with a conditional state
+change. With no seed, the engine writes the slot as <code>ALLOCATED</code> and returns
+without calling the agent or executing PostgreSQL SQL. With a seed, it claims
+the resource and then runs the normal <code>slot.provision</code> step before returning
+<code>PROVISIONED</code>.</p>
+<p>Pooled snapshots are not supported. An acquire with both <code>snapshotId</code> and
+<code>pool.empty: true</code> returns <code>400 SPEC_FIELD_INVALID</code>. Omit <code>pool</code> or set
+<code>pool.empty: false</code> to use the existing snapshot path. Requests with
+<code>requestedCredentials</code> also stay on the shared-credential non-pooled path.</p>
+<p>Release has two stages:</p>
+<ol>
+<li><strong>Synchronous before the response:</strong> mark the resource <code>REVOKING</code>, run
+   <code>ALTER ROLE ... NOLOGIN</code>, revoke schema <code>USAGE</code>/<code>CREATE</code>, terminate every
+   backend belonging to the old role, and confirm none remain. Uncommitted
+   transactions roll back when those backends terminate. The slot row is then
+   deleted and the resource becomes <code>RECYCLING</code>.</li>
+<li><strong>Asynchronous after the response:</strong> a worker drops the old schema and role,
+   creates the next schema/role/password, reapplies the group's requested
+   privileges, and self-checks the new resource before marking it <code>READY</code>.</li>
+</ol>
+<p>If synchronous revocation or backend termination fails, release fails and the
+resource remains <code>REVOKING</code> for retry by release, TTL reclamation or the
+sweeper. It is not reported as successfully released. Release, acquire/provision
+failure cleanup and TTL recovery all use this same pooled revocation path.</p>
+<p>Pool administration and the exact Prometheus alert expressions are described
+in <a href="../../administration/metrics/#postgresql-pool-metrics">Metrics &amp; Monitoring</a>.
+The ROOT-only list/discard endpoints are in the
+<a href="../../api-reference/#postgresql-empty-pool-administration">API Reference</a>.</p>
 <h2 id="instance-gauges">Instance gauges<a class="headerlink" href="#instance-gauges" title="Permanent link">&para;</a></h2>
 <p>The agent's heartbeat probe (default every 10s) collects two numeric
 metrics on the probe connection after <code>SELECT 1</code> and reports
@@ -2522,9 +2761,48 @@ current status. <code>lastProbedAt</code> can also record a disconnect time, so 
 necessarily the gauges' collection time; there is currently no separate gauges
 timestamp. Collection failures are logged on the agent and do not change the
 health probe's verdict.</p>
+<h2 id="management-connection-pools">Management connection pools<a class="headerlink" href="#management-connection-pools" title="Permanent link">&para;</a></h2>
+<p>Each registered instance has three independent Hikari pools. Foreground
+acquire/release/snapshot and slot-level probes use the <strong>admin</strong> pool;
+background empty-pool <code>RECYCLE</code>/<code>DISCARD</code> cleanup, next-generation shell
+creation, and self-checks use the <strong>worker</strong> pool; instance health probes use
+the single-connection <strong>probe</strong> pool. A busy worker pool therefore cannot
+consume foreground capacity, and an exhausted admin pool cannot block health
+probes.</p>
+<table>
+<thead>
+<tr>
+<th>Environment variable</th>
+<th>Default</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KAILASH_PLUGIN_PG_POOL_SIZE</code></td>
+<td><code>8</code></td>
+<td>Must be at least <code>3</code></td>
+</tr>
+<tr>
+<td><code>KAILASH_PLUGIN_PG_WORKER_POOL_SIZE</code></td>
+<td><code>8</code></td>
+<td>Must be greater than <code>0</code></td>
+</tr>
+</tbody>
+</table>
+<p>The per-instance budget is <code>pool-size + worker-pool-size + 1</code> probe
+connection (17 with defaults). Account for every agent replica and other
+clients against PostgreSQL's <code>max_connections</code> before increasing either
+setting. Pooled release and background recycle completion do not wait for
+the instance row lock; resource row locks and conditional updates still
+protect state transitions. During instance address rotation, old-address
+cleanup keeps using the old handle's worker pool; next-generation creation
+and self-checks use the new handle's worker pool. Old pools close after
+their last outstanding lease is returned.</p>
 <h2 id="notes">Notes<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>Snapshots</strong> capture the schema's full structure (<code>pg_dump --schema-only</code>:
+<li><strong>Snapshots</strong> are not supported by the empty pool. Use the non-pooled path
+  for snapshot acquires. Snapshots capture the schema's full structure (<code>pg_dump --schema-only</code>:
   identity columns, constraints, indexes, views, custom types, generated
   columns, comments) plus row data via COPY — not credentials or roles, and
   not privileges either: the export keeps <code>--no-privileges</code>, so grants to
@@ -2546,8 +2824,10 @@ health probe's verdict.</p>
 <li><strong><code>createSchemaPrivilege</code> in a group</strong>: the role is shared, so any one slot
   in the group requesting the privilege grants it to the whole group (the
   grant is idempotent); it disappears with the role at deprovision.</li>
-<li>Release drops the schema and, for the last slot of a group, the role —
-  nothing is left behind on the instance.</li>
+<li>Non-pooled release drops the schema and, for the last slot of a credential
+  group, the role. Pooled release synchronously revokes access first, then a
+  worker asynchronously drops and rebuilds the schema/role as described in
+  <a href="#empty-resource-pool">Empty resource pool</a>.</li>
 </ul>
 
 

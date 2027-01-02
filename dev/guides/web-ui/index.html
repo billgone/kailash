@@ -2335,8 +2335,10 @@ seconds), and the advanced fields — <code>precreateResource</code>, <code>vers
 <h2 id="the-other-pages">The other pages<a class="headerlink" href="#the-other-pages" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Instances</strong> — the read-only instance pool view: pick a category, see each
-  registered instance's reported health, active-slot count, capacity, and numeric
-  gauges; expand a row for probe details.</li>
+  registered instance's reported health, <code>activeSlots</code> (leased-slot count), capacity, and numeric
+  gauges; expand a row for probe details. <code>activeSlots</code> is slots without
+  a pool resource plus non-<code>READY</code> PostgreSQL pool resources; <code>READY</code> pool
+  resources do not count, and other categories do not read the pool table.</li>
 <li><strong>Snapshots</strong> — your snapshots with their source slot and age; restore one
   onto its slot. Deletion is not in the UI — use <code>DELETE /api/snapshots/{id}</code>.
   Default baseline snapshots are deleted automatically when their source slot is

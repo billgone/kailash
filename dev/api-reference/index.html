@@ -2068,6 +2068,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-empty-pool-administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL empty-pool administration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2455,6 +2466,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-empty-pool-administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL empty-pool administration
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2747,7 +2769,7 @@ debugging, though they aren't part of public OpenAPI.</p>
 <td><code>DELETE</code></td>
 <td><code>/api/slots/{slotId}</code></td>
 <td>owner or ROOT</td>
-<td>Release the slot — deprovisions the underlying resource and deletes the row. There is no row-only path: every release is a full one.</td>
+<td>Release the slot and delete its row. For a pooled PostgreSQL slot, the response waits until the old role is <code>NOLOGIN</code>, schema privileges are revoked, and all backends for that role are terminated; dropping the schema/role and rebuilding the empty resource happens asynchronously. Non-pooled resources are deprovisioned synchronously. There is no row-only path.</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
@@ -2792,7 +2814,12 @@ capacity). The same fields appear on the embedded <code>instance</code> descript
 (required), <code>callerApp</code>, <code>callerRun</code> (both required), plus the optional
 <code>requestedCredentials</code> / <code>precreateResource</code> / <code>version</code> — are described in
 <a href="../concepts/specs-credentials/">Specs &amp; Credentials</a>; per-category fields are
-under <a href="../categories/postgresql/">Categories</a>.</p>
+under <a href="../categories/postgresql/">Categories</a>. PostgreSQL also accepts the
+optional <code>pool</code> object: <code>pool.empty=null</code> (or an empty <code>pool</code> object) follows the
+server and agent switches, <code>true</code> requires the empty pool, and <code>false</code> forces
+the synchronous non-pooled path. Omitting <code>pool</code> uses the non-pooled path. See
+<a href="../categories/postgresql/#empty-resource-pool">PostgreSQL</a> for eligibility,
+prewarming and capacity rules.</p>
 <h2 id="slot-observability">Slot observability<a class="headerlink" href="#slot-observability" title="Permanent link">&para;</a></h2>
 <p>Read-only probes, implemented by the driver against the live resource.</p>
 <table>
@@ -2983,6 +3010,40 @@ Disabled categories remain visible and their instances keep registering —
 </tr>
 </tbody>
 </table>
+<h2 id="postgresql-empty-pool-administration">PostgreSQL empty-pool administration<a class="headerlink" href="#postgresql-empty-pool-administration" title="Permanent link">&para;</a></h2>
+<p>These endpoints expose the PostgreSQL empty resource pool described in
+<a href="../categories/postgresql/#empty-resource-pool">PostgreSQL</a>. Both are ROOT-only;
+USER and AGENT accounts receive 403. The list contains no schema name, role
+name, password or connection address.</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>Who</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/admin/pg-pool/resources</code></td>
+<td>ROOT</td>
+<td>List one entry per PostgreSQL instance: <code>instanceName</code>, leased-slot <code>capacity</code>, independent <code>poolCapacity</code>, <code>stateCounts</code>, <code>oldestWaitSeconds</code> and the sanitized <code>lastError</code>.</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/admin/pg-pool/resources/{id}/discard</code></td>
+<td>ROOT</td>
+<td>Mark a pool resource for permanent discard after an administrator determines that it cannot recover. The call marks it <code>DISCARDING</code>; physical cleanup is asynchronous. Unknown resource id → 404.</td>
+</tr>
+</tbody>
+</table>
+<p><code>stateCounts</code> is keyed by resource state (<code>PREPARING</code>, <code>READY</code>, <code>IN_USE</code>,
+<code>REVOKING</code>, <code>RECYCLING</code>, <code>DISABLED</code>, <code>DISCARDING</code>). <code>oldestWaitSeconds</code> covers
+<code>PREPARING</code>, <code>REVOKING</code>, <code>RECYCLING</code> and <code>DISCARDING</code>; it is <code>null</code> when no
+resource is waiting. <code>lastError</code> is a sanitized failure summary, not SQL text
+or credentials.</p>
 <h2 id="agent-metrics">Agent Metrics<a class="headerlink" href="#agent-metrics" title="Permanent link">&para;</a></h2>
 <p>Manual control over the agent metrics forwarding described in
 <a href="../administration/metrics/#manual-refresh-post-apiagent-metricsrefresh">Metrics &amp; Monitoring</a>.</p>
@@ -3022,7 +3083,7 @@ report (<a href="../administration/instances-and-enablement/">Instances &amp; En
 <td><code>GET</code></td>
 <td><code>/api/categories/{category}/instances</code></td>
 <td>any user</td>
-<td>List the category's registered instances with live <code>healthy</code> and active-slot counts. <strong>Multi-tenant scope</strong>: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries <code>agentId</code> (owning agent account), plus the read-only <code>tenantId</code>/<code>site</code> ownership fields. Each entry also carries three read-only probe fields: <code>lastProbedAt</code> (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with <code>healthy</code> and <code>lastProbeDetail</code>), <code>lastProbeDetail</code> (probe detail text, three shapes: probe success = the driver's probe context, e.g. <code>SELECT 1 ok</code>; instance probe failure = the driver's real failure reason, e.g. <code>SELECT 1 failed: Connection refused ...</code>; agent disconnect = the <code>agent down</code> marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the <code>agent.register</code> error response and the agent's WARN log for the reason, while its close reason is only <code>register rejected</code>), and <code>gauges</code> (the most recently collected numeric metrics, e.g. PG's <code>connections</code>/<code>connections_limit</code>; <code>null</code> when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's <code>agent.yml</code> and reach the control plane through the agent's register channel (full-replacement semantics).</td>
+<td>List the category's registered instances with live <code>healthy</code> and <code>activeSlots</code> counts. <code>activeSlots</code> is the leased-slot count: slots without a pool resource plus non-<code>READY</code> PostgreSQL pool resources; <code>READY</code> pool resources do not consume instance capacity, and other categories never read the PostgreSQL pool table. <strong>Multi-tenant scope</strong>: a USER sees only own-tenant instances; ROOT and tenant-less AGENT accounts (platform infrastructure) see all; AGENT accounts with a tenant see their own tenant's. Each entry carries <code>agentId</code> (owning agent account), plus the read-only <code>tenantId</code>/<code>site</code> ownership fields. Each entry also carries three read-only probe fields: <code>lastProbedAt</code> (the latest probe or health-state update time; a disconnect updates it to the disconnect time when the instance changes from healthy to unhealthy, while an already-unhealthy instance may keep its previous time. It is not an independent gauges collection timestamp; read it with <code>healthy</code> and <code>lastProbeDetail</code>), <code>lastProbeDetail</code> (probe detail text, three shapes: probe success = the driver's probe context, e.g. <code>SELECT 1 ok</code>; instance probe failure = the driver's real failure reason, e.g. <code>SELECT 1 failed: Connection refused ...</code>; agent disconnect = the <code>agent down</code> marker carrying the close reason from an ordinary disconnect, so an offline instance's disconnect cause is visible right here. This is not the registration-rejection path: that path uses the <code>agent.register</code> error response and the agent's WARN log for the reason, while its close reason is only <code>register rejected</code>), and <code>gauges</code> (the most recently collected numeric metrics, e.g. PG's <code>connections</code>/<code>connections_limit</code>; <code>null</code> when no metrics are collected or the latest collection failed. An agent disconnect preserves old values, and there is no separate gauges collection timestamp). These three are filled only on this list endpoint — slot responses never carry probe-time data. Instance registration/deregistration REST endpoints are retired — instances are declared in the owning agent's <code>agent.yml</code> and reach the control plane through the agent's register channel (full-replacement semantics).</td>
 </tr>
 </tbody>
 </table>
@@ -3461,7 +3522,7 @@ preconditions before resending it unchanged.</p>
 <tr>
 <td><code>SLOT-1013</code></td>
 <td>409</td>
-<td>Instance still has active slots — the agent's full-replacement register refuses to retire it.</td>
+<td>Instance still has leased slots or PostgreSQL pool resources — the agent's full-replacement register refuses to retire it. Any PostgreSQL pool resource blocks retirement, including <code>READY</code>.</td>
 </tr>
 <tr>
 <td><code>SLOT-1014</code></td>

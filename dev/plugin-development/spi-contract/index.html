@@ -2049,7 +2049,7 @@
   <a href="#the-two-defaults-supportsagent-and-reconcile" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The four defaults
+        The five defaults
       
     </span>
   </a>
@@ -2455,7 +2455,7 @@
   <a href="#the-two-defaults-supportsagent-and-reconcile" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The four defaults
+        The five defaults
       
     </span>
   </a>
@@ -2620,6 +2620,10 @@ field must return a clear 400 rather than being ignored:</p>
 <li><code>timeoutSeconds</code> (required), <code>callerApp</code>, <code>callerRun</code> — audit metadata the
   consumer must fill in; you never read them in the driver.</li>
 <li><code>seed()</code> — the seed sub-spec; <code>null</code> means the category has no seed.</li>
+<li><code>pool</code> — optional <code>{ "empty": Boolean, "initialized": Boolean }</code>. Each value
+  is tri-state: <code>null</code> follows server and agent configuration, <code>false</code> disables
+  that layer for this acquire, and <code>true</code> requires it (no silent fallback to the
+  synchronous path). Pool selection is excluded from idempotency equivalence.</li>
 </ul>
 <h2 id="the-specmodule-report"><code>SpecModule</code> metadata<a class="headerlink" href="#the-specmodule-report" title="Permanent link">&para;</a></h2>
 <p><code>SpecModule</code> is pure metadata — "category → spec classes" plus the translation
@@ -2773,14 +2777,15 @@ one fully-qualified class name per line:</p>
 <a id="__codelineno-3-53" name="__codelineno-3-53" href="#__codelineno-3-53"></a><span class="w">  </span><span class="nd">@Override</span><span class="w"> </span><span class="kd">public</span><span class="w"> </span><span class="n">ProbeResult</span><span class="p">.</span><span class="na">StatsProbe</span><span class="w"> </span><span class="nf">probeStats</span><span class="p">(</span><span class="n">Slot</span><span class="w"> </span><span class="n">slot</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">...</span><span class="w"> </span><span class="p">}</span>
 <a id="__codelineno-3-54" name="__codelineno-3-54" href="#__codelineno-3-54"></a><span class="p">}</span>
 </code></pre></div>
-<p>That is the full contract surface: 23 methods, <strong>19 abstract + four defaults</strong>
-(three capability declarations — <code>supportsAgent()</code>,
-<code>performsInlineSeedProvision()</code>, <code>reconcile()</code> — plus the declaration hook
+<p>That is the full contract surface: 25 methods, <strong>20 abstract + five defaults</strong>
+(four capability declarations — <code>supportsAgent()</code>,
+<code>performsInlineSeedProvision()</code>, <code>capabilities()</code>, <code>reconcile()</code> — plus the declaration hook
 <code>validateInstanceDeclaration()</code>). Every other method is abstract — "this
 category has no such step" is declared with an explicit empty method body
 (plus a comment saying so), never a silent inherited no-op. The defaults must
 also be explicit answers: <code>supportsAgent()</code> defaults to <code>true</code>,
-<code>performsInlineSeedProvision()</code> to <code>false</code>, and <code>reconcile()</code> to throwing
+<code>performsInlineSeedProvision()</code> to <code>false</code>, <code>capabilities()</code> to an empty set,
+and <code>reconcile()</code> to throwing
 <code>InternalErrorException</code> (<code>sys.illegal_state</code>, 500 — this category declares no
 reconcile capability; reconcile has no client-facing surface, so a hit means
 the engine's reconcile category list was configured beyond driver capability).
@@ -2975,8 +2980,8 @@ rather than advertising behavior it doesn't provide:</p>
   Reuse a per-instance cached connection inside the probe rather than dialing
   fresh each time (rebuilding per probe is how connection leaks happen).</li>
 </ul>
-<h3 id="the-two-defaults-supportsagent-and-reconcile">The four defaults<a class="headerlink" href="#the-two-defaults-supportsagent-and-reconcile" title="Permanent link">&para;</a></h3>
-<p>Everything above is abstract. The interface carries four defaults: three
+<h3 id="the-two-defaults-supportsagent-and-reconcile">The five defaults<a class="headerlink" href="#the-two-defaults-supportsagent-and-reconcile" title="Permanent link">&para;</a></h3>
+<p>Everything above is abstract. The interface carries five defaults: four
 capability declarations and one declaration-validation hook. Each default is
 an explicit answer, never a silent fallback:</p>
 <ul>
@@ -3003,6 +3008,14 @@ an explicit answer, never a silent fallback:</p>
   still leaves a row the sweeper can clean by the real resource name. Override
   to <code>true</code> only if your own <code>acquire</code> seeds inline; the engine then skips its
   follow-up provision to avoid loading the seed twice.</li>
+<li><strong><code>capabilities()</code></strong> (default <code>Set.of()</code>) — declares optional resource-pool
+  support as <code>DriverCapability.EMPTY_POOL</code> / <code>INITIALIZED_POOL</code>. PostgreSQL
+  currently returns only <code>EMPTY_POOL</code>; the initialized layer is reserved but
+  not implemented. This declaration uses the word "capability" like
+  <code>performsInlineSeedProvision()</code>, but means something different: that method
+  defines seed call order, not resource-pool support. The engine persists the
+  reported names in the instance metadata row; an absent declaration means
+  no pool support.</li>
 <li><strong><code>validateInstanceDeclaration(InstanceHandle)</code></strong> (default: non-null instance
   check, no category-specific rules) — category-specific validation of an instance
   declaration. The agent calls it locally at startup, before the first register; an

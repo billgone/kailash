@@ -2456,16 +2456,23 @@ Use one agent per environment; here's an example:</p>
   Plugin capacity settings are configured on the agent
   (<code>KAILASH_PLUGIN_&lt;PREFIX&gt;_MAX_CAPACITY</code>).</li>
 <li>Removing an instance from <code>agent.yml</code> retires it at the next registration —
-  refused (<code>409 SLOT-1013</code>) while it still holds active slots. That refusal is
-  a terminal rejection for a standalone agent: it stops registering and its
-  health endpoint reports only <code>DOWN</code> until you release those slots or put the
-  instance back in <code>agent.yml</code>, then restart the agent.</li>
+  refused (<code>409 SLOT-1013</code>) while <code>activeSlots &gt; 0</code> or, for PostgreSQL, while
+  any pool resource row still exists. A PostgreSQL instance with only <code>READY</code>
+  pool resources has <code>activeSlots = 0</code> but is still refused: <code>READY</code> resources
+  do not consume capacity, yet their reusable credentials must be discarded
+  before the instance can be retired. That refusal is a terminal rejection for
+  a standalone agent: it stops registering and its health endpoint reports
+  only <code>DOWN</code> until you release the slots, discard the pool resources, or put
+  the instance back in <code>agent.yml</code>, then restart the agent.</li>
 </ul>
 <h2 id="viewing-the-pool-the-web-uis-instances-page">Viewing the pool: the web UI's Instances page<a class="headerlink" href="#viewing-the-pool-the-web-uis-instances-page" title="Permanent link">&para;</a></h2>
 <p>The web UI's <strong>Instances</strong> page (<code>/instances</code>) lets USER and ROOT inspect the
-registry: <code>healthy</code>, active-slot count, capacity, <code>lastProbedAt</code>,
-<code>lastProbeDetail</code>, and numeric <code>gauges</code>. USER sees its own tenant's instances;
-ROOT sees all. AGENT service accounts cannot use the management UI.</p>
+registry: <code>healthy</code>, <code>activeSlots</code>, capacity, <code>lastProbedAt</code>,
+<code>lastProbeDetail</code>, and numeric <code>gauges</code>. <code>activeSlots</code> is the leased-slot count:
+slots without a pool resource plus non-<code>READY</code> PostgreSQL pool resources.
+<code>READY</code> pool resources do not count, and other categories do not read the
+PostgreSQL pool table. USER sees its own tenant's instances; ROOT sees all.
+AGENT service accounts cannot use the management UI.</p>
 <p>The read-only instance API also permits AGENT access: tenant-scoped AGENT
 accounts see their own tenant and tenant-less AGENT accounts see all instances.
 Gauges are the most recently collected values and remain unchanged on disconnect.

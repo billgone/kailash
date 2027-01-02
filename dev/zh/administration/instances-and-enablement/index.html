@@ -2418,13 +2418,18 @@ agent 内核的宿主是谁。</p>
   info 日志。被拒后修正版本并重启 agent。</li>
 <li><code>capacity</code> 声明该实例可分配的 slot 容量，必须 <code>≥ 1</code>；插件的容量配置在 agent 侧
   设置（<code>KAILASH_PLUGIN_&lt;PREFIX&gt;_MAX_CAPACITY</code>）。</li>
-<li>从 <code>agent.yml</code> 删掉实例后，下次注册会摘除它——该实例还挂着活跃 slot 时拒绝
-  （<code>409 SLOT-1013</code>）。对分离式 agent 来说这是终态拒绝：它停止注册，健康端点只返回
-  <code>DOWN</code>；释放这些 slot 或把实例加回 <code>agent.yml</code> 后，重启 agent。</li>
+<li>从 <code>agent.yml</code> 删掉实例后，下次注册会摘除它——<code>activeSlots &gt; 0</code> 时拒绝
+  （<code>409 SLOT-1013</code>）；PostgreSQL 实例只要还存在任何池资源行也拒绝。PostgreSQL
+  实例只剩 <code>READY</code> 池资源时，<code>activeSlots = 0</code>（<code>READY</code> 不占容量），但仍拒绝下线：
+  这些可复用凭证必须先销毁，才能删除实例记录。对分离式 agent 来说这是终态拒绝：
+  它停止注册，健康端点只返回 <code>DOWN</code>；释放 slot、销毁池资源或把实例加回 <code>agent.yml</code>
+  后，重启 agent。</li>
 </ul>
 <h2 id="viewing-the-pool-the-web-uis-instances-page">看池子：web 界面的实例页<a class="headerlink" href="#viewing-the-pool-the-web-uis-instances-page" title="Permanent link">&para;</a></h2>
 <p>Web 界面的 <strong>Instances</strong> 页（<code>/instances</code>）供 USER 和 ROOT 查看实例注册表，显示
-<code>healthy</code>、活跃 slot 数、容量、<code>lastProbedAt</code>、<code>lastProbeDetail</code> 和数值指标 <code>gauges</code>。
+<code>healthy</code>、<code>activeSlots</code>、容量、<code>lastProbedAt</code>、<code>lastProbeDetail</code> 和数值指标 <code>gauges</code>。
+<code>activeSlots</code> 是“有租约的数量”：没有池资源引用的 slot 数 + 非 <code>READY</code> 的 PostgreSQL
+池资源数；<code>READY</code> 池资源不计数，其他 category 不读取 PostgreSQL 池资源表。
 USER 只见本租户实例，ROOT 可见全部。AGENT 服务账号不能使用管理界面。</p>
 <p>只读实例 API 也允许 AGENT 调用：有租户的 AGENT 只见本租户，无租户的 AGENT 可见全部。
 指标是最近一次采集值；断连时保留旧值，<code>lastProbedAt</code> 可能是断连时间，不等于指标采集时间。

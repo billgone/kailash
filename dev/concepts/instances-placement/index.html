@@ -2344,11 +2344,13 @@ mark itself registered, start heartbeat/results reporting and become healthy:</p
   error rather than 409, and its re-sent register converges to the clean
   409 above.)</li>
 <li>instances the agent no longer declares are <strong>retired</strong> — the engine refuses
-  the whole report (<code>409 SLOT-1013</code>) while such an instance still holds active
-  slots, so you cannot strand live slots by editing the file. That refusal is a
-  terminal rejection for a standalone agent: it stops registering and stays
-  <code>DOWN</code> until you put the instance back in <code>agent.yml</code> (or release those
-  slots) and restart it;</li>
+  the whole report (<code>409 SLOT-1013</code>) while such an instance still has leased
+  slots or any PostgreSQL pool resources (including <code>READY</code>), so you cannot
+  strand live slots or reusable credentials by editing the file. Other
+  categories do not read the PostgreSQL pool table. That refusal is a terminal
+  rejection for a standalone agent: it stops registering and stays <code>DOWN</code> until
+  you put the instance back in <code>agent.yml</code> (or release the slots and discard the
+  pool resources) and restart it;</li>
 <li>a <code>registered_at</code> timestamp is refreshed per report, so "long unseen"
   instances are identifiable in operations.</li>
 </ul>
@@ -2479,9 +2481,12 @@ fallback below and its slots carry <code>provider: true</code>.</p>
    current leg's candidates.</li>
 <li><strong>Weighted score</strong> — otherwise the engine picks the smallest
    <code>(activeSlots + queued operations + 1) / weight</code>, ties go to the
-   alphabetically first name. <code>weight</code> is declared per agent (one value for
-   all its instances) for relative comparison <em>within its own pool only</em> —
-   set it from your own load testing.</li>
+   alphabetically first name. <code>activeSlots</code> is the leased-slot count: slots
+   without a pool resource plus non-<code>READY</code> PostgreSQL pool resources;
+   <code>READY</code> pool resources do not count, and other categories never read the
+   PostgreSQL pool table. <code>weight</code> is declared per agent (one value for all its
+   instances) for relative comparison <em>within its own pool only</em> — set it from
+   your own load testing.</li>
 <li><strong>Next leg, then the provider pool</strong> — when a leg's candidates are
    exhausted (all full / unhealthy / filtered) the engine moves to the next
    site; when every leg is exhausted, a tenant with

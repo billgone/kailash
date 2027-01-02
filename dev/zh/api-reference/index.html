@@ -2068,6 +2068,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-empty-pool-administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL 空资源池管理
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2455,6 +2466,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-empty-pool-administration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL 空资源池管理
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#agent-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2711,7 +2733,7 @@
 <td><code>DELETE</code></td>
 <td><code>/api/slots/{slotId}</code></td>
 <td>owner 或 ROOT</td>
-<td>release。连底层资源一起 deprovision 并删行。没有「只删行」的路径——每次释放都是完整清理。</td>
+<td>release 并删除 slot 行。池化 PostgreSQL slot 会等到旧角色变为 <code>NOLOGIN</code>、schema 权限撤掉、该角色的全部后端终止后才返回；删除 schema/role 并重建空资源在后台异步完成。非池化资源仍同步 deprovision。没有「只删行」的路径。</td>
 </tr>
 <tr>
 <td><code>POST</code></td>
@@ -2734,7 +2756,7 @@
 <li><code>credentials</code>——slot 自己的账号，绝不是实例管理员。</li>
 </ul>
 <p>同样的响应还带三个只读放置字段：<code>tenantId</code>（归属租户；ROOT 平台级 acquire 与存量行为 <code>null</code>）、<code>site</code>（slot 落在的实例站点；PROVIDER 池交付为 <code>null</code>）、<code>provider</code>（<code>true</code> = 该 slot 由共享 PROVIDER 池交付——你在用兜底容量，自己可感知）。内嵌的 <code>instance</code> 描述也带归属字段。见<a href="../concepts/instances-placement/">实例池与放置</a>。</p>
-<p>所有 category 共享的 spec 字段——<code>timeoutSeconds</code>（必填）、<code>callerApp</code>、<code>callerRun</code>（都必填），加可选的 <code>requestedCredentials</code> / <code>precreateResource</code> / <code>version</code>——见 <a href="../concepts/specs-credentials/">spec 与凭证</a>；各 category 专属字段见 <a href="../categories/postgresql/">Categories 章</a>。</p>
+<p>所有 category 共享的 spec 字段——<code>timeoutSeconds</code>（必填）、<code>callerApp</code>、<code>callerRun</code>（都必填），加可选的 <code>requestedCredentials</code> / <code>precreateResource</code> / <code>version</code>——见 <a href="../concepts/specs-credentials/">spec 与凭证</a>；各 category 专属字段见 <a href="../categories/postgresql/">Categories 章</a>。PostgreSQL 还接受可选 <code>pool</code> 对象：<code>pool.empty=null</code>（或空 <code>pool</code> 对象）跟随服务端和 agent 开关，<code>true</code> 强制要求空资源池，<code>false</code> 强制走同步非池化路径；完全不传 <code>pool</code> 走非池化路径。资格、预热和容量规则见 <a href="../categories/postgresql/#empty-resource-pool">PostgreSQL</a>。</p>
 <h2 id="slot-observability">slot 观测<a class="headerlink" href="#slot-observability" title="Permanent link">&para;</a></h2>
 <p>只读探测，由 driver 对活资源实现。</p>
 <table>
@@ -2918,6 +2940,33 @@
 </tr>
 </tbody>
 </table>
+<h2 id="postgresql-empty-pool-administration">PostgreSQL 空资源池管理<a class="headerlink" href="#postgresql-empty-pool-administration" title="Permanent link">&para;</a></h2>
+<p>下面两个端点用于查看 <a href="../categories/postgresql/#empty-resource-pool">PostgreSQL 空资源池</a>，均仅 ROOT 可调用；USER 与 AGENT 账号返回 403。列表不返回 schema 名、角色名、密码或连接地址。</p>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Path</th>
+<th>谁能调</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET</code></td>
+<td><code>/api/admin/pg-pool/resources</code></td>
+<td>ROOT</td>
+<td>每个 PostgreSQL 实例一条：<code>instanceName</code>、有租约上限 <code>capacity</code>、独立池上限 <code>poolCapacity</code>、按状态计数 <code>stateCounts</code>、最老等待年龄 <code>oldestWaitSeconds</code>、脱敏错误 <code>lastError</code>。</td>
+</tr>
+<tr>
+<td><code>POST</code></td>
+<td><code>/api/admin/pg-pool/resources/{id}/discard</code></td>
+<td>ROOT</td>
+<td>管理员确认资源无法恢复后，将其标为永久销毁。调用只把资源置为 <code>DISCARDING</code>，物理清理由后台异步完成。资源 id 不存在 → 404。</td>
+</tr>
+</tbody>
+</table>
+<p><code>stateCounts</code> 的键为资源状态：<code>PREPARING</code>、<code>READY</code>、<code>IN_USE</code>、<code>REVOKING</code>、<code>RECYCLING</code>、<code>DISABLED</code>、<code>DISCARDING</code>。<code>oldestWaitSeconds</code> 只统计 <code>PREPARING</code>、<code>REVOKING</code>、<code>RECYCLING</code>、<code>DISCARDING</code>；没有等待资源时为 <code>null</code>。<code>lastError</code> 是脱敏后的失败摘要，不含 SQL 原文或凭证。</p>
 <h2 id="agent-metrics">agent 指标<a class="headerlink" href="#agent-metrics" title="Permanent link">&para;</a></h2>
 <p>agent 指标转发的手动控制入口，机制见<a href="../administration/metrics/#manual-refresh-post-apiagent-metricsrefresh">指标与监控</a>。</p>
 <table>
@@ -2954,7 +3003,7 @@
 <td><code>GET</code></td>
 <td><code>/api/categories/{category}/instances</code></td>
 <td>any user</td>
-<td>列该 category 的已注册实例，带实时 <code>healthy</code> 与活跃 slot 计数。<strong>多租户过滤</strong>：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 <code>agentId</code>（归属 agent 账号），以及只读归属字段 <code>tenantId</code>/<code>site</code>。每条还带三个只读探测字段：<code>lastProbedAt</code>（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 <code>healthy</code> 与 <code>lastProbeDetail</code> 判断状态）、<code>lastProbeDetail</code>（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 <code>SELECT 1 ok</code>；实例探测失败 = driver 的真实失败原因，如 <code>SELECT 1 failed: Connection refused ...</code>；agent 普通断连 = 带普通断连 close reason 的 <code>agent down</code> 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 <code>agent.register</code> 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 <code>register rejected</code>）、<code>gauges</code>（最近一次采集的实例数值指标，如 PG 的 <code>connections</code>/<code>connections_limit</code>；未采集或最近一次采集失败时为 <code>null</code>。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 的注册通道（全量替换语义）到达控制面。</td>
+<td>列该 category 的已注册实例，带实时 <code>healthy</code> 与 <code>activeSlots</code> 计数。<code>activeSlots</code> 是“有租约的数量”：没有池资源引用的 slot 数 + 非 <code>READY</code> 的 PostgreSQL 池资源数；<code>READY</code> 池资源不占实例容量，其他 category 不读取 PostgreSQL 池资源表。<strong>多租户过滤</strong>：USER 只见本租户实例；ROOT 与无租户 AGENT 账号（平台基础设施）见全量；带租户的 AGENT 见本租户。每条带 <code>agentId</code>（归属 agent 账号），以及只读归属字段 <code>tenantId</code>/<code>site</code>。每条还带三个只读探测字段：<code>lastProbedAt</code>（最近探测或健康状态更新时间；断连使实例从健康转为不健康时更新为断连时间，实例已不健康时可能保留原时间。它不是 gauges 的独立采集时间，应结合 <code>healthy</code> 与 <code>lastProbeDetail</code> 判断状态）、<code>lastProbeDetail</code>（探测明细文本，三种形态：探测成功 = driver 的探测上下文，如 <code>SELECT 1 ok</code>；实例探测失败 = driver 的真实失败原因，如 <code>SELECT 1 failed: Connection refused ...</code>；agent 普通断连 = 带普通断连 close reason 的 <code>agent down</code> 标记——实例离线的断连原因直接看这里。这不是注册拒绝路径：注册拒绝原因看 <code>agent.register</code> 错误响应和 agent 的 WARN 日志，该路径的 close reason 只有 <code>register rejected</code>）、<code>gauges</code>（最近一次采集的实例数值指标，如 PG 的 <code>connections</code>/<code>connections_limit</code>；未采集或最近一次采集失败时为 <code>null</code>。agent 断连后保留旧值，当前没有单独的 gauges 采集时间戳）。这三个字段只在本列表端点有值——slot 响应不带探测期数据。实例注册/摘除的 REST 端点已退役——实例在归属 agent 的 <code>agent.yml</code> 里声明，经 agent 的注册通道（全量替换语义）到达控制面。</td>
 </tr>
 </tbody>
 </table>
@@ -3351,7 +3400,7 @@ HTTP 面已随反向 JSON-RPC 改造删除（<code>kailash-agent</code> 只消�
 <tr>
 <td><code>SLOT-1013</code></td>
 <td>409</td>
-<td>实例仍有活跃 slot——agent 的全量替换 register 拒绝将其退役。</td>
+<td>实例仍有租约（没有池资源引用的 slot，或非 <code>READY</code> 的 PostgreSQL 池资源），或仍有任何 PostgreSQL 池资源（含 <code>READY</code>）——agent 的全量替换 register 拒绝将其退役。</td>
 </tr>
 <tr>
 <td><code>SLOT-1014</code></td>

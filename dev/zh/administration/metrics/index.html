@@ -1858,6 +1858,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-pool-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL 池指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#upgrade-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2280,6 +2291,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#postgresql-pool-metrics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PostgreSQL 池指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#upgrade-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2474,6 +2496,115 @@ engine 自身序列、来源标签 <code>engine</code>）。</p>
 是摘要，engine 会扣下转发的那份。只配桶、不配 client 侧分位数（配桶的计时器
 输出直方图而非摘要）；分位数在查询端用 <code>histogram_quantile()</code> 计算，可以跨
 agent、跨时间窗口聚合。</p>
+<h2 id="postgresql-pool-metrics">PostgreSQL 池指标<a class="headerlink" href="#postgresql-pool-metrics" title="Permanent link">&para;</a></h2>
+<p>PostgreSQL 空资源池的 engine 侧指标也从同一个 <code>/actuator/prometheus</code> 端点输出。
+当前 <code>layer</code> 恒为 <code>empty</code>；已初始化池尚未实现。标签刻意不包含 schema 名、角色名、
+密码、seed SQL 或完整 pool key。</p>
+<table>
+<thead>
+<tr>
+<th>Prometheus 名</th>
+<th>类型</th>
+<th>标签</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kailash_pool_resources_total</code></td>
+<td>Gauge</td>
+<td><code>instance_name</code>、<code>state</code>、<code>layer</code></td>
+<td>按状态统计的当前池资源数。每个已启用池的实例会预注册全部状态，因此没有 <code>READY</code> 序列时也会输出 <code>0</code>。<code>READY</code> 不占实例租约容量。</td>
+</tr>
+<tr>
+<td><code>kailash_pool_wait_oldest_seconds</code></td>
+<td>Gauge</td>
+<td><code>instance_name</code>、<code>state</code>、<code>layer</code></td>
+<td>在 <code>PREPARING</code>、<code>REVOKING</code>、<code>RECYCLING</code>、<code>DISCARDING</code> 中等待最久的资源年龄；已确认的 DISCARD 墓碑在下次复查被认领前不计入。</td>
+</tr>
+<tr>
+<td><code>kailash_pool_release_to_ready_seconds</code></td>
+<td>Histogram</td>
+<td><code>instance_name</code>、<code>layer</code></td>
+<td>从 release 同步撤权成功，到重建资源进入 <code>READY</code> 的时间。release 时间会持久化，engine 重启不会把正在进行的统计清零。</td>
+</tr>
+<tr>
+<td><code>kailash_pool_recycle_duration_seconds</code></td>
+<td>Histogram</td>
+<td><code>instance_name</code>、<code>outcome</code>、<code>layer</code></td>
+<td>worker 回收耗时，按 <code>outcome</code> 分开。</td>
+</tr>
+<tr>
+<td><code>kailash_pool_acquire_total</code></td>
+<td>Counter</td>
+<td><code>result</code>、<code>category</code></td>
+<td>池化 acquire 结果：<code>hit</code>、<code>miss</code>、<code>wait</code>、<code>no_capacity</code>；<code>category</code> 为 <code>postgresql</code>。</td>
+</tr>
+<tr>
+<td><code>kailash_agent_operation_seconds</code></td>
+<td>Histogram</td>
+<td>原有 <code>op</code>/<code>phase</code>/<code>outcome</code> 标签，加 <code>poolAction</code></td>
+<td>agent journal/RPC 耗时。池化 deprovision 用 <code>poolAction</code> 区分 <code>REVOKE</code>、<code>RECYCLE</code>、<code>DISCARD</code>；非池化操作使用 <code>poolAction="none"</code>。按直方图惯例查询 <code>_bucket</code>、<code>_sum</code>、<code>_count</code>。</td>
+</tr>
+</tbody>
+</table>
+<p>最老等待超过 <code>kailash.pool.oldest-wait-warn</code>（缺省 60 秒）时 engine 会打 WARN。
+下面的 Prometheus 规则表达式可作为起点；阈值要按你的 acquire 延迟要求和 worker
+处理能力调整。</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">groups</span><span class="p">:</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kailash-postgresql-pool</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">    </span><span class="nt">rules</span><span class="p">:</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolOldestWait</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">max by (instance_name, state, layer) (kailash_pool_wait_oldest_seconds) &gt; 120</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">warning</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">work</span><span class="nv"> </span><span class="s">has</span><span class="nv"> </span><span class="s">been</span><span class="nv"> </span><span class="s">waiting</span><span class="nv"> </span><span class="s">for</span><span class="nv"> </span><span class="s">more</span><span class="nv"> </span><span class="s">than</span><span class="nv"> </span><span class="s">120</span><span class="nv"> </span><span class="s">seconds"</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolNoReadyResources</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">kailash_pool_resources_total{state="READY"} == 0</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10m</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">warning</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">has</span><span class="nv"> </span><span class="s">no</span><span class="nv"> </span><span class="s">READY</span><span class="nv"> </span><span class="s">resources"</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolRecycleFailures</span>
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sum by (instance_name) (rate(kailash_pool_recycle_duration_seconds_count{outcome="failure"}[10m])) &gt; 0</span>
+<a id="__codelineno-2-22" name="__codelineno-2-22" href="#__codelineno-2-22"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+<a id="__codelineno-2-23" name="__codelineno-2-23" href="#__codelineno-2-23"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-24" name="__codelineno-2-24" href="#__codelineno-2-24"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">critical</span>
+<a id="__codelineno-2-25" name="__codelineno-2-25" href="#__codelineno-2-25"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-26" name="__codelineno-2-26" href="#__codelineno-2-26"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">recycle</span><span class="nv"> </span><span class="s">is</span><span class="nv"> </span><span class="s">failing"</span>
+<a id="__codelineno-2-27" name="__codelineno-2-27" href="#__codelineno-2-27"></a>
+<a id="__codelineno-2-28" name="__codelineno-2-28" href="#__codelineno-2-28"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolReleaseToReadySlow</span>
+<a id="__codelineno-2-29" name="__codelineno-2-29" href="#__codelineno-2-29"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">histogram_quantile(0.95, sum by (le, instance_name, layer) (rate(kailash_pool_release_to_ready_seconds_bucket[10m]))) &gt; 60</span>
+<a id="__codelineno-2-30" name="__codelineno-2-30" href="#__codelineno-2-30"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10m</span>
+<a id="__codelineno-2-31" name="__codelineno-2-31" href="#__codelineno-2-31"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-32" name="__codelineno-2-32" href="#__codelineno-2-32"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">warning</span>
+<a id="__codelineno-2-33" name="__codelineno-2-33" href="#__codelineno-2-33"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-34" name="__codelineno-2-34" href="#__codelineno-2-34"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">p95</span><span class="nv"> </span><span class="s">release-to-ready</span><span class="nv"> </span><span class="s">exceeds</span><span class="nv"> </span><span class="s">60</span><span class="nv"> </span><span class="s">seconds"</span>
+<a id="__codelineno-2-35" name="__codelineno-2-35" href="#__codelineno-2-35"></a>
+<a id="__codelineno-2-36" name="__codelineno-2-36" href="#__codelineno-2-36"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolAcquireMissRatioHigh</span>
+<a id="__codelineno-2-37" name="__codelineno-2-37" href="#__codelineno-2-37"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sum(rate(kailash_pool_acquire_total{result="miss"}[10m])) / sum(rate(kailash_pool_acquire_total[10m])) &gt; 0.5</span>
+<a id="__codelineno-2-38" name="__codelineno-2-38" href="#__codelineno-2-38"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">10m</span>
+<a id="__codelineno-2-39" name="__codelineno-2-39" href="#__codelineno-2-39"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-40" name="__codelineno-2-40" href="#__codelineno-2-40"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">warning</span>
+<a id="__codelineno-2-41" name="__codelineno-2-41" href="#__codelineno-2-41"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-42" name="__codelineno-2-42" href="#__codelineno-2-42"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"More</span><span class="nv"> </span><span class="s">than</span><span class="nv"> </span><span class="s">half</span><span class="nv"> </span><span class="s">of</span><span class="nv"> </span><span class="s">PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">acquires</span><span class="nv"> </span><span class="s">missed</span><span class="nv"> </span><span class="s">READY</span><span class="nv"> </span><span class="s">resources"</span>
+<a id="__codelineno-2-43" name="__codelineno-2-43" href="#__codelineno-2-43"></a>
+<a id="__codelineno-2-44" name="__codelineno-2-44" href="#__codelineno-2-44"></a><span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">alert</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">KailashPgPoolRecycleOperationFailures</span>
+<a id="__codelineno-2-45" name="__codelineno-2-45" href="#__codelineno-2-45"></a><span class="w">        </span><span class="nt">expr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sum by (poolAction) (rate(kailash_agent_operation_seconds_count{op="DEPROVISION",poolAction="RECYCLE",outcome=~"failure|timeout"}[10m])) &gt; 0</span>
+<a id="__codelineno-2-46" name="__codelineno-2-46" href="#__codelineno-2-46"></a><span class="w">        </span><span class="nt">for</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">5m</span>
+<a id="__codelineno-2-47" name="__codelineno-2-47" href="#__codelineno-2-47"></a><span class="w">        </span><span class="nt">labels</span><span class="p">:</span>
+<a id="__codelineno-2-48" name="__codelineno-2-48" href="#__codelineno-2-48"></a><span class="w">          </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">critical</span>
+<a id="__codelineno-2-49" name="__codelineno-2-49" href="#__codelineno-2-49"></a><span class="w">        </span><span class="nt">annotations</span><span class="p">:</span>
+<a id="__codelineno-2-50" name="__codelineno-2-50" href="#__codelineno-2-50"></a><span class="w">          </span><span class="nt">summary</span><span class="p">:</span><span class="w"> </span><span class="s">"PostgreSQL</span><span class="nv"> </span><span class="s">pool</span><span class="nv"> </span><span class="s">RECYCLE</span><span class="nv"> </span><span class="s">agent</span><span class="nv"> </span><span class="s">operations</span><span class="nv"> </span><span class="s">are</span><span class="nv"> </span><span class="s">failing</span><span class="nv"> </span><span class="s">or</span><span class="nv"> </span><span class="s">timing</span><span class="nv"> </span><span class="s">out"</span>
+</code></pre></div>
+<p>只要出现一次容量不足就要告警时，可用
+<code>increase(kailash_pool_acquire_total{result="no_capacity"}[10m]) &gt; 0</code>。查看资源状态和
+错误的列表/销毁端点见 <a href="../../api-reference/#postgresql-empty-pool-administration">API 参考</a>。</p>
 <h2 id="upgrade-order">升级顺序<a class="headerlink" href="#upgrade-order" title="Permanent link">&para;</a></h2>
 <p>升级时先停旧 agent，再启动升级后的 engine：旧 agent 发的 <code>agent.register</code> notify 无法在新
 控制面上完成注册。新 engine 启动后再启动新 agent。不能让新 agent 配旧 engine：

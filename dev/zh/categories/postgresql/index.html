@@ -845,10 +845,71 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#empty-resource-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        空资源池
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="空资源池">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        怎么选、需要哪些开关
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        预热与容量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire 与 release 的行为
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#instance-gauges" class="md-nav__link">
     <span class="md-ellipsis">
       
         实例数值指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        管理连接池
       
     </span>
   </a>
@@ -2258,10 +2319,71 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#empty-resource-pool" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        空资源池
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="空资源池">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        怎么选、需要哪些开关
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        预热与容量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#acquire-release" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        acquire 与 release 的行为
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#instance-gauges" class="md-nav__link">
     <span class="md-ellipsis">
       
         实例数值指标
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        管理连接池
       
     </span>
   </a>
@@ -2313,8 +2435,8 @@
 <h1 id="postgresql">PostgreSQL<a class="headerlink" href="#postgresql" title="Permanent link">&para;</a></h1>
 <p>需要真实 PostgreSQL 跑集成测试，不一定要为每个测试起一个数据库实例。
 申请 <code>postgresql</code> slot，你会拿到共享实例上的独立 schema 和拥有它的数据库角色。
-schema 名为 <code>kg_&lt;8hex&gt;_&lt;后缀&gt;</code>，其中八个十六进制字符随机生成。
-下面可以查参数和连接方式；要直接试完整流程，跟着<a href="../../getting-started/first-slot/">第一个 slot</a>做。</p>
+非池化 schema 名为 <code>kg_&lt;8hex&gt;_&lt;后缀&gt;</code>，池化 schema 名为 <code>kp_&lt;8hex&gt;_&lt;后缀&gt;</code>；
+其中八个十六进制字符随机生成。下面可以查参数和连接方式；要直接试完整流程，跟着<a href="../../getting-started/first-slot/">第一个 slot</a>做。</p>
 <h2 id="spec">spec 字段<a class="headerlink" href="#spec" title="Permanent link">&para;</a></h2>
 <p><code>PgSlotSpec</code> 的 category 专属字段（字段名即 acquire <code>spec</code> 对象里的 JSON 名）：</p>
 <table>
@@ -2386,7 +2508,7 @@ schema 名为 <code>kg_&lt;8hex&gt;_&lt;后缀&gt;</code>，其中八个十六�
 <h2 id="_1">凭证与连接<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
 <p>acquire 响应里有：</p>
 <ul>
-<li><code>resourceName</code>——实际建好的 schema 名，如 <code>kg_a1b2c3d4_demo</code>。</li>
+<li><code>resourceName</code>——实际建好的 schema 名，如非池化 slot 的 <code>kg_a1b2c3d4_demo</code>，或池化 slot 的 <code>kp_a1b2c3d4_demo</code>。</li>
 <li><code>connection</code>——结构化连接字段：<code>scheme</code>/<code>host</code>/<code>port</code>、<code>database</code>（schema 所在的实例库）、<code>searchPath</code>（<code>kg_a1b2c3d4_demo,public</code>）、<code>parameters</code>（实例 URL 自带的 query 参数，如 <code>sslmode</code>；没有参数时为 <code>null</code>，该字段声明为 <code>nullable=none</code>）。客户端用不了现成 URL 时从这里取字段，不要去解析 URL 字符串。</li>
 <li><code>urls</code>——拿来即用的连接串，每次响应现算。无密键不含凭证：<code>jdbc</code>、<code>libpq</code>、<code>sqlalchemyPsycopg2</code>、<code>sqlalchemyPsycopg</code>，凭证（<code>credentials.username</code>/<code>password</code>）单独传；带密键（<code>jdbcAuth</code>、<code>libpqAuth</code>）凭证已带上——<code>jdbcAuth</code> 把 <code>user</code>/<code>password</code> 放 query（pgjdbc 会忽略 URL userinfo），<code>libpqAuth</code> 走 userinfo。每条 URL 都把 <code>search_path</code> 钉在你的 schema，不带 schema 前缀的 SQL 默认就落在你的 schema。</li>
 <li><code>credentials</code>——slot 角色的 <code>username</code> + <code>password</code>（独立 slot 是 <code>ku_&lt;8hex&gt;</code>，组内 slot 是你的组 username）。绝不是实例管理员账号。</li>
@@ -2446,6 +2568,101 @@ node-postgres 可能忽略无凭证 <code>connectionString</code> 旁的 <code>u
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>curl<span class="w"> </span>-sS<span class="w"> </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$TOKEN</span><span class="s2">"</span><span class="w"> </span>-X<span class="w"> </span>DELETE<span class="w"> </span><span class="se">\</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="s1">'http://&lt;your-host&gt;:48080/api/slots/slot-V1StGXR8-Z5jdHi6B-myT'</span>
 </code></pre></div>
+<h2 id="empty-resource-pool">空资源池<a class="headerlink" href="#empty-resource-pool" title="Permanent link">&para;</a></h2>
+<p>可选的空资源池会提前建好 PostgreSQL schema 和角色，申请时直接领取。每次租约仍持有独立的 schema、角色和密码；释放后的下一代会换新名字和新密码，上一代的表、权限、角色设置和连接都不会带进下一代。</p>
+<h3 id="_3">怎么选、需要哪些开关<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<p>acquire 的 <code>spec.pool</code> 对象决定走哪条路：</p>
+<table>
+<thead>
+<tr>
+<th>请求</th>
+<th>行为</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不传 <code>pool</code></td>
+<td>走同步非池化路径。</td>
+</tr>
+<tr>
+<td><code>pool: {}</code> 或 <code>pool.empty: null</code></td>
+<td>跟随服务端和 agent 开关；资格检查都通过才用池，否则走非池化路径。</td>
+</tr>
+<tr>
+<td><code>pool.empty: true</code></td>
+<td>强制要求空资源池；无法交付时返回 <code>400 SPEC_FIELD_INVALID</code>，不会悄悄改走慢路。</td>
+</tr>
+<tr>
+<td><code>pool.empty: false</code></td>
+<td>强制走同步非池化路径。</td>
+</tr>
+</tbody>
+</table>
+<p><code>pool.initialized</code> 是给以后「已初始化资源池」预留的字段。当前实现只提供
+<code>EMPTY_POOL</code> driver 能力，不提供已初始化资源池。</p>
+<p>用池必须同时满足：</p>
+<ol>
+<li>服务端 <code>kailash.pool.empty.enabled=true</code>（缺省 <code>false</code>）。</li>
+<li>所属 agent 的 <code>agent.yml</code> 中 <code>agent.pool.empty.enabled=true</code>（缺省
+   <code>false</code>），注册时上报为 <code>pool_empty_enabled</code>。</li>
+<li>PostgreSQL driver 声明 <code>EMPTY_POOL</code> 能力。</li>
+<li>实例同时声明 <code>poolEndpoint</code> 与 <code>pool.capacity</code>/<code>pool.warmup</code>。
+   <code>poolEndpoint</code> 是消费方连接、供池自检使用的 PgBouncer 地址；管理用的
+   <code>endpoint</code> 仍直连 PostgreSQL。</li>
+<li>请求不带 <code>requestedCredentials</code>，也不带 <code>snapshotId</code>。</li>
+</ol>
+<p>例如，一个预热分组的 agent 声明如下：</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">agent</span><span class="p">:</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">pool</span><span class="p">:</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">empty</span><span class="p">:</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">enabled</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">  </span><span class="nt">instances</span><span class="p">:</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">pg-1</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">postgresql</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">      </span><span class="c1"># 这里省略 endpoint 和管理凭证</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="nt">poolEndpoint</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jdbc:postgresql://&lt;pgbouncer-host&gt;:6432/kailash</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">      </span><span class="nt">pool</span><span class="p">:</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">        </span><span class="nt">capacity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="w">        </span><span class="nt">warmup</span><span class="p">:</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="w">          </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">schemaSuffix</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">app</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="w">            </span><span class="nt">createSchemaPrivilege</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="w">            </span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20</span>
+</code></pre></div>
+<h3 id="_4">预热与容量<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<p>开启池化后，engine 按每个合格实例的 <code>pool.warmup</code> 声明的分组和数量预热。
+资源建好并通过自检后才能交付。预热清单外的新分组第一次池化申请时会同步建好，
+直接进入 <code>IN_USE</code>，不会先停在 <code>READY</code> 让别的请求抢走。</p>
+<p>两个上限互相独立：</p>
+<ul>
+<li>实例 <code>capacity</code> 限制有租约的 slot 数。<code>READY</code> 池资源不占它；非 <code>READY</code>
+  的池资源占它。</li>
+<li>实例 <code>pool.capacity</code> 限制池资源总数，包含 <code>READY</code>、已租、等待中和停用的资源，
+  不是第二个租约上限。</li>
+</ul>
+<p>池总数达到 <code>pool.capacity</code> 后，如果请求的新分组还没有资源，engine 可以完整回收
+其他分组里最久未用的 <code>READY</code> 资源，改成分新分组后直接交付。没有 <code>READY</code> 可用时，
+<code>whenFull: "FAIL_FAST"</code> 返回容量不足，<code>whenFull: "WAIT"</code> 等待；绝不会改造
+<code>IN_USE</code>、<code>REVOKING</code>、<code>RECYCLING</code> 或 <code>DISCARDING</code> 的资源。</p>
+<h3 id="acquire-release">acquire 与 release 的行为<a class="headerlink" href="#acquire-release" title="Permanent link">&para;</a></h3>
+<p>池化 acquire 先用带状态条件的更新认领一份 <code>READY</code>。没有 seed 时，engine 直接写入
+<code>ALLOCATED</code> slot 并返回，不调用 agent，也不执行 PostgreSQL SQL。有 seed 时，先认领
+资源，再走正常的 <code>slot.provision</code>，成功后返回 <code>PROVISIONED</code>。</p>
+<p>空资源池不支持快照。同时传 <code>snapshotId</code> 和 <code>pool.empty: true</code> 会返回
+<code>400 SPEC_FIELD_INVALID</code>。要使用现有快照路径，请不传 <code>pool</code>，或设置
+<code>pool.empty: false</code>。带 <code>requestedCredentials</code> 的共享凭证请求也继续走非池化路径。</p>
+<p>release 分两段：</p>
+<ol>
+<li><strong>返回前同步做完</strong>：把资源置为 <code>REVOKING</code>，执行 <code>ALTER ROLE ... NOLOGIN</code>，撤掉
+   schema 的 <code>USAGE</code>/<code>CREATE</code>，终止旧角色的全部后端并确认一个不剩。后端终止时，
+   未提交事务随之回滚。随后删除 slot 行，把资源置为 <code>RECYCLING</code>。</li>
+<li><strong>返回后异步完成</strong>：worker 删除旧 schema 和角色，按资源行记录创建下一代的
+   schema/角色/密码，按分组重新授予所需权限，自检通过后才置为 <code>READY</code>。</li>
+</ol>
+<p>同步撤权或终止后端失败时，release 返回失败，资源保持 <code>REVOKING</code>，等待用户重试
+release、TTL 回收或 sweeper 推进，不会报成已释放。正常 release、acquire/provision
+失败清理和 TTL 恢复都走同一套池化撤权路径。</p>
+<p>池管理端点和 Prometheus 告警表达式见<a href="../../administration/metrics/#postgresql-pool-metrics">指标与监控</a>。
+仅 ROOT 可用的列表/销毁端点在 <a href="../../api-reference/#postgresql-empty-pool-administration">API 参考</a>。</p>
 <h2 id="instance-gauges">实例数值指标<a class="headerlink" href="#instance-gauges" title="Permanent link">&para;</a></h2>
 <p>agent 默认每 10s 探测一次，在同一连接上完成 <code>SELECT 1</code> 后采集两个数值指标，并与健康结果一起上报。实例列表（<code>GET /api/categories/postgresql/instances</code>）通过只读 <code>gauges</code> 字段提供这些值，category 详情（<code>GET /api/categories/postgresql</code>）的 <code>gaugeFields</code> 说明相同的指标键：</p>
 <table>
@@ -2467,12 +2684,37 @@ node-postgres 可能忽略无凭证 <code>connectionString</code> 旁的 <code>u
 </tbody>
 </table>
 <p>这些是最近一次采集值，不是实时值。agent 断连时保留已有 gauges；实例探测或指标采集失败时，该次 gauges 上报为 <code>null</code>，不是值为零的 map，后续采集成功会更新。结合 <code>healthy</code> 和 <code>lastProbeDetail</code> 判断当前状态。<code>lastProbedAt</code> 也可能记录断连时间，并不一定是 gauges 的采集时间；当前没有单独的 gauges 采集时间戳。采集失败会在 agent 侧记日志，不改变健康探测本身的判定。</p>
+<h2 id="_5">管理连接池<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p>每个注册实例有三个独立的 Hikari 池。前台 acquire/release/snapshot 与 slot 级探测使用 <strong>admin</strong> 池；空资源池后台 <code>RECYCLE</code>/<code>DISCARD</code> 的清理、建下一代与自检使用 <strong>worker</strong> 池；实例健康探测使用单连接的 <strong>probe</strong> 池。因此 worker 忙时不会占前台容量，admin 耗尽也不会阻断健康探测。</p>
+<table>
+<thead>
+<tr>
+<th>环境变量</th>
+<th>缺省值</th>
+<th>校验</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>KAILASH_PLUGIN_PG_POOL_SIZE</code></td>
+<td><code>8</code></td>
+<td>必须至少为 <code>3</code></td>
+</tr>
+<tr>
+<td><code>KAILASH_PLUGIN_PG_WORKER_POOL_SIZE</code></td>
+<td><code>8</code></td>
+<td>必须大于 <code>0</code></td>
+</tr>
+</tbody>
+</table>
+<p>每实例连接预算 = <code>pool-size + worker-pool-size + 1</code> 条 probe 连接，缺省合计 17 条。调大任一项前，必须按 PostgreSQL 的 <code>max_connections</code> 扣除所有 agent 副本与其他客户端的用量。池化 release 的同步撤权与后台回收写回不等待实例行锁；资源状态仍由资源行锁和条件更新保护。实例地址轮换时，旧地址清理继续用旧句柄的 worker 池，新地址建下一代与自检用新句柄的 worker 池；旧池等最后一个在飞租约归还后才关闭。</p>
 <h2 id="notes">注意事项<a class="headerlink" href="#notes" title="Permanent link">&para;</a></h2>
 <ul>
-<li><strong>快照</strong>抓 schema 的完整结构（<code>pg_dump --schema-only</code>：identity 列、约束、索引、视图、自定义类型、生成列、注释）加 COPY 行数据——不含凭证和角色，也不含授权：导出保持 <code>--no-privileges</code>，对其它角色/PUBLIC 的 GRANT 与默认权限不随快照走，分发出的 slot 需要消费方自行重授。含分区表的 schema 也能打快照（表清单不含分区父表）。恢复——同 slot 回滚与跨 slot 分发一样——由<strong>目标 slot 的角色</strong>执行，恢复出的对象（表、序列、索引、函数……）属主全部是该角色，消费方可以 <code>ALTER TABLE</code>、<code>DROP INDEX</code>、替换或删除函数，与自建 slot 完全一致。行数据装载完成后会刷新物化视图（<code>pg_dump</code> 导出的是 <code>WITH NO DATA</code> 形态），灌数据期间临时停用的用户触发器也会重新启用。从快照 acquire 会建一个全新的 schema 和一个全新的角色；快照源 schema 名会被改写成新 slot 的，引用不会指回模板。见<a href="../../concepts/snapshots/">快照</a>。</li>
+<li><strong>快照</strong>不受空资源池支持，打快照的申请请走非池化路径。快照抓 schema 的完整结构（<code>pg_dump --schema-only</code>：identity 列、约束、索引、视图、自定义类型、生成列、注释）加 COPY 行数据——不含凭证和角色，也不含授权：导出保持 <code>--no-privileges</code>，对其它角色/PUBLIC 的 GRANT 与默认权限不随快照走，分发出的 slot 需要消费方自行重授。含分区表的 schema 也能打快照（表清单不含分区父表）。恢复——同 slot 回滚与跨 slot 分发一样——由<strong>目标 slot 的角色</strong>执行，恢复出的对象（表、序列、索引、函数……）属主全部是该角色，消费方可以 <code>ALTER TABLE</code>、<code>DROP INDEX</code>、替换或删除函数，与自建 slot 完全一致。行数据装载完成后会刷新物化视图（<code>pg_dump</code> 导出的是 <code>WITH NO DATA</code> 形态），灌数据期间临时停用的用户触发器也会重新启用。从快照 acquire 会建一个全新的 schema 和一个全新的角色；快照源 schema 名会被改写成新 slot 的，引用不会指回模板。见<a href="../../concepts/snapshots/">快照</a>。</li>
 <li><strong>凭证组钉实例</strong>：组物理上只建在一台实例上，组内 slot 全落在那台；组的容量上限 = 一台实例的容量。</li>
 <li><strong>组内的 <code>createSchemaPrivilege</code></strong>：角色是组共享的，组里任何一个 slot 请求该权限，等于给全组授（幂等授权）；deprovision 时随角色消失。</li>
-<li>release 会删 schema；组的最后一个 slot 释放时连角色一起删——实例上不留任何东西。</li>
+<li>非池化 release 会删 schema；凭证组最后一个 slot 释放时连角色一起删。池化 release
+  先同步撤权，再由 worker 异步删除并重建 schema/角色，详见<a href="#empty-resource-pool">空资源池</a>。</li>
 </ul>
 
 
